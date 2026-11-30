@@ -1,0 +1,21 @@
+const prefix = 'paper-replay-' + self.registration.scope + '-';
+const cacheName = prefix + 'v1';
+const assets = ['index.html', 'paper.css', 'app.mjs', 'account.mjs', 'history.json', 'manifest.webmanifest',
+  'icon-192.png', 'icon-512.png', ...['engine', 'rules', 'money', 'combinations', 'positions', 'accounting'].map(name => 'engine/' + name + '.js')];
+const urls = new Set(assets.map(path => new URL(path, self.registration.scope).href));
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets.map(path => new Request(path, {cache: 'reload'})))));
+});
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith(prefix) && key !== cacheName).map(key => caches.delete(key))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  const shell = request.mode === 'navigate' && (url.pathname === new URL(self.registration.scope).pathname || url.pathname === new URL('index.html', self.registration.scope).pathname);
+  if (!shell && !urls.has(url.href)) return;
+  const key = shell ? new URL('index.html', self.registration.scope).href : url.href;
+  event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(key)) || fetch(request)));
+});

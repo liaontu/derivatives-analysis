@@ -493,8 +493,83 @@
     },
     {
       "path": "index.html",
-      "bytes": 4483,
-      "sha256": "535a28ba50a99c1793c287ed53f8e25c1882d6d8b2ebc5afbaf6fdbcc5423f54"
+      "bytes": 4571,
+      "sha256": "1357085a3a70f019e7efcd73c49e59e6b2ac5b927a305fb9fca03723f5a5c5ee"
+    },
+    {
+      "path": "paper/account.mjs",
+      "bytes": 3601,
+      "sha256": "e759fb5492464f4b9a721ab35b5a04617e1acae0c05e8ea617d54be1562db5fc"
+    },
+    {
+      "path": "paper/app.mjs",
+      "bytes": 8309,
+      "sha256": "f3ed2c95aa9587f8b41894e48921dc6fc974ea12aa4ae41e8ff913d4c197583d"
+    },
+    {
+      "path": "paper/engine/accounting.js",
+      "bytes": 5616,
+      "sha256": "d0163b442ad9a4e4d51a6dc8036685c6d45d3cc4854fd9715a780843a4411262"
+    },
+    {
+      "path": "paper/engine/combinations.js",
+      "bytes": 37191,
+      "sha256": "1ba14070da5884818e2613a2b30faa114dd16c8203a583880d581111da1c98e0"
+    },
+    {
+      "path": "paper/engine/engine.js",
+      "bytes": 16027,
+      "sha256": "475c6799a86b7d1fc0d966d709bed9803dcde5fc32a64627d112497740869774"
+    },
+    {
+      "path": "paper/engine/money.js",
+      "bytes": 2378,
+      "sha256": "cb892dc6ed4ecf2f4a2fbd88d251d56be623c667c6ac5b7562e4a587a988fcd8"
+    },
+    {
+      "path": "paper/engine/positions.js",
+      "bytes": 6610,
+      "sha256": "fbe6e81d14d21aef48c7b75646b07da43e0cd0c139b6f5f63bfb0c65b8c69a4c"
+    },
+    {
+      "path": "paper/engine/rules.js",
+      "bytes": 7183,
+      "sha256": "f76320fc8d3dec5ada4aed5827b0f29b10b819d44faf48f9795dba3928939570"
+    },
+    {
+      "path": "paper/history.json",
+      "bytes": 8455,
+      "sha256": "b8890b9f9905b606a0e437a27cb13d9a0ba7b0ffadfcaab1f32bcc59e0ce8e27"
+    },
+    {
+      "path": "paper/icon-192.png",
+      "bytes": 2935,
+      "sha256": "b5671b3efd2339462d6ce1e1aa656e2072ccbc2a45767513f231d1945c6aa47d"
+    },
+    {
+      "path": "paper/icon-512.png",
+      "bytes": 2339,
+      "sha256": "0136e897000e2a1d1ab0e3c1215e84e3019cf8da6e6808532db3f5e9a09a3348"
+    },
+    {
+      "path": "paper/index.html",
+      "bytes": 4647,
+      "sha256": "46841b6168a672dbd4022c34d647fe89c423e44370b4d38784ec601ea8f26569"
+    },
+    {
+      "path": "paper/manifest.webmanifest",
+      "bytes": 468,
+      "sha256": "9cfb3d1ee3eb8898ad4ab50968bdc1b2fc6704917b1c562298ba801a48018135"
+    },
+    {
+      "path": "paper/paper.css",
+      "bytes": 4252,
+      "sha256": "11a4af307f41e23216dc86a367d89bd1a2f84fac372301bcce60793189de5905"
+    },
+    {
+      "path": "paper/sw.js",
+      "bytes": 1442,
+      "sha256": "d0a64a663d695d53170b6bbc4c15adb2e86f50cae62aecd7b689423dd57ad38b"
     }
   ]
 }
