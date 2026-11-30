@@ -45,9 +45,9 @@ export function practiceMarket(data) {
 }
 
 // Read, validate the displayed revision, and write the entire ledger in one transaction.
-export async function openLedger() {
+export async function openLedger(mode = 'replay') {
   const db = await new Promise((resolve, reject) => {
-    const request = indexedDB.open('derivatives-paper-replay-v1', 1);
+    const request = indexedDB.open('derivatives-paper-' + mode + '-v1', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('ledger');
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(new Error('無法開啟帳戶，請檢查瀏覽器的儲存權限。'));

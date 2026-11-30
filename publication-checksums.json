@@ -13,8 +13,8 @@
     },
     {
       "path": ".github/workflows/derivatives-daily.yml",
-      "bytes": 8974,
-      "sha256": "84a36be6d02545d8af1723d975e1a281f60603ee591ee6e2e3ab7401ee4d4abb"
+      "bytes": 9314,
+      "sha256": "c349403f96f19274a9546e240dbdf5b38daa4ab5e0c6f72d1692d5f8de26772d"
     },
     {
       "path": ".github/workflows/derivatives-series-reports.yml",
@@ -312,6 +312,11 @@
       "sha256": "9467bd56528406cd0424a11702566b826e882413d68dd7079582ea094d313c75"
     },
     {
+      "path": "automation/derivatives/paper_daily.py",
+      "bytes": 9309,
+      "sha256": "60c0ba413cd199e58d90f15ff5754dd92044fc0e0c75c871ae5e3111e82306dc"
+    },
+    {
       "path": "automation/derivatives/publication.py",
       "bytes": 461,
       "sha256": "334e92661f46813b99ba5bfb90b9ee11868d795eb07e42cc6e7e5c75cc9fb335"
@@ -498,13 +503,18 @@
     },
     {
       "path": "paper/account.mjs",
-      "bytes": 3601,
-      "sha256": "e759fb5492464f4b9a721ab35b5a04617e1acae0c05e8ea617d54be1562db5fc"
+      "bytes": 3622,
+      "sha256": "20bab9cb8bd7a6e84c5b0975b794065b6ce4b41a80db1f29c64cbda7c3a5f5d9"
     },
     {
       "path": "paper/app.mjs",
-      "bytes": 8309,
-      "sha256": "f3ed2c95aa9587f8b41894e48921dc6fc974ea12aa4ae41e8ff913d4c197583d"
+      "bytes": 11980,
+      "sha256": "fccf0e6192b672fcf4dc42cc5186315dbbce631138f8c2d4f2053bcf3b223f8c"
+    },
+    {
+      "path": "paper/daily.mjs",
+      "bytes": 3801,
+      "sha256": "b0094c03bf1b81313a59b02b00b0b984a87bba432d70f64fac8a39f78ee1f4cd"
     },
     {
       "path": "paper/engine/accounting.js",
@@ -553,8 +563,8 @@
     },
     {
       "path": "paper/index.html",
-      "bytes": 4647,
-      "sha256": "46841b6168a672dbd4022c34d647fe89c423e44370b4d38784ec601ea8f26569"
+      "bytes": 5330,
+      "sha256": "ca573c8a299a81582ed9972589d142491de11a705a8994eafcfcc5ac375d5807"
     },
     {
       "path": "paper/manifest.webmanifest",
@@ -568,8 +578,8 @@
     },
     {
       "path": "paper/sw.js",
-      "bytes": 1442,
-      "sha256": "d0a64a663d695d53170b6bbc4c15adb2e86f50cae62aecd7b689423dd57ad38b"
+      "bytes": 1460,
+      "sha256": "35365922e4623cfa3f3ee78d5c8efa57253630433296aaa12af9fd5309f7ecc2"
     }
   ]
 }

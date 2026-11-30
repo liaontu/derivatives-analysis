@@ -1,0 +1,183 @@
+"""Append verified regular-session prices to the mobile paper account's settlement history."""
+import argparse
+from datetime import date, timedelta
+from functools import lru_cache
+import json
+import math
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+if __package__:
+    from . import market_history as history
+    from . import trading_calendar as calendar
+else:
+    import market_history as history
+    import trading_calendar as calendar
+
+
+class SessionCalendar:
+    def __init__(self, output):
+        self.calendar = calendar.load_calendar(output)
+
+    def is_open(self, value):
+        if value.year not in self.calendar.years:
+            year = value.year
+            extra = calendar.parse_year(calendar.fetch_json(calendar.HOLIDAYS + str(year - 1911)), year)
+            years = {**self.calendar.data['years'], str(year):extra}
+            self.calendar = calendar.TradingCalendar({'schemaVersion':1,'years':years})
+        return self.calendar.is_open(value)
+
+
+def next_session(cal, day):
+    cursor = date.fromisoformat(day) + timedelta(days=1)
+    while not cal.is_open(cursor):
+        cursor += timedelta(days=1)
+    return cursor.isoformat()
+
+
+def expiry(cal, month):
+    first = date(int(month[:4]), int(month[4:]), 1)
+    third_wednesday = first + timedelta(days=(2 - first.weekday()) % 7 + 14)
+    if cal.is_open(third_wednesday):
+        return third_wednesday.isoformat()
+    return next_session(cal, third_wednesday.isoformat())
+
+
+def positive(value):
+    return isinstance(value, (float, int)) and math.isfinite(value) and value > 0
+
+
+@lru_cache(maxsize=8)
+def warrant_month(code, month):
+    url = f'https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date={month}01&stockNo={code}&response=json'
+    with urlopen(Request(url, headers={'User-Agent': 'FlowScope paper trading', 'Accept':'application/json'}), timeout=25) as res:
+        doc = json.load(res)
+    return parse_warrant_month(doc, code, month)
+
+
+def parse_warrant_month(doc, code, month):
+    if doc.get('stat') != 'OK' or code not in doc['title'].split():
+        raise ValueError(f'{code}: official daily warrant report unavailable')
+    daily = {}
+    for values in doc['data']:
+        row = dict(zip(doc['fields'], values, strict=True))
+        y, m, d = map(int, row['日期'].split('/'))
+        day = date(y + 1911, m, d).isoformat()
+        if day.replace('-', '')[:6] != month or day in daily:
+            raise ValueError('Unexpected warrant date')
+        daily[day] = {k: history.number(row[field]) for k, field in
+                      [('open','開盤價'),('high','最高價'),('low','最低價'),('close','收盤價'),('volume','成交股數')]}
+    return daily
+
+
+def regular_rows(output, index, kind, day, contract):
+    doc = history.load_day(output, index['feeds'][kind][day])
+    if doc['date'] != day or doc['feed'] != kind:
+        raise ValueError('Archive date or market mismatch')
+    return [r for r in doc['rows'] if r['date'] == day and r['session'] == '一般' and
+            r['contract'] == contract and len(r['month']) == 6 and r['month'].isdigit()]
+
+
+def bar(row):
+    traded = positive(row.get('volume'))
+    result = {k: row.get(k) if traded else None for k in ('open','high','low')}
+    if traded and not all(positive(v) for v in result.values()):
+        raise ValueError('Dated OHLC archive is not complete yet')
+    value = row.get('price')
+    if not positive(value) and not (value == 0 and row.get('contract') == 'TXO'):
+        raise ValueError('Missing official settlement price')
+    return {**result, 'settle': row['price']}
+
+
+def index_contracts(output, index, day, previous, cal):
+    futures = regular_rows(output, index, 'futures', day, 'TMF')
+    options = regular_rows(output, index, 'options', day, 'TXO')
+    # Restrict expiry calendar lookups to the nearest month. Later years may not be published yet.
+    near = next(m for m in sorted({r['month'] for r in futures}) if expiry(cal, m) > day)
+    expiry_day = expiry(cal, near)
+    future = next(r for r in futures if r['month'] == near)
+    future_bar = bar(future)
+    base = {'month': near, 'settlementDate': expiry_day, 'currency': 'TWD'}
+    rows = [{**base, 'class':'stock_futures','contract':'TMF','key':'TMF:'+near,
+             'name':'微型臺指期貨','shares':10,'initialAmount':35050,'maintenanceAmount':26900, **future_bar}]
+    for cp, label in [('C','臺指買權'),('P','臺指賣權')]:
+        prior = next((r for r in previous if r.get('month') == near and r.get('cp') == cp), None)
+        choices = [r for r in options if r['month'] == near and r['cp'] == cp]
+        if prior:
+            selected = next(r for r in choices if r['strike'] == prior['strike'])
+        else:
+            selected = min((r for r in choices if positive(r.get('open')) and positive(r.get('volume')) and positive(r.get('price'))),
+                           key=lambda r: (abs(r['strike'] - future['price']), -r['volume'], r['strike']))
+        strike = selected['strike']
+        rows.append({**base,'class':'stock_options','contract':'TXO','cp':cp,'strike':strike,'shares':50,
+                     'key':f'TXO:{near}:{strike:g}:{cp}','name':f'{label} {strike:,.0f}', **bar(selected)})
+    expired = [r for r in previous if r.get('settlementDate') == day]
+    if expired:
+        settlements = history.read(output/'market-completion/references.json')['settlements']
+        for old in expired:
+            # TMF and monthly TXO use the same TAIEX final settlement index, distinct from daily settlement.
+            final = next(r['price'] for r in settlements if r['month'] == old['month'] and r['date'] == day and r['contract'] == 'TXO')
+            rows.append({**old,'settlementOnly':True,'finalSettlement':final,'open':None,'high':None,'low':None,'settle':None})
+    return rows
+
+
+def listed_warrant(day, previous, listed, series, get_month):
+    previous = next((r for r in previous if r['class'] == 'warrants'), None)
+    code = previous['code'] if previous else '065059'
+    info = next((r for r in listed if r['code'] == code and r['date'] == day), None)
+    terms = info or previous
+    if not terms:
+        raise ValueError('Missing dated TWSE warrant terms')
+    if day > terms['expiry']:
+        # Start a new warrant only after its predecessor has settled.
+        choices = [r for r in listed if r['date'] == day and r['market'] == 'TWSE' and r['cp'] == 'C'
+                   and positive(r.get('volume')) and (r.get('lastTrade') or '') > day and positive(r.get('ratio'))]
+        terms = max(choices, key=lambda r: (r['volume'], r['code']))
+        code = terms['code']
+        previous = None
+    row = {k:terms[k] for k in ('code','name','cp','expiry','lastTrade','strike','ratio')}
+    row.update({'key':code,'class':'warrants','units':1000,'currency':'TWD'})
+    if previous and (previous['ratio'],previous['strike']) != (row['ratio'],row['strike']):
+        row['contractEvents'] = [{'requiresTransformation':True}]
+    series_row = next((r for r in series['quotes'].get(code,{}).get('rows',[]) if r[0] == day), None)
+    if day >= row['expiry']:
+        spot = next(r[1] for r in series['underlyingPrices'] if r[0] == day and positive(r[1]))
+        return {**row,'settlementOnly':True,'underlyingClose':spot,'close':None}
+    if (series_row and series_row[2] == 0) or day > row['lastTrade']:
+        mark = (info or {}).get('price') or (previous or {}).get('close')
+        if not positive(mark):
+            raise ValueError('Warrant has no valuation')
+        return {**row,'close':mark,'open':None,'high':None,'low':None,'noTrade':True}
+    quote = get_month(code, day[:7].replace('-','')).get(day)
+    if not quote or not all(positive(quote[k]) for k in ('open','high','low','close','volume')):
+        raise ValueError(f'{code} {day}: waiting for verified TWSE OHLC')
+    if not series_row or series_row[1] != quote['close']:
+        raise ValueError('Warrant daily close disagrees with the dated site archive')
+    return {**row, **quote}
+
+
+def update(output, get_month=warrant_month):
+    index = history.read(output/'market-history.json')
+    series = history.read(output/'warrant-history/2330.json')
+    listed = history.read(output/'warrants-by-underlying/2330.json')['rows']
+    cal = SessionCalendar(output)
+    target = output/'paper-market.json'
+    data = history.read(target, {'schemaVersion':1, 'sessions':[]})
+    sessions = data['sessions']
+    latest = min(max(index['feeds']['futures']), max(index['feeds']['options']), max(r['date'] for r in listed))
+    cursor = sessions[-1]['date'] if sessions else None
+    day = next_session(cal, cursor) if cursor else latest
+    while day <= latest:
+        previous = sessions[-1]['rows'] if sessions else []
+        rows = index_contracts(output, index, day, previous, cal)
+        rows.append(listed_warrant(day, previous, listed, series, get_month))
+        sessions.append({'date':day,'previousDate':cursor,'nextSession':next_session(cal,day),'rows':rows})
+        history.save(target, data)
+        cursor, day = day, sessions[-1]['nextSession']
+    print('Paper trading data through', sessions[-1]['date'])
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--output', type=Path, default=Path('data/derivatives'))
+    update(parser.parse_args().output)

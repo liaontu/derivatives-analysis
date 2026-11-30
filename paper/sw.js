@@ -1,6 +1,6 @@
 const prefix = 'paper-replay-' + self.registration.scope + '-';
-const cacheName = prefix + 'v1';
-const assets = ['index.html', 'paper.css', 'app.mjs', 'account.mjs', 'history.json', 'manifest.webmanifest',
+const cacheName = prefix + 'v2-daily';
+const assets = ['index.html', 'paper.css', 'app.mjs', 'account.mjs', 'daily.mjs','history.json', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', ...['engine', 'rules', 'money', 'combinations', 'positions', 'accounting'].map(name => 'engine/' + name + '.js')];
 const urls = new Set(assets.map(path => new URL(path, self.registration.scope).href));
 self.addEventListener('install', event => {

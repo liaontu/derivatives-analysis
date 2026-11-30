@@ -1,4 +1,5 @@
 import {practiceMarket, openLedger} from './account.mjs';
+import {fetchDaily} from './daily.mjs';
 import {cancelOrder, summary} from './engine/engine.js';
 import {sumMoney} from './engine/money.js';
 
@@ -9,7 +10,10 @@ const names = {overview: '帳戶總覽', trade: '下單', records: '委託紀錄
 const states = {pending: '待成交', filled: '已成交', cancelled: '已取消', expired: '已到期', rejected: '已拒絕'};
 const quantityUnit = inst => inst.class === 'warrants' ? '張' : '口';
 const priceUnit = inst => inst.class === 'warrants' ? '元' : '點';
-let market, ledger, record, busy = false;
+const localReplay = location.protocol === 'file:' || Boolean($('embedded-history')) ||
+  (['127.0.0.1','localhost'].includes(location.hostname) && /^\/(index\.html)?$/.test(location.pathname));
+const daily = !localReplay && new URLSearchParams(location.search).get('mode') !== 'replay';
+let market, ledger, record, rules, busy = false, online = false, refreshing;
 
 function node(tag, text, className) {
   const el = document.createElement(tag);
@@ -49,6 +53,7 @@ function entry(name, description, value, extra) {
 function renderQuote() {
   if (!record) return;
   const c = market.contracts.find(item => item.key === $('product').value);
+  if (!c) { $('quote').textContent = '暫無可交易商品。'; return; }
   const row = market.snapshot(record.account.lastProcessed).classes[c.class].rows[c.key];
   $('quantity-label').textContent = quantityUnit(c) + '數';
   $('limit-label').textContent = '限價（' + priceUnit(c) + '）';
@@ -80,17 +85,20 @@ function render() {
       states[o.status], o.fill ? o.fill.date + ' 成交 ' + fmt(o.fill.price) + ' ' + priceUnit(o.instrument) + ' · 費稅 ' + fmt(o.fill.fees) : o.reason || o.blockedReason);
     if (o.status === 'pending') {
       const button = node('button', '取消委託');
-      button.addEventListener('click', () => change(a => { cancelOrder(a, o.id); return '已取消委託 ' + o.id; }));
+      button.disabled = busy || (daily && (!online || !market.canOrder()));
+      button.addEventListener('click', () => tradeAction(a => { cancelOrder(a, o.id); return '已取消委託 ' + o.id; }));
       row.append(button);
     }
     return row;
   }));
   if (!a.orders.length) $('orders').append(node('p', '尚無委託。', 'muted'));
-  const ended = !market.nextDate(a);
-  $('fields').disabled = busy || ended;
+  const ended = !daily && !market.nextDate(a);
+  $('fields').disabled = busy || ended || (daily && (!online || !market.canOrder()));
   $('advance').disabled = busy || ended;
-  $('advance').textContent = ended ? '本期已結束' : '下一交易日 →';
+  $('advance').textContent = daily ? '同步行情' : ended ? '本期已結束' : '下一交易日 →';
   $('restart').disabled = busy;
+  if (daily) $('freshness').textContent = (online ? '最新已核對行情 ' : '離線或來源未能更新，顯示上次行情 ') + market.latest +
+    '。' + (!online ? '連線後可同步並送出委託。' : market.canOrder() ? '下個可撮合交易日 ' + market.nextSession + '，台北時間 08:45 前可送單或取消。' : '等待交易所公布後續盤後日線，再開放下一個交易日的委託。');
   renderQuote();
 }
 async function change(operation, reset = false) {
@@ -114,6 +122,51 @@ async function change(operation, reset = false) {
     render();
   }
 }
+function products() {
+  const previous = $('product').value;
+  $('product').replaceChildren(...market.contracts.map(c => new Option(c.name + ' · ' + (c.month || c.code), c.key)));
+  if (market.contracts.some(c => c.key === previous)) $('product').value = previous;
+}
+async function refreshDaily() {
+  if (refreshing) return refreshing;
+  if (!rules || !ledger || busy) return false;
+  refreshing = (async () => {
+    busy = true;
+    $('advance').disabled = true;
+    if (record) render();
+    try {
+      const fetched = await fetchDaily(rules);
+      let saved = await ledger(undefined, () => fetched.market.newAccount());
+      if (saved.account.lastProcessed !== fetched.market.latest) {
+        saved = await ledger(saved.version, a => { fetched.market.settle(a); return a; });
+      }
+      market = fetched.market; online = fetched.online; record = saved;
+      products();
+      return online;
+    } catch (error) {
+      online = false;
+      notify(error.message, true);
+      return false;
+    } finally {
+      busy = false;
+      $('advance').disabled = false;
+      if (record) render();
+    }
+  })();
+  try { return await refreshing; } finally { refreshing = null; }
+}
+async function tradeAction(operation) {
+  if (!daily) return change(operation);
+  if (!record || busy) return;
+  const seen = record.version;
+  if (!(await refreshDaily())) return;
+  if (seen !== record.version) { notify('行情或帳戶已更新，請確認後重新送出。'); return; }
+  if (!market.canOrder()) { notify('已到下一個開盤時間，請等盤後行情發布。'); return; }
+  return change(a => {
+    if (!market.canOrder()) throw new Error('已到下一個開盤時間。');
+    return operation(a);
+  });
+}
 async function start() {
   const embedded = $('embedded-history');
   let data;
@@ -123,10 +176,28 @@ async function start() {
     if (!result.ok) throw new Error('行情載入失敗，請重新開啟 App。');
     data = await result.json();
   }
+  ledger = await openLedger(daily ? 'daily' : 'replay');
+  rules = {fees:data.fees, margin:data.margin, fill:{expire_after_days:5}};
+  $('mode-label').textContent = daily ? '每日盤後行情' : '歷史行情回放';
+  $('daily-rules').hidden = !daily;
+  $('replay-rules').hidden = daily;
+  $('switch-mode').hidden = localReplay;
+  $('restart').hidden = daily;
+  if (daily) {
+    notify('');
+    await refreshDaily();
+    const foreground = () => { if (!document.hidden) refreshDaily(); };
+    document.addEventListener('visibilitychange', foreground);
+    addEventListener('online', foreground);
+    addEventListener('offline', () => { online = false; if (record) render(); });
+    setInterval(foreground, 60000);
+    return;
+  }
+  $('switch-mode').href = './';
+  $('switch-mode').textContent = '返回每日行情帳戶';
   market = practiceMarket(data);
-  ledger = await openLedger();
   record = await ledger(undefined, () => market.newAccount());
-  for (const c of market.contracts) $('product').add(new Option(c.name + ' · ' + (c.month || c.code), c.key));
+  products();
   render();
   notify('');
 }
@@ -139,12 +210,14 @@ $('type').addEventListener('change', () => {
 });
 $('ticket').addEventListener('submit', event => {
   event.preventDefault();
-  change(a => {
-    const o = market.order(a, $('product').value, {side: $('side').value, qty: Number($('qty').value), type: $('type').value, limitPrice: $('limit').value});
-    return '已保存委託 ' + o.id + '。按「下一交易日」檢查成交。';
+  const key = $('product').value;
+  const spec = {side: $('side').value, qty: Number($('qty').value), type: $('type').value, limitPrice: $('limit').value};
+  tradeAction(a => {
+    const o = market.order(a, key, spec);
+    return '已保存委託 ' + o.id + (daily ? '。等待 ' + market.nextSession + ' 的官方盤後資料撮合。' : '。按「下一交易日」檢查成交。');
   });
 });
-$('advance').addEventListener('click', () => change(a => {
+$('advance').addEventListener('click', () => daily ? refreshDaily().then(ok => { if (ok) notify('已核對每日行情至 ' + market.latest + '。'); }) : change(a => {
   const events = market.advance(a);
   const fills = events.filter(e => e.type === 'fill');
   return a.lastProcessed + ' 已結算。' + (fills.length ? fills.map(f => {

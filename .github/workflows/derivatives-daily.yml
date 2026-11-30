@@ -133,6 +133,11 @@ jobs:
       - name: Measure data storage without rewriting history
         if: steps.gate.outputs.run == 'true'
         run: python automation/derivatives/storage_health.py
+      - name: Publish dated mobile paper trading prices
+        id: paper_daily
+        if: steps.gate.outputs.run == 'true'
+        continue-on-error: true
+        run: python automation/derivatives/paper_daily.py
       - name: Commit data and source status
         id: commit
         run: |
@@ -154,6 +159,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python automation/derivatives/ensure_pages.py
+      - name: Report incomplete mobile trading prices
+        if: steps.paper_daily.outcome == 'failure'
+        run: exit 1
       - name: Report unavailable sources
         if: steps.stock_history_repair.outcome == 'failure' || steps.extra_history.outcome == 'failure' || steps.supplement_sources.outcome == 'failure' || steps.market_completion.outcome == 'failure' || steps.market_history.outcome == 'failure' || steps.derivative_daily.outcome == 'failure' || steps.collect.outcome == 'failure' || steps.directory.outcome == 'failure' || steps.option_history.outcome == 'failure' || steps.stock_options.outcome == 'failure' || steps.reports.outcome == 'failure' || steps.journal.outcome == 'failure' || steps.relationship.outcome == 'failure' || steps.signal_backtest.outcome == 'failure' || steps.report_brief.outcome == 'failure' || steps.tpex_history.outcome == 'failure' || steps.stock_institutional.outcome == 'failure' || steps.institutional_history.outcome == 'failure' || steps.institutional_research.outcome == 'failure'
         run: exit 1
