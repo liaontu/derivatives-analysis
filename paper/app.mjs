@@ -1,5 +1,6 @@
 import {practiceMarket, openLedger} from './account.mjs';
 import {fetchDaily} from './daily.mjs';
+import {cloudRequest, exportJournal} from './cloud.mjs';
 import {cancelOrder, summary} from './engine/engine.js';
 import {sumMoney} from './engine/money.js';
 
@@ -13,7 +14,14 @@ const priceUnit = inst => inst.class === 'warrants' ? '元' : '點';
 const localReplay = location.protocol === 'file:' || Boolean($('embedded-history')) ||
   (['127.0.0.1','localhost'].includes(location.hostname) && /^\/(index\.html)?$/.test(location.pathname));
 const daily = !localReplay && new URLSearchParams(location.search).get('mode') !== 'replay';
+const cloud = daily && Boolean(document.querySelector('meta[name="paper-cloud"]'));
 let market, ledger, record, rules, busy = false, online = false, refreshing;
+let cloudReady = false, polling = false;
+
+function syncState(ok) {
+  cloudReady = ok;
+  $('account-state').textContent = ok ? '私人雲端帳戶 · 已同步 ' + new Date().toLocaleTimeString('zh-TW', {hour12:false}) : '私人雲端帳戶 · 等待連線同步';
+}
 
 function node(tag, text, className) {
   const el = document.createElement(tag);
@@ -85,15 +93,16 @@ function render() {
       states[o.status], o.fill ? o.fill.date + ' 成交 ' + fmt(o.fill.price) + ' ' + priceUnit(o.instrument) + ' · 費稅 ' + fmt(o.fill.fees) : o.reason || o.blockedReason);
     if (o.status === 'pending') {
       const button = node('button', '取消委託');
-      button.disabled = busy || (daily && (!online || !market.canOrder()));
-      button.addEventListener('click', () => tradeAction(a => { cancelOrder(a, o.id); return '已取消委託 ' + o.id; }));
+      button.disabled = busy || (cloud && !cloudReady) || (daily && (!online || !market.canOrder()));
+      button.addEventListener('click', () => tradeAction(a => { cancelOrder(a, o.id); return '已取消委託 ' + o.id; }, {action:'cancel', id:o.id}));
       row.append(button);
     }
     return row;
   }));
   if (!a.orders.length) $('orders').append(node('p', '尚無委託。', 'muted'));
   const ended = !daily && !market.nextDate(a);
-  $('fields').disabled = busy || ended || (daily && (!online || !market.canOrder()));
+  $('fields').disabled = busy || ended || (cloud && !cloudReady) || (daily && (!online || !market.canOrder()));
+  $('import-account').hidden = !cloud || !cloudReady || a.commands.length > 0;
   $('advance').disabled = busy || ended;
   $('advance').textContent = daily ? '同步行情' : ended ? '本期已結束' : '下一交易日 →';
   $('restart').disabled = busy;
@@ -101,13 +110,17 @@ function render() {
     '。' + (!online ? '連線後可同步並送出委託。' : market.canOrder() ? '下個可撮合交易日 ' + market.nextSession + '，台北時間 08:45 前可送單或取消。' : '等待交易所公布後續盤後日線，再開放下一個交易日的委託。');
   renderQuote();
 }
-async function change(operation, reset = false) {
+async function change(operation, reset = false, command) {
   if (busy || !record) return;
   busy = true;
   render();
   let message;
   try {
-    record = await ledger(record.version, account => {
+    if (cloud) {
+      record = await cloudRequest({...command, version:record.version, date:market.latest});
+      syncState(true);
+      message = record.message;
+    } else record = await ledger(record.version, account => {
       if (reset) account = market.newAccount();
       message = operation(account);
       return account;
@@ -115,11 +128,15 @@ async function change(operation, reset = false) {
     notify(message);
   } catch (error) {
     notify(error.message, true);
-    const saved = await ledger().catch(() => null);
-    if (saved) record = saved;
+    if (cloud) syncState(false);
+    else {
+      const saved = await ledger().catch(() => null);
+      if (saved) record = saved;
+    }
   } finally {
     busy = false;
     render();
+    if (cloud && !cloudReady && navigator.onLine) void refreshDaily();
   }
 }
 function products() {
@@ -129,22 +146,25 @@ function products() {
 }
 async function refreshDaily() {
   if (refreshing) return refreshing;
-  if (!rules || !ledger || busy) return false;
+  if (!rules || (!ledger && !cloud) || busy) return false;
   refreshing = (async () => {
     busy = true;
     $('advance').disabled = true;
     if (record) render();
     try {
       const fetched = await fetchDaily(rules);
-      let saved = await ledger(undefined, () => fetched.market.newAccount());
-      if (saved.account.lastProcessed !== fetched.market.latest) {
+      if (cloud && !fetched.online) throw new Error('行情連線中斷。請連線後重新同步雲端帳戶。');
+      let saved = cloud ? await cloudRequest({action:'sync', date:fetched.market.latest}) : await ledger(undefined, () => fetched.market.newAccount());
+      if (!cloud && saved.account.lastProcessed !== fetched.market.latest) {
         saved = await ledger(saved.version, a => { fetched.market.settle(a); return a; });
       }
       market = fetched.market; online = fetched.online; record = saved;
+      if (cloud) syncState(true);
       products();
       return online;
     } catch (error) {
       online = false;
+      if (cloud) syncState(false);
       notify(error.message, true);
       return false;
     } finally {
@@ -155,7 +175,21 @@ async function refreshDaily() {
   })();
   try { return await refreshing; } finally { refreshing = null; }
 }
-async function tradeAction(operation) {
+async function pollCloud() {
+  if (busy || polling || document.hidden || !record || !online || !cloudReady) return;
+  const seen = record.version;
+  polling = true;
+  try {
+    const saved = await cloudRequest(null, seen);
+    if (busy || record.version !== seen) return;
+    if (saved && saved.account.lastProcessed !== market.latest) { await refreshDaily(); return; }
+    if (saved) { record = saved; render(); }
+    syncState(true);
+  } catch (error) {
+    if (!busy && record.version === seen) { syncState(false); notify(error.message, true); render(); }
+  } finally { polling = false; }
+}
+async function tradeAction(operation, command) {
   if (!daily) return change(operation);
   if (!record || busy) return;
   const seen = record.version;
@@ -165,7 +199,7 @@ async function tradeAction(operation) {
   return change(a => {
     if (!market.canOrder()) throw new Error('已到下一個開盤時間。');
     return operation(a);
-  });
+  }, false, command);
 }
 async function start() {
   const embedded = $('embedded-history');
@@ -176,7 +210,7 @@ async function start() {
     if (!result.ok) throw new Error('行情載入失敗，請重新開啟 App。');
     data = await result.json();
   }
-  ledger = await openLedger(daily ? 'daily' : 'replay');
+  if (!cloud) ledger = await openLedger(daily ? 'daily' : 'replay');
   rules = {fees:data.fees, margin:data.margin, fill:{expire_after_days:5}};
   $('mode-label').textContent = daily ? '每日盤後行情' : '歷史行情回放';
   $('daily-rules').hidden = !daily;
@@ -184,12 +218,27 @@ async function start() {
   $('switch-mode').hidden = localReplay;
   $('restart').hidden = daily;
   if (daily) {
+    $('account-line').hidden = false;
+    if (cloud) {
+      syncState(false);
+      $('account-help').textContent = '手機與電腦請使用同一個 ChatGPT 帳號登入。第一次交易前，可匯入衍生視界匯出的本機紀錄。';
+      $('cloud-link').textContent = '登出';
+      $('cloud-link').href = '/signout-with-chatgpt?return_to=%2Fpaper%2F';
+      $('switch-mode').textContent = '返回衍生視界本機帳戶';
+      $('switch-mode').href = 'https://liaontu.github.io/derivatives-analysis/paper/';
+      setInterval(pollCloud, 5000);
+      addEventListener('focus', pollCloud);
+      addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+    } else {
+      $('account-state').textContent = '本機帳戶 · 僅存於此瀏覽器';
+      $('export-account').hidden = false;
+    }
     notify('');
     await refreshDaily();
     const foreground = () => { if (!document.hidden) refreshDaily(); };
     document.addEventListener('visibilitychange', foreground);
     addEventListener('online', foreground);
-    addEventListener('offline', () => { online = false; if (record) render(); });
+    addEventListener('offline', () => { online = false; if (cloud) syncState(false); if (record) render(); });
     setInterval(foreground, 60000);
     return;
   }
@@ -215,7 +264,26 @@ $('ticket').addEventListener('submit', event => {
   tradeAction(a => {
     const o = market.order(a, key, spec);
     return '已保存委託 ' + o.id + (daily ? '。等待 ' + market.nextSession + ' 的官方盤後資料撮合。' : '。按「下一交易日」檢查成交。');
-  });
+  }, {action:'order', key, ...spec});
+});
+$('export-account').addEventListener('click', () => {
+  if (!daily || cloud || !record) return;
+  try {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(exportJournal(record.account))], {type:'application/json'}));
+    const link = document.createElement('a'); link.href = url; link.download = '衍生視界-本機交易紀錄.json';
+    link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch (error) { notify(error.message, true); }
+});
+$('import-file').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file || !cloud || busy || !record) return;
+  try {
+    if (file.size > 1000000) throw new Error('紀錄檔超過 1 MB。');
+    const journal = JSON.parse(await file.text());
+    if (journal.format !== 'derivatives-paper-journal-v1' || !Array.isArray(journal.commands)) throw new Error('請選擇衍生視界匯出的每日交易紀錄。');
+    if (confirm('將 ' + journal.commands.length + ' 筆操作匯入目前的私人雲端帳戶？')) await change(null, false, {action:'import', journal});
+  } catch (error) { notify(error.message, true); }
 });
 $('advance').addEventListener('click', () => daily ? refreshDaily().then(ok => { if (ok) notify('已核對每日行情至 ' + market.latest + '。'); }) : change(a => {
   const events = market.advance(a);

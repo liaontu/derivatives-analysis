@@ -508,8 +508,13 @@
     },
     {
       "path": "paper/app.mjs",
-      "bytes": 11980,
-      "sha256": "fccf0e6192b672fcf4dc42cc5186315dbbce631138f8c2d4f2053bcf3b223f8c"
+      "bytes": 15818,
+      "sha256": "578c1f5d84fcbba03acf22845b71f467557afbf6be9a544576f7b3ad888927e9"
+    },
+    {
+      "path": "paper/cloud.mjs",
+      "bytes": 1723,
+      "sha256": "f1043b5b5eb123804cb54048904522a6312d0fc62e07e98a8c65771e1e4687d7"
     },
     {
       "path": "paper/daily.mjs",
@@ -563,8 +568,8 @@
     },
     {
       "path": "paper/index.html",
-      "bytes": 5330,
-      "sha256": "ca573c8a299a81582ed9972589d142491de11a705a8994eafcfcc5ac375d5807"
+      "bytes": 5819,
+      "sha256": "9ddfe7a903390f6dc2907e587792fd1f264405779551a3767eea3d979c42e096"
     },
     {
       "path": "paper/manifest.webmanifest",
@@ -573,13 +578,13 @@
     },
     {
       "path": "paper/paper.css",
-      "bytes": 4252,
-      "sha256": "11a4af307f41e23216dc86a367d89bd1a2f84fac372301bcce60793189de5905"
+      "bytes": 4477,
+      "sha256": "5ac465479cf37830393debd9be1a6623f60fe0d222c0c876515d80d4fdbf5c6f"
     },
     {
       "path": "paper/sw.js",
-      "bytes": 1460,
-      "sha256": "35365922e4623cfa3f3ee78d5c8efa57253630433296aaa12af9fd5309f7ecc2"
+      "bytes": 1480,
+      "sha256": "e92c031cfc98fc0a1c52722ecb5e3b30863d5cd115efe15efc47751cdc0c42e0"
     }
   ]
 }
