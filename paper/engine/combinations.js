@@ -178,14 +178,14 @@ function makeOrder(account, spec) {
     daysPending:0, status:'pending', fill:null, reservation:{cash:0, allocations:[]}};
 }
 
-function quoteCheck(snapshot, leg, row, date, opening) {
+function quoteCheck(snapshot, leg, row, date, opening, preview) {
   if (!complete(snapshot, leg.instrument.class) || !row) return '行情或商品資料不足';
   if (row.currency && row.currency !== 'TWD') throw new Error('目前帳戶僅支援新臺幣，不能以臺幣帳戶買賣外幣契約');
   multiplier(row, leg.instrument.class);
   if (row.quoteMeta && (row.quoteMeta.tradeDate !== date || row.quoteMeta.session !== 'regular')) return '需要同日一般交易時段行情';
   if (row.adjusted || row.capabilities?.adjusted === true) throw new Error('調整型契約尚未支援');
   if (row.settlementOnly) return '此列僅供到期結算';
-  if (row.tradingHalt) return '交易所公告暫停交易';
+  if (row.paperBook && preview ? row.nextHalt : row.tradingHalt) return '交易所公告暫停交易';
   if (opening && !/^\d{4}-\d{2}-\d{2}$/.test(row.settlementDate || row.expiry || '')) return '缺少到期日期';
   if (row.lastTrade && date > row.lastTrade) throw new Error('已超過最後交易日');
   if (opening && row.capabilities?.canOpen === false) throw new Error(row.capabilities.reasons?.join('；') || '契約停止接受新倉');
@@ -210,10 +210,13 @@ export function planComboFill(account, order, snapshot, cfg, {preview = false} =
     if (leg.positionEffect === 'close' && closed !== leg.qty) throw new Error('平倉鎖定數量不符');
     if (opening && RULES[leg.instrument.class].cashFlow === 'cash' && leg.side === 'sell') throw new Error('價金商品不能裸賣');
     ensureNoOpposition(candidate, order, leg, opening);
-    const wait = quoteCheck(snapshot, leg, row, date, opening > 0);
+    const wait = quoteCheck(snapshot, leg, row, date, opening > 0, preview);
     if (wait) return {wait:`${leg.label}：${wait}`};
     let price;
-    if (preview) price = [row.settle,row.close,row.last,row.open,leg.side==='buy'?row.ask:row.bid].map(n).find(value=>value>0);
+    if (preview && row.paperBook) {
+      price = order.type === 'limit' ? n(order.limitPrice) :
+        [row.close,leg.side === 'buy' ? row.ask : row.bid,row.referencePrice,row.markPrice].map(n).find(value => value > 0);
+    } else if (preview) price = [row.settle,row.close,row.last,row.open,leg.side==='buy'?row.ask:row.bid].map(n).find(value=>value>0);
     else if (order.executionModel === 'legacy_single_v2') price = RULES[leg.instrument.class].tryFill({...order, ...leg}, row, cfg)?.price;
     else price = n(row.open);
     if (!(price > 0)) return {wait:`${leg.label}：缺少有效${preview ? '預估' : '成交'}價格或未達限價`, eligible:!preview && order.executionModel === 'legacy_single_v2' && [row.open,row.high,row.low,row.bid,row.ask].some(value=>n(value)>0)};
@@ -370,6 +373,12 @@ export function replayComboCommands(account,journal,date,inclusive=false) {
 
 function endingPrice(lot,row,date,cfg) {
   if (!row) throw new Error(`${lot.label} 缺少評價資料`);
+  if (row.paperBook && lot.instrument.class === 'warrants') {
+    if (Number.isFinite(row.settlementPrice) && row.settlementPrice >= 0 && (row.settlementOnly || date >= row.expiry))
+      return {price:row.settlementPrice,expiry:'warrant_expiry',fee:0};
+    if (row.settlementPending || date >= row.expiry)
+      return {price:n(row.markPrice) ?? lot.markPrice,pending:true};
+  }
   if(row.contractEvents?.some(event=>event.requiresTransformation)&&lot.openedAt<date)throw new Error(`${lot.label} 遇契約調整事件，需先完成部位轉換才能繼續`);
   if (multiplier(row,lot.instrument.class) !== lot.multiplier || row.adjusted) throw new Error(`${lot.label} 契約規格已變更，等待事件處理`);
   const expiry = row.settlementDate || row.expiry;
@@ -388,7 +397,7 @@ function endingPrice(lot,row,date,cfg) {
     }
     return {price:intrinsic, expiry:'option_expiry', fee:intrinsic > 0 ? money(underlying,lot.multiplier,Math.abs(lot.qty),row.settlementTaxRate ?? cfg.fees.stock_options.tax_rate_settlement) : 0};
   }
-  const price = lot.instrument.class === 'warrants' ? n(row.close) ?? n(row.bid) : n(row.settle) ?? n(row.last);
+  const price = lot.instrument.class === 'warrants' ? n(row.close) ?? n(row.markPrice) ?? n(row.bid) ?? (row.paperBook ? lot.markPrice : null) : n(row.settle) ?? n(row.last);
   if (price === null || price < 0) throw new Error(`${lot.label} 缺少有效評價價`);
   if (lot.instrument.class === 'stock_futures' && !(n(row.initialAmount)>0 && n(row.maintenanceAmount)>0) && (!(n(row.initialRate) > 0) || !(n(row.maintenanceRate) > 0))) throw new Error('期貨保證金資料不足');
   return {price};
@@ -471,6 +480,7 @@ export function processComboSnapshot(account,snapshot,cfg) {
   }
   for (const lot of activeLots(candidate)) {
     const row=rowOf(snapshot,lot.instrument), mark=endingPrice(lot,row,date,cfg);
+    if (row.paperBook) lot.settlementPending = Boolean(mark.pending);
     if (mark.expiry) {
       closeLot(candidate,lot,Math.abs(lot.qty),mark.price,date,mark.fee,`expiry-${date}`,mark.expiry);
       lot.settlementApproximation=Boolean(mark.approximation);

@@ -1,6 +1,7 @@
 import {practiceMarket, openLedger} from './account.mjs';
 import {fetchDaily} from './daily.mjs';
 import {cloudRequest, exportJournal} from './cloud.mjs';
+import {archiveFile} from './warrants.mjs';
 import {cancelOrder, summary} from './engine/engine.js';
 import {sumMoney} from './engine/money.js';
 
@@ -17,6 +18,7 @@ const daily = !localReplay && new URLSearchParams(location.search).get('mode') !
 const cloud = daily && Boolean(document.querySelector('meta[name="paper-cloud"]'));
 let market, ledger, record, rules, busy = false, online = false, refreshing;
 let cloudReady = false, polling = false;
+let selectedWarrant = '', catalogDay = '', warrantItems = [], pageIndex = 0;
 
 function syncState(ok) {
   cloudReady = ok;
@@ -59,14 +61,16 @@ function entry(name, description, value, extra) {
   return row;
 }
 function renderQuote() {
-  if (!record) return;
+  if (!record || !market) return;
   const c = market.contracts.find(item => item.key === $('product').value);
   if (!c) { $('quote').textContent = '暫無可交易商品。'; return; }
-  const row = market.snapshot(record.account.lastProcessed).classes[c.class].rows[c.key];
+  const row = daily ? c : market.snapshot(record.account.lastProcessed).classes[c.class].rows[c.key];
   $('quantity-label').textContent = quantityUnit(c) + '數';
   $('limit-label').textContent = '限價（' + priceUnit(c) + '）';
   if (c.class === 'warrants') {
-    $('quote').textContent = '收盤價 NT$' + fmt(row.close) + '　每張 ' + fmt(c.units) + ' 單位　賣出以現有持倉為限';
+    const price = row.close > 0 ? '收盤價 NT$' + fmt(row.close) : row.referencePrice > 0 ? '當日無收盤價 · 參考價 NT$' + fmt(row.referencePrice) :
+      row.markPrice > 0 ? '當日無收盤價 · 評價 NT$' + fmt(row.markPrice) : '當日無收盤價，可指定限價';
+    $('quote').textContent = price + '　每張 ' + fmt(c.units) + ' 單位　賣出以現有持倉為限';
     return;
   }
   $('quote').textContent = '結算價 ' + fmt(row.settle) + ' 點　每點 NT$' + fmt(c.shares) + '　' +
@@ -86,7 +90,7 @@ function render() {
   details('cash-details', [['帳面現金', fmt(s.cash)], ['持倉保證金', fmt(s.initialMargin)], ['委託預留', fmt(s.pendingCash)]]);
   const positions = Object.values(a.positions).filter(p => p.qty);
   $('positions').replaceChildren(...positions.map(p => entry(p.label, (p.qty > 0 ? '多方 ' : '空方 ') + Math.abs(p.qty) + ' ' + quantityUnit(p.instrument) + '　均價 ' + fmt(p.avgPrice),
-    signed(p.unrealized), '未實現損益 · 評價 ' + fmt(p.markPrice))));
+    signed(p.unrealized), (lots.some(l => l.qty && l.instrument.key === p.instrument.key && l.settlementPending) ? '待官方給付 · 暫估 ' : '未實現損益 · 評價 ') + fmt(p.markPrice))));
   if (!positions.length) $('positions').append(node('p', '目前沒有持倉。可從「下單」開始第一筆交易。', 'muted'));
   $('orders').replaceChildren(...[...a.orders].reverse().map(o => {
     const row = entry(o.label, o.createdAfter + ' 下單 · ' + (o.side === 'buy' ? '買進 ' : '賣出 ') + o.qty + ' ' + quantityUnit(o.instrument) + ' · ' + (o.type === 'limit' ? '限價 ' + fmt(o.limitPrice) : '市價'),
@@ -106,7 +110,8 @@ function render() {
   $('advance').disabled = busy || ended;
   $('advance').textContent = daily ? '同步行情' : ended ? '本期已結束' : '下一交易日 →';
   $('restart').disabled = busy;
-  if (daily) $('freshness').textContent = (online ? '最新已核對行情 ' : '離線或來源未能更新，顯示上次行情 ') + market.latest +
+  if (daily && !market) $('freshness').textContent = '帳戶已結算至 ' + a.lastProcessed + '，正在核對最新行情。';
+  if (daily && market) $('freshness').textContent = (online ? '最新已核對行情 ' : '離線或來源未能更新，顯示上次行情 ') + market.latest +
     '。' + (!online ? '連線後可同步並送出委託。' : market.canOrder() ? '下個可撮合交易日 ' + market.nextSession + '，台北時間 08:45 前可送單或取消。' : '等待交易所公布後續盤後日線，再開放下一個交易日的委託。');
   renderQuote();
 }
@@ -143,7 +148,54 @@ function products() {
   const previous = $('product').value;
   $('product').replaceChildren(...market.contracts.map(c => new Option(c.name + ' · ' + (c.month || c.code), c.key)));
   if (market.contracts.some(c => c.key === previous)) $('product').value = previous;
+  const book = market.warrantBook;
+  $('warrant-browser').hidden = !daily || !book;
+  if (book) {
+    $('warrant-summary').textContent = '查找上市、上櫃權證（' + fmt(book.count) + ' 檔）';
+    if ($('warrant-browser').open && catalogDay !== market.latest) loadCatalog();
+  }
 }
+function showWarrants() {
+  const term = $('warrant-query').value.trim().toUpperCase(), venue = $('warrant-venue').value;
+  const matches = warrantItems.filter(([code,name,market,underlying,label]) => (!venue || market === venue) &&
+    (!term || [code,name,underlying,label].some(v => String(v || '').toUpperCase().includes(term))));
+  const size = 12, offset = pageIndex * size;
+  $('warrant-count').textContent = matches.length ? '共 ' + fmt(matches.length) + ' 檔，顯示第 ' + (offset + 1) + ' 至 ' + Math.min(matches.length,offset + size) + ' 檔' : '找不到符合的權證。';
+  $('warrant-prev').disabled = pageIndex === 0;
+  $('warrant-next').disabled = offset + size >= matches.length;
+  $('warrant-results').replaceChildren(...matches.slice(offset,offset + size).map(([code,name,venue]) => {
+    const button = node('button',code + ' ' + name + ' · ' + (venue === 'TWSE' ? '上市' : '上櫃'));
+    button.type = 'button';
+    button.onclick = async () => {
+      if (busy) { notify('正在同步，請稍後再選。'); return; }
+      selectedWarrant = code;
+      if (await refreshDaily() && market.contracts.some(c => c.key === code)) {
+        $('product').value = code; $('warrant-browser').open = false; renderQuote(); notify('已選擇 ' + code + ' ' + name);
+      } else notify('目前無法取得這檔權證的可交易行情。',true);
+    };
+    return button;
+  }));
+}
+async function loadCatalog() {
+  if (!$('warrant-browser').open || !market?.warrantBook) return;
+  const day = market.latest;
+  try {
+    if (catalogDay !== day) {
+      $('warrant-count').textContent = '正在讀取權證名冊…';
+      $('warrant-results').replaceChildren();
+      const doc = await archiveFile(new URL('../data/derivatives/',document.baseURI),day,'catalog');
+      if (day !== market.latest) return;
+      if (doc.items.length !== market.warrantBook.count) throw Error('名冊與行情版本不同，請重新同步。');
+      catalogDay = day; warrantItems = doc.items; pageIndex = 0;
+    }
+    showWarrants();
+  } catch (e) { $('warrant-count').textContent = e.message; }
+}
+$('warrant-browser').addEventListener('toggle',loadCatalog);
+for (const id of ['warrant-query','warrant-venue']) $(id).addEventListener('input',()=>{pageIndex=0;if(catalogDay === market?.latest) showWarrants();});
+$('warrant-query').addEventListener('keydown',e=>{if(e.key === 'Enter') e.preventDefault();});
+$('warrant-prev').onclick = () => { pageIndex--; showWarrants(); };
+$('warrant-next').onclick = () => { pageIndex++; showWarrants(); };
 async function refreshDaily() {
   if (refreshing) return refreshing;
   if (!rules || (!ledger && !cloud) || busy) return false;
@@ -152,10 +204,11 @@ async function refreshDaily() {
     $('advance').disabled = true;
     if (record) render();
     try {
-      const fetched = await fetchDaily(rules);
+      const before = cloud ? record : await ledger();
+      const fetched = await fetchDaily(rules,{account:cloud ? undefined : before?.account,selected:selectedWarrant});
       if (cloud && !fetched.online) throw new Error('行情連線中斷。請連線後重新同步雲端帳戶。');
       let saved = cloud ? await cloudRequest({action:'sync', date:fetched.market.latest}) : await ledger(undefined, () => fetched.market.newAccount());
-      if (!cloud && saved.account.lastProcessed !== fetched.market.latest) {
+      if (!cloud && fetched.online && saved.account.lastProcessed !== fetched.market.latest) {
         saved = await ledger(saved.version, a => { fetched.market.settle(a); return a; });
       }
       market = fetched.market; online = fetched.online; record = saved;
@@ -221,7 +274,7 @@ async function start() {
     $('account-line').hidden = false;
     if (cloud) {
       syncState(false);
-      $('account-help').textContent = '手機與電腦請使用同一個 ChatGPT 帳號登入。第一次交易前，可匯入衍生視界匯出的本機紀錄。';
+      $('account-help').textContent = '雲端帳戶會在盤後排程依官方行情結算，手機和電腦關閉時也會更新。兩台裝置請用同一個 ChatGPT 帳號登入。第一次交易前可匯入本機紀錄。';
       $('cloud-link').textContent = '登出';
       $('cloud-link').href = '/signout-with-chatgpt?return_to=%2Fpaper%2F';
       $('switch-mode').textContent = '返回衍生視界本機帳戶';
@@ -234,6 +287,10 @@ async function start() {
       $('export-account').hidden = false;
     }
     notify('');
+    if (cloud) {
+      const saved = await cloudRequest().catch(() => null);
+      if (saved) { record = saved; render(); }
+    }
     await refreshDaily();
     const foreground = () => { if (!document.hidden) refreshDaily(); };
     document.addEventListener('visibilitychange', foreground);

@@ -10,9 +10,11 @@ from urllib.request import Request, urlopen
 if __package__:
     from . import market_history as history
     from . import trading_calendar as calendar
+    from . import paper_warrants
 else:
     import market_history as history
     import trading_calendar as calendar
+    import paper_warrants
 
 
 class SessionCalendar:
@@ -157,6 +159,7 @@ def listed_warrant(day, previous, listed, series, get_month):
 
 
 def update(output, get_month=warrant_month):
+    paper_warrants.prepare_otc(output)
     index = history.read(output/'market-history.json')
     series = history.read(output/'warrant-history/2330.json')
     listed = history.read(output/'warrants-by-underlying/2330.json')['rows']
@@ -167,11 +170,18 @@ def update(output, get_month=warrant_month):
     latest = min(max(index['feeds']['futures']), max(index['feeds']['options']), max(r['date'] for r in listed))
     cursor = sessions[-1]['date'] if sessions else None
     day = next_session(cal, cursor) if cursor else latest
+    for i, session in enumerate(sessions):
+        if session['date'] >= paper_warrants.FIRST_DAY and 'warrantBook' not in session:
+            session['warrantBook'] = paper_warrants.publish(output, session, sessions[i-1] if i else None)
+            history.save(target, data)
     while day <= latest:
         previous = sessions[-1]['rows'] if sessions else []
         rows = index_contracts(output, index, day, previous, cal)
         rows.append(listed_warrant(day, previous, listed, series, get_month))
-        sessions.append({'date':day,'previousDate':cursor,'nextSession':next_session(cal,day),'rows':rows})
+        session = {'date':day,'previousDate':cursor,'nextSession':next_session(cal,day),'rows':rows}
+        if day >= paper_warrants.FIRST_DAY:
+            session['warrantBook'] = paper_warrants.publish(output, session, sessions[-1] if sessions else None)
+        sessions.append(session)
         history.save(target, data)
         cursor, day = day, sessions[-1]['nextSession']
     print('Paper trading data through', sessions[-1]['date'])

@@ -7,7 +7,7 @@ export const round2 = (v) => Math.round(v * 100) / 100;
 
 // 共用的成交價判定：市價單用開盤價，沒有開盤價就用最佳買賣價；限價單看當日高低價是否觸及。
 export function fillPrice(order, row) {
-  if (row.settlementOnly || row.tradingHalt) return null;
+  if (row.settlementOnly || row.tradingHalt || (row.paperBook && !(row.volume > 0 && row.open > 0))) return null;
   const positive = (value) => n(value) > 0 ? n(value) : null;
   const open = positive(row.open), high = positive(row.high), low = positive(row.low), bid = positive(row.bid), ask = positive(row.ask);
   if (order.type === 'market') {
@@ -90,7 +90,7 @@ export const stockOptions = {
 export const warrants = {
   class: 'warrants',
   cashFlow: 'cash',
-  key: (i) => i.code,
+  key: (i) => i.paperExpiry ? i.code + '@' + i.paperExpiry : i.code,
   multiplier: (row) => n(row?.units) || 1000,
   tryFill(order, row) { const p = fillPrice(order, row); return p === null ? null : { price: p }; },
   fees(order, price, row, cfg) {

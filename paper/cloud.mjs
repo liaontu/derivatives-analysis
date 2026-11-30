@@ -25,7 +25,7 @@ export function exportJournal(account) {
       if (command.kind === 'cancel_combo') return {action:'cancel', date:command.after, id:command.orderId};
       const order = command.order;
       if (command.kind !== 'place_combo' || order.kind !== 'single') throw new Error('這份紀錄包含不支援匯出的委託。');
-      return {action:'order', date:command.after, key:order.instrument.key, side:order.side, qty:order.qty,
+      return {action:'order', date:command.after, key:order.instrument.code || order.instrument.key, side:order.side, qty:order.qty,
         type:order.type, limitPrice:order.limitPrice, createdAt:order.createdAt};
     })};
 }

@@ -24,7 +24,14 @@
       <article><div class="line"><h2>我的持倉</h2><a class="action" href="#trade">建立委託 →</a></div><div id="positions"></div></article>
     </section>
     <section id="trade" aria-label="下單" hidden>
-      <form id="ticket"><h2>建立模擬委託</h2><fieldset id="fields" disabled>
+      <form id="ticket"><h2>建立模擬委託</h2>
+        <details id="warrant-browser" hidden><summary id="warrant-summary">選擇上市或上櫃權證</summary>
+          <label>搜尋權證<input type="search" id="warrant-query" placeholder="權證代號、名稱、標的代號或名稱" autocomplete="off"></label>
+          <label>市場<select id="warrant-venue"><option value="">全部市場</option><option value="TWSE">上市</option><option value="TPEX">上櫃</option></select></label>
+          <p id="warrant-count" role="status"></p><div id="warrant-results"></div>
+          <div class="warrant-pages"><button type="button" id="warrant-prev">上一頁</button><button type="button" id="warrant-next">下一頁</button></div>
+        </details>
+        <fieldset id="fields" disabled>
         <label>交易商品<select id="product" required></select></label><p class="quote" id="quote"></p>
         <div class="grid"><label>方向<select id="side"><option value="buy">買進</option><option value="sell">賣出</option></select></label>
           <label><span id="quantity-label">口數</span><input id="qty" type="number" value="1" min="1" step="1" required inputmode="numeric"></label></div>

@@ -15,6 +15,7 @@ export function instrument(spec) {
   }
   const value = { class: spec.class };
   for (const key of ['code', 'contract', 'month', 'strike', 'cp']) if (spec[key] !== undefined) value[key] = spec[key];
+  if (spec.class === 'warrants' && spec.paperExpiry) value.paperExpiry = spec.paperExpiry;
   value.key = rule.key(value);
   return value;
 }

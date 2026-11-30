@@ -5,3 +5,5 @@ __pycache__/
 !data/derivatives/market-history/**/*.json.gz
 !data/derivatives/research-inputs/**/*.json.gz
 !data/derivatives/stock-institutional-sources/**/*.json.gz
+!data/derivatives/paper-warrants/**/*.json.gz
+!data/derivatives/paper-warrant-reference/*.json.gz
