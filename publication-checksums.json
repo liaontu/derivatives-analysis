@@ -513,8 +513,8 @@
     },
     {
       "path": "paper/app.mjs",
-      "bytes": 19651,
-      "sha256": "c6e858ae1913c5d72d5bd4a5293ac9cf7b5b915383d1a8585ca29e87974a10dd"
+      "bytes": 20559,
+      "sha256": "88b03a4c51cf2b406c498c8bd4b4c1d9a467968fa06416798414fd9c6c838766"
     },
     {
       "path": "paper/cloud.mjs",
@@ -573,8 +573,8 @@
     },
     {
       "path": "paper/index.html",
-      "bytes": 6538,
-      "sha256": "5dc10fbd4887d4e0d20244aa75169db659a4dd3228b78677b50166520aa8055d"
+      "bytes": 6546,
+      "sha256": "68ca5cd69285ec8e0bb35de796ca7290900b66a8c5131e96d12f8e3af66c7895"
     },
     {
       "path": "paper/manifest.webmanifest",
@@ -588,8 +588,8 @@
     },
     {
       "path": "paper/sw.js",
-      "bytes": 1501,
-      "sha256": "78a93f5b3b661360092b6a66abb130970bbd1b1a77b482cb81fc0ffcd4321f2a"
+      "bytes": 1598,
+      "sha256": "c04cba2f14ff25ae594e6a5be1490eacee266cdeec0a1aa3056acb2a400d7076"
     },
     {
       "path": "paper/warrants.mjs",

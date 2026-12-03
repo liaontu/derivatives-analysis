@@ -16,6 +16,7 @@ const localReplay = location.protocol === 'file:' || Boolean($('embedded-history
   (['127.0.0.1','localhost'].includes(location.hostname) && /^\/(index\.html)?$/.test(location.pathname));
 const daily = !localReplay && new URLSearchParams(location.search).get('mode') !== 'replay';
 const cloud = daily && Boolean(document.querySelector('meta[name="paper-cloud"]'));
+const independentAccount = cloud && document.querySelector('meta[name="paper-cloud"]')?.content === 'standalone';
 let market, ledger, record, rules, busy = false, online = false, refreshing;
 let cloudReady = false, polling = false;
 let selectedWarrant = '', catalogDay = '', warrantItems = [], pageIndex = 0;
@@ -23,6 +24,10 @@ let selectedWarrant = '', catalogDay = '', warrantItems = [], pageIndex = 0;
 function syncState(ok) {
   cloudReady = ok;
   $('account-state').textContent = ok ? '私人雲端帳戶 · 已同步 ' + new Date().toLocaleTimeString('zh-TW', {hour12:false}) : '私人雲端帳戶 · 等待連線同步';
+  if (independentAccount) {
+    $('cloud-link').textContent = ok ? '登出' : '重新登入';
+    $('cloud-link').href = ok ? '/logout' : '/login';
+  }
 }
 
 function node(tag, text, className) {
@@ -107,6 +112,7 @@ function render() {
   const ended = !daily && !market.nextDate(a);
   $('fields').disabled = busy || ended || (cloud && !cloudReady) || (daily && (!online || !market.canOrder()));
   $('import-account').hidden = !cloud || !cloudReady || a.commands.length > 0;
+  if ($('migration-help')) $('migration-help').hidden = $('import-account').hidden;
   $('advance').disabled = busy || ended;
   $('advance').textContent = daily ? '同步行情' : ended ? '本期已結束' : '下一交易日 →';
   $('restart').disabled = busy;
@@ -274,9 +280,13 @@ async function start() {
     $('account-line').hidden = false;
     if (cloud) {
       syncState(false);
-      $('account-help').textContent = '雲端帳戶會在盤後排程依官方行情結算，手機和電腦關閉時也會更新。兩台裝置請用同一個 ChatGPT 帳號登入。第一次交易前可匯入本機紀錄。';
+      $('account-help').textContent = independentAccount ? '手機和電腦請使用同一組帳戶登入碼。盤後會依官方行情自動結算，第一次交易前可匯入舊帳戶的交易紀錄。' : '雲端帳戶會在盤後排程依官方行情結算，手機和電腦關閉時也會更新。兩台裝置請用同一個 ChatGPT 帳號登入。第一次交易前可匯入本機紀錄。';
       $('cloud-link').textContent = '登出';
-      $('cloud-link').href = '/signout-with-chatgpt?return_to=%2Fpaper%2F';
+      $('cloud-link').href = independentAccount ? '/logout' : '/signout-with-chatgpt?return_to=%2Fpaper%2F';
+      if (independentAccount) {
+        $('export-account').hidden = false;
+        $('export-account').textContent = '匯出交易紀錄';
+      }
       $('switch-mode').textContent = '返回衍生視界本機帳戶';
       $('switch-mode').href = 'https://liaontu.github.io/derivatives-analysis/paper/';
       setInterval(pollCloud, 5000);
@@ -324,7 +334,7 @@ $('ticket').addEventListener('submit', event => {
   }, {action:'order', key, ...spec});
 });
 $('export-account').addEventListener('click', () => {
-  if (!daily || cloud || !record) return;
+  if (!daily || (cloud && !independentAccount) || !record) return;
   try {
     const url = URL.createObjectURL(new Blob([JSON.stringify(exportJournal(record.account))], {type:'application/json'}));
     const link = document.createElement('a'); link.href = url; link.download = '衍生視界-本機交易紀錄.json';
@@ -336,8 +346,9 @@ $('import-file').addEventListener('change', async event => {
   event.target.value = '';
   if (!file || !cloud || busy || !record) return;
   try {
-    if (file.size > 1000000) throw new Error('紀錄檔超過 1 MB。');
-    const journal = JSON.parse(await file.text());
+    if (file.size > (independentAccount ? 32000000 : 1000000)) throw new Error('交易紀錄檔過大。');
+    const saved = JSON.parse(await file.text());
+    const journal = independentAccount && saved?.account ? exportJournal(saved.account) : saved;
     if (journal.format !== 'derivatives-paper-journal-v1' || !Array.isArray(journal.commands)) throw new Error('請選擇衍生視界匯出的每日交易紀錄。');
     if (confirm('將 ' + journal.commands.length + ' 筆操作匯入目前的私人雲端帳戶？')) await change(null, false, {action:'import', journal});
   } catch (error) { notify(error.message, true); }
@@ -363,7 +374,7 @@ $('install').addEventListener('click', async () => {
   await prompt.prompt();
 });
 if (location.protocol === 'file:') $('install-help').textContent = '此檔可直接練習交易。要安裝到主畫面，請開啟網頁版。';
-else if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {
+else if ('serviceWorker' in navigator) navigator.serviceWorker.register(independentAccount ? './sw.js?account=standalone' : './sw.js').catch(() => {
   $('install-help').textContent = '目前無法啟用離線安裝，仍可連線使用。';
 });
 start().catch(error => notify(error.message, true));
