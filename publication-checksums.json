@@ -313,13 +313,13 @@
     },
     {
       "path": "automation/derivatives/paper_daily.py",
-      "bytes": 9868,
-      "sha256": "49ff71655cce78d3e1aca2ea31353bcf8692201327632e3fd6a5433b643b1f47"
+      "bytes": 10865,
+      "sha256": "e53160a5fff6645b553ac1a136ab26f60692a06b47d1f76fb66191464e4e9fef"
     },
     {
       "path": "automation/derivatives/paper_warrants.py",
-      "bytes": 22950,
-      "sha256": "d6228e5cb9fd0517f982a39957a5f930663702ed2b368d16879d445b76358684"
+      "bytes": 28260,
+      "sha256": "3e2c0d42a5799b05a0edfa958ff321b1faf6e717afaa61b506195d9d135c8253"
     },
     {
       "path": "automation/derivatives/publication.py",

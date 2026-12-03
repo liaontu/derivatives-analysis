@@ -51,10 +51,15 @@ def positive(value):
 
 @lru_cache(maxsize=8)
 def warrant_month(code, month):
-    url = f'https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date={month}01&stockNo={code}&response=json'
-    with urlopen(Request(url, headers={'User-Agent': 'FlowScope paper trading', 'Accept':'application/json'}), timeout=25) as res:
-        doc = json.load(res)
-    return parse_warrant_month(doc, code, month)
+    for host in ('www.twse.com.tw','wwwc.twse.com.tw'):
+        url = f'https://{host}/rwd/zh/afterTrading/STOCK_DAY?date={month}01&stockNo={code}&response=json'
+        try:
+            with urlopen(Request(url, headers={'User-Agent':'FlowScope paper trading','Accept':'application/json'}), timeout=25) as res:
+                return parse_warrant_month(json.load(res),code,month)
+        except (OSError,ValueError) as exc:
+            if host == 'wwwc.twse.com.tw':
+                raise
+            print(f'{code} {month} primary TWSE monthly report unavailable: {exc}',flush=True)
 
 
 def parse_warrant_month(doc, code, month):
@@ -167,12 +172,23 @@ def update(output, get_month=warrant_month):
     target = output/'paper-market.json'
     data = history.read(target, {'schemaVersion':1, 'sessions':[]})
     sessions = data['sessions']
+    @lru_cache(maxsize=2)
+    def register(url):
+        return paper_warrants.fetch_doc(url)
+
+    def get(url):
+        if url in (paper_warrants.MASTER['otcIssues'],paper_warrants.MOPS_OTC_CSV):
+            return register(url)
+        return paper_warrants.fetch_doc(url)
+
+    retry = [i for i,s in enumerate(sessions) if
+             s.get('warrantBook',{}).get('termsPendingCount') or s.get('warrantBook',{}).get('schedulePending')]
     latest = min(max(index['feeds']['futures']), max(index['feeds']['options']), max(r['date'] for r in listed))
     cursor = sessions[-1]['date'] if sessions else None
     day = next_session(cal, cursor) if cursor else latest
     for i, session in enumerate(sessions):
         if session['date'] >= paper_warrants.FIRST_DAY and 'warrantBook' not in session:
-            session['warrantBook'] = paper_warrants.publish(output, session, sessions[i-1] if i else None)
+            session['warrantBook'] = paper_warrants.publish(output, session, sessions[i-1] if i else None,get=get)
             history.save(target, data)
     while day <= latest:
         previous = sessions[-1]['rows'] if sessions else []
@@ -180,10 +196,16 @@ def update(output, get_month=warrant_month):
         rows.append(listed_warrant(day, previous, listed, series, get_month))
         session = {'date':day,'previousDate':cursor,'nextSession':next_session(cal,day),'rows':rows}
         if day >= paper_warrants.FIRST_DAY:
-            session['warrantBook'] = paper_warrants.publish(output, session, sessions[-1] if sessions else None)
+            session['warrantBook'] = paper_warrants.publish(output, session, sessions[-1] if sessions else None,get=get)
         sessions.append(session)
         history.save(target, data)
         cursor, day = day, sessions[-1]['nextSession']
+    for i in retry:
+        session = sessions[i]
+        repaired = paper_warrants.publish(output,session,sessions[i-1] if i else None,get=get)
+        if repaired != session['warrantBook']:
+            session['warrantBook'] = repaired
+            history.save(target, data)
     print('Paper trading data through', sessions[-1]['date'])
 
 
