@@ -150,7 +150,15 @@ export function createDailyWatch({ load, table, tr, select, metric, dateTag, emp
     });
     $('dw-pin')?.addEventListener('click', () => {
       const list = saved();
-      if (!list.includes(code) && list.length >= 20) return message('已達 20 檔，請先移除一檔自選。');
+      if (!list.includes(code) && list.length >= 20) {
+        message('已達 20 檔，請先移除一檔自選。');
+        for(const id of list){
+          const remove=document.createElement('button');remove.type='button';remove.textContent=(globalThis.insightLanguage?.lang==='en'?'Remove ':'移除 ')+id;
+          remove.onclick=()=>{try{localStorage.setItem('derivatives-daily-watch',JSON.stringify(saved().filter(x=>x!==id)));state.message='';render()}catch{message('此瀏覽器無法儲存自選，請允許網站儲存空間後重試。')}};
+          $('dw-message').append(' ',remove);
+        }
+        $('dw-message').querySelector('button')?.focus();return;
+      }
       try { localStorage.setItem('derivatives-daily-watch', JSON.stringify(list.includes(code) ? list.filter(c => c !== code) : [...list, code])); state.message = ''; render(); }
       catch { message('此瀏覽器無法儲存自選，請允許網站儲存空間後重試。'); }
     });

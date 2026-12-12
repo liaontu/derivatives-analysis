@@ -57,6 +57,11 @@ def extra_views(data):
         from .insight_research import controls, register
     else:
         from insight_research import controls, register
+    if __package__:
+        from .verify_release import release_index
+    else:
+        from verify_release import release_index
+    yield 'release-index', release_index(data)
     yield 'ranked-controls', controls(data)
     yield 'study-register', register(data)
     # Avoid transferring full contract history and thousands of individual
@@ -105,6 +110,17 @@ def extra_views(data):
              None,branch.get('updatedAt'),'公開排行 HTML，買賣各前 15 名')
     register('權證報價品質','https://warrants.twse.com.tw/Query.aspx',quality.get('date'),
              quality.get('checkedAt'),'逐家公開表單 CSV')
+    terms={
+        'taifex.com.tw':'https://www.taifex.com.tw/cht/6/iTRule',
+        'tpex.org.tw':'https://www.tpex.org.tw/zh-tw/service/data/product/regulation.html',
+        'cboe.com':'https://www.cboe.com/data/market-data-services/document-library',
+        'twse.com.tw':'https://twse-regulation.twse.com.tw/TW/law/DAT08_print.aspx?FLCODE=FL007129'}
+    from urllib.parse import urlsplit
+    for row in sources:
+        host=urlsplit(row['endpoint']).hostname or ''
+        row['terms']=next((v for k,v in terms.items() if host==k or host.endswith('.'+k)),row['terms'])
+        row['commercialAllowlist']=[]
+        row['evidence']='Reference only, no commercial approval inferred'
     yield 'source-register', {'sources':sources}
     session = read('paper-market')['sessions'][-1]
     day = session['date']
@@ -229,9 +245,9 @@ def build(source, target):
             groups[group] = digest(raw)
             (out/'checks'/(group+'.json')).write_bytes(raw)
         revision = digest(encode(groups))[:16]
-        critical = ['assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
+        critical = ['assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
                     'assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs',
-                    'paper/index.html','paper/daily.mjs','paper/app.mjs']
+                    'paper/index.html','paper/daily.mjs','paper/app.mjs','paper/engine/accounting.js','paper/engine/combinations.js']
         manifest = dict(revision=revision, packed=sorted(PACK), groups=groups, commit=os.environ.get('GITHUB_SHA'),
                         entrypoints={p:digest((out/p).read_bytes()) for p in critical})
         html = (source/'index.html').read_text(encoding='utf-8')

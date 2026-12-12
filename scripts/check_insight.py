@@ -73,6 +73,11 @@ def main(target):
                 print('Retrying after edge propagation:', error, flush=True)
                 time.sleep(12)
     else:
+        if __package__:
+            from .verify_release import verify_site
+        else:
+            from verify_release import verify_site
+        verify_site(Path(target))
         check(lambda path: (Path(target)/path).read_bytes(), revision)
 
 

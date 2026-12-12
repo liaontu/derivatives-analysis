@@ -8,3 +8,15 @@ fieldset{border:0;margin:0;padding:0;min-width:0}label{display:grid;gap:6px;font
 @media(max-width:580px){.wrap{padding:0 16px}.heading{margin:17px 0 12px}.clock{width:100%;justify-content:space-between}.clock span{display:flex;gap:8px;align-items:baseline}.summary{padding:20px 16px;grid-template-columns:1.2fr 1fr;gap:10px}.total{padding-left:14px}.grid{grid-template-columns:1fr;gap:0}form .grid{grid-template-columns:1fr 1fr;gap:12px}article,form{padding:16px}.summary span,.summary p{font-size:12px}.row{flex-wrap:wrap}nav a{min-height:44px}nav{gap:22px}}
 .account-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.4rem 1rem;padding:.65rem 0;color:#40594c;font-size:.94rem}.account-line a{font-weight:650}.help input[type=file]{max-width:100%}
 #warrant-browser{margin-bottom:1rem;padding:.75rem 1rem;border:1px solid #b7c9bf;border-radius:8px}#warrant-browser summary{font-weight:650;color:#17594c}#warrant-browser label{margin-top:.75rem}#warrant-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:.35rem}#warrant-results button{text-align:left;font-size:.9rem}#warrant-count{font-size:.9rem;margin:.65rem 0}.warrant-pages{display:flex;gap:.5rem;margin-top:.6rem}
+
+#practice-mode{margin:5px 0;line-height:1.6}
+#practice-log{min-width:0;max-width:100%;margin-top:16px}
+#practice-log h3{font-size:1rem;margin:22px 0 9px}
+#practice-log svg{width:100%;max-width:540px;background:#f1f8f6}
+#practice-log textarea{display:block;width:100%;margin-block:10px;padding:10px;font:inherit}
+#practice-log label{margin:18px 0}
+.account-table{width:100%;max-height:350px;overflow:auto}
+.account-table table{border-collapse:collapse;width:100%;font-size:.9rem;font-variant-numeric:tabular-nums}
+.account-table :is(th,td){text-align:start;padding:9px;white-space:nowrap;border-bottom:1px solid #d4e4df}
+.account-table th{position:sticky;top:0;background:#e7f2ee}
+.account-table tr td:last-child{text-align:right}

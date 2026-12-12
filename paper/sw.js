@@ -1,5 +1,5 @@
 const prefix = 'paper-replay-' + self.registration.scope + '-';
-const cacheName = prefix + 'v8-bilingual';
+const cacheName = prefix + 'v10-transaction-costs';
 const assets = ['index.html', 'paper.css', 'app.mjs', 'account.mjs', 'daily.mjs','cloud.mjs','warrants.mjs','history.json', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', ...['engine', 'rules', 'money', 'combinations', 'positions', 'accounting'].map(name => 'engine/' + name + '.js')];
 if (new URL(self.location.href).searchParams.get('account') !== 'standalone')

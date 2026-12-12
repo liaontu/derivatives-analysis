@@ -1,3 +1,4 @@
+import {addReview} from './review.mjs';
 import {rightsPanel,reportMenu,catalogReview,ratioPanel,installSearch,healthSummary,coverageStats,coverageBox,comparePanel,syncNavigation} from './workspace.mjs';
 import {readJSON,wireDownloads,build} from './release.mjs';
 import {createMarketHistory} from './market-history.mjs';
@@ -64,7 +65,7 @@ const monthName = m => ({ '999912': '所有契約', '666666': '週契約合計' 
 const signed = x => finite(x) ? `<span class="${x > 0 ? 'positive' : x < 0 ? 'negative' : ''}">${x > 0 ? '+' : ''}${fmt(x)}</span>` : '—';
 const dateTag = (d, label = '資料日') => `<span class="tag">${label} ${esc(d || '尚無資料')}</span>`;
 const empty = text => `<div class="empty">${esc(text)}</div>`;
-const table = (headers, rows) => `<div class="table-wrap"><table><thead><tr>${headers.map((h, i) => `<th${i ? ' class="num"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.join('') : `<tr><td colspan="${headers.length}">${empty('此篩選條件沒有資料')}</td></tr>`}</tbody></table></div>`;
+const table = (headers, rows) => `<div class="table-wrap"><table><thead><tr>${headers.map((h, i) => `<th scope="col"${i ? ' class="num"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.join('') : `<tr><td colspan="${headers.length}">${empty('此篩選條件沒有資料')}</td></tr>`}</tbody></table></div>`;
 const tr = cells => `<tr>${cells.map((c, i) => `<td${i ? ' class="num"' : ''}>${c}</td>`).join('')}</tr>`;
 const select = (id, label, values, chosen, labels = v => v) => `<label>${esc(label)}<select id="${id}">${values.map(v => `<option value="${esc(v)}" ${v === chosen ? 'selected' : ''}>${esc(labels(v))}</option>`).join('')}</select></label>`;
 const unique = (rows, key) => [...new Set(rows.map(r => r[key]).filter(Boolean))].sort();
@@ -234,13 +235,19 @@ function quotePanel(payload, kind) {
   return `<section class="panel"><div class="panel-head"><div><span class="eyebrow">${opt ? 'OPEN INTEREST BY STRIKE' : 'CONTRACT QUOTES'}</span><h2>${opt ? '履約價未平倉分布與行情' : '期貨契約行情'}</h2></div>${dateTag(payload.date)}</div><div class="filters compact">${select('quote-contract', '商品', contracts, contract, contractName)}${opt ? select('option-expiry', '到期月份 / 週別', months, state.optionExpiry) : ''}</div>${chart}${table(opt ? ['履約價 / 權別', '結算價', '最後成交價', '成交量（口）', '未平倉（口）', '最後買價', '最後賣價'] : ['月份', '結算價', '最後成交價', '成交量（口）', '未平倉（口）', '最後買價', '最後賣價'], sorted.slice(page * 40, (page + 1) * 40).map(r => tr([opt ? `${fmt(r.strike, 2)}<small>${cpLabel(r.cp)}</small>` : esc(r.month), fmt(r.price, 3), fmt(r.last, 3), fmt(r.volume), fmt(r.oi), fmt(r.bid, 3), fmt(r.ask, 3)])))}<div class="pagination"><span>${fmt(chosen.length)} 筆 · 第 ${page + 1} / ${Math.max(1, Math.ceil(chosen.length / 40))} 頁</span><div><button data-quote-page="-1" ${page === 0 ? 'disabled' : ''}>上一頁</button><button data-quote-page="1" ${(page + 1) * 40 >= chosen.length ? 'disabled' : ''}>下一頁</button></div></div><p class="note">一般交易時段，日夜盤未平倉不重複加總。結算價可在沒有成交時存在；最後成交價、買賣價缺值不補成零。</p></section>`;
 }
 
+let lastWarrantRoute='warrants';
+const viewStates=new Map();
 async function warrants() {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   const target = params.get('underlying'), full = !params.has('underlying') && params.get('all') === 'full';
   const requestGeneration=generation;
   const data = await loadWarrants(load, {underlying: target || '', all: full, preview: target === null && !full,
     current:()=>requestGeneration===generation,
-    onProgress:(done,total)=>{if(requestGeneration===generation)$('#content').textContent=`載入全市場權證：${done}／${total} 個標的（${Math.round(done/Math.max(1,total)*100)}%）。完成後可搜尋、排序與匯出。`;}});
+    onProgress:(done,total)=>{if(requestGeneration!==generation)return;
+      const stop=document.createElement('button');
+      stop.textContent=globalThis.insightLanguage?.lang==='en'?'Cancel loading':'取消載入';
+      stop.onclick=()=>{if(requestGeneration===generation){generation++;location.hash=lastWarrantRoute||'warrants'}};
+      $('#content').textContent=`載入全市場權證：${done}／${total} 個標的（${Math.round(done/Math.max(1,total)*100)}%）。完成後可搜尋、排序與匯出。`;$('#content').append(' ',stop);}});
   if(requestGeneration!==generation)return "";
   if (target !== null && !data.choices.some(r => r.code === target)) {
     exportRows = [];
@@ -261,6 +268,14 @@ async function warrants() {
     state.warrant.search=code||'';
     state.page=0;
   }
+  const view=location.hash.slice(1);
+  if(!full)lastWarrantRoute=view;
+  if(state.lastWarrantView!==view&&viewStates.has(view)){
+    const saved=viewStates.get(view);state.warrant={...saved.filters};state.page=saved.page;
+  }
+  state.lastWarrantView=view;
+  if(viewStates.size>50)viewStates.delete(viewStates.keys().next().value);
+  viewStates.set(view,{filters:{...state.warrant},page:state.page});
   compareRows=underlying?data.rows:[];
   const f = state.warrant, rows = filterWarrants(data.rows, f);
   exportRows = rows.map(r => ({ ...r, priceStatus: priceStatus(r.price,r.volume), exerciseStyle: warrantStyle(r.style), scope:underlying || (data.preview?'成交量排行':'全市場'), filters:JSON.stringify(f), reportDays:daysUntil(r.expiry,r.date) }));
@@ -313,7 +328,16 @@ function bind(kind) {
   }
   document.querySelectorAll('[data-quote-page]').forEach(el => el.addEventListener('click', () => { state.quotePage += Number(el.dataset.quotePage); rerender(); }));
   if (kind !== 'warrants' || !$('#w-apply')) return;
-  if(compareRows.length)comparePanel(compareRows,table,tr);
+  if(compareRows.length){
+    const currentRows=compareRows;
+    const u=currentRows[0].underlying;
+    comparePanel(currentRows,table,tr);
+    load('warrant-liquidity').then(index=>{
+      if(index.items?.some(x=>x.code===u))return load('warrant-liquidity/stocks/'+u);
+    }).then(doc=>{
+      if(doc&&compareRows===currentRows&&$('#compare'))comparePanel(currentRows,table,tr,doc.rows);
+    }).catch(()=>{ /* Leave missing quotes blank. */ });
+  }
   const apply = () => {
     state.warrant = { underlying: state.warrant.underlying, style: $('#w-style').value, search: $('#w-search').value, market: $('#w-market').value, cp: $('#w-cp').value, minVolume: $('#w-volume').value,
       minDays: $('#w-days').value, maxPrice: $('#w-price').value, sort: $('#w-sort').value, active: $('#w-active').checked };
@@ -443,6 +467,7 @@ async function render() {
     if(stats)$('#content').dataset.scope=JSON.stringify({date:stats.date,all:stats.all,stocks:stats.stocks,market:stats.market,volume:stats.volume});
     else delete $('#content').dataset.scope;
     bind(route);
+    addReview(route,load);
     compactMobile($('#content'),route);
     if(focusId)document.getElementById(focusId)?.focus({preventScroll:true});
     $('#content').dataset.route=location.hash.slice(1)||'overview';
@@ -453,6 +478,7 @@ async function render() {
     $('#content').innerHTML = empty('資料暫時無法載入，請點選「重新載入已發布資料」重試。');
     $('#notice').textContent = '連線或資料檔暫時異常；沒有以示範行情替代。';
     $('#notice').classList.add('warning');
+    document.getElementById('review-desk')?.remove();
     const diagnostic=document.createElement('button');
     diagnostic.textContent='複製問題資訊';
     const report=JSON.stringify({page:route,version:build?.revision||manifest?.updatedAt||'未知',category:error.name,time:new Date().toISOString()});
@@ -460,7 +486,15 @@ async function render() {
       try{await navigator.clipboard.writeText(report);diagnostic.textContent='已複製，不含帳戶及查詢內容';}
       catch{diagnostic.replaceWith(document.createTextNode(report));}
     };
-    $('#content').append(diagnostic);
+    const review=document.createElement('details');
+    const summary=document.createElement('summary');
+    summary.textContent=globalThis.insightLanguage?.lang==='en'?'Review public diagnostic':'檢視公開診斷資訊';
+    const details=document.createElement('pre');details.textContent=report;
+    const link=document.createElement('a');
+    link.href='https://github.com/liaontu/derivatives-analysis/issues/new?body='+encodeURIComponent(report);
+    link.textContent=globalThis.insightLanguage?.lang==='en'?'Review issue on GitHub':'到 GitHub 檢視回報草稿';
+    link.target='_blank';link.rel='noreferrer';
+    review.append(summary,details,link);$('#content').append(diagnostic,review);
     console.error(error);
     $('#content').setAttribute('aria-busy','false');
   }

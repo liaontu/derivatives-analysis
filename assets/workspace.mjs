@@ -100,13 +100,15 @@ export function installSearch(load) {
         if (safe(code)) {
           const row=(await load('warrants-by-underlying/'+code)).rows.find(r=>r.code===q);
           if (row) results.push(link('#warrants?underlying='+code+'&code='+q,q+' · '+row.name+'　'+row.date),
-            link('#daily-watch?code='+q,'每日量價與籌碼 → '+q),link('#warrant-branches?code='+q,'分點排行 → '+q));
+            link('#daily-watch?code='+q,'每日量價與籌碼 → '+q),link('#warrant-branches?code='+q,'分點排行 → '+q),
+            link('#stock-institutional?underlying='+code+'&date='+row.date,'現股法人與權證觀察 → '+code),
+            link('#warrant-daily?underlying='+code,'個股權證觀察表 → '+code));
         }
       }
       for (const r of items.filter(r=>r.label.toUpperCase().includes(q)||globalThis.insightLanguage?.alias(r.name).toUpperCase().includes(q)).slice(0,6)) {
         if (!safe(r.code)) continue;
         results.push(link('#warrants?underlying='+r.code,r.label+'　'+fmt(r.count)+' 檔權證'));
-        if (r.code===q || r.name===q || globalThis.insightLanguage?.alias(r.name).toUpperCase()===q) results.push(link('#warrant-daily?underlying='+r.code,'個股觀察表 → '+r.code),link('#warrant-directory?underlying='+r.code,'發行與分點 → '+r.code),link('#warrant-spreads?underlying='+r.code,'價差觀察 → '+r.code));
+        if (r.code===q || r.name===q || globalThis.insightLanguage?.alias(r.name).toUpperCase()===q) results.push(link('#stock-institutional?underlying='+r.code,'現股法人與權證觀察 → '+r.code),link('#warrant-daily?underlying='+r.code,'個股觀察表 → '+r.code),link('#warrant-directory?underlying='+r.code,'發行與分點 → '+r.code),link('#warrant-spreads?underlying='+r.code,'價差觀察 → '+r.code));
       }
       if(id===serial)matches.innerHTML=[...results,...pageResults].join('')||'<p>沒有相符的標的、代碼或功能。權證名稱可用全市場篩選查詢。</p>'+link('#warrants?all=full','查看全市場');
     } catch {if(id===serial)matches.innerHTML=pageResults.join('')+'<p>暫時無法讀取名錄，請稍後重試。</p>';}
@@ -159,7 +161,7 @@ export function syncNavigation(route) {
 }
 
 const compareKey='insight-comparison-v1';
-export function comparePanel(rows, table, tr) {
+export function comparePanel(rows, table, tr, quotes=null) {
   const target=$('compare');
   if(!target) return;
   let codes=[];
@@ -167,10 +169,10 @@ export function comparePanel(rows, table, tr) {
   const render=()=>{
     const selected=codes.map(code=>rows.find(r=>r.code===code)).filter(Boolean);
     target.innerHTML='<div class="panel-head"><h2>同標的權證比較 · '+selected.length+'／4</h2><button id="clear-compare">清除比較</button></div>'+
-      (selected.length ? table(['權證','行情日','權別','履約價','行使比例','價內外（以履約價為基準）','收盤（元）','成交量（張）','距到期（日曆天）','條款日'],selected.map(r=>tr([
+      (selected.length ? table(['權證','行情日','權別','履約價','行使比例','價內外（以履約價為基準）','收盤（元）','成交量（張）','距到期（日曆天）','條款日',globalThis.insightLanguage?.lang==='en'?'Bid-ask spread %':'買賣價差 %'],selected.map(r=>tr([
         esc(r.name)+'<small>'+esc(r.code)+'</small>',esc(r.date),warrantCp(r.cp),fmt(r.strike,3),fmt(r.ratio,6),
         r.strike>0&&r.underlyingPrice>0&&['C','P'].includes(r.cp)&&r.termsDate===r.date?fmt((r.cp==='C'?1:-1)*(r.underlyingPrice/r.strike-1)*100,2)+'%':'待核對',
-        finite(r.price)&&r.volume>0?fmt(r.price,3):esc(priceStatus(r.price,r.volume)),fmt(r.volume),fmt(daysUntil(r.expiry,r.date)),esc(r.termsDate||'未核對')
+        finite(r.price)&&r.volume>0?fmt(r.price,3):esc(priceStatus(r.price,r.volume)),fmt(r.volume),fmt(daysUntil(r.expiry,r.date)),esc(r.termsDate||'未核對'),fmt(quotes?.find(q=>q.code===r.code&&q.date===r.date)?.spreadPct,3)
       ]))) : '<p>在結果表選取最多四檔。比較名單保留在這部裝置，切換標的後重新選取會取代原名單。</p>')+'<span role="status"></span>';
     target.querySelector('.table-wrap')?.setAttribute('tabindex','0');
     $('clear-compare').onclick=()=>save([]);

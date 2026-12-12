@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#123c36"><title>我的模擬交易｜衍生視界</title>
+  <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#123c36"><title>我的模擬交易｜衍生視界</title>
   <link rel="icon" href="./icon-192.png"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="stylesheet" href="./paper.css"><link rel="stylesheet" href="../assets/language.css"><script type="module" src="../assets/i18n.mjs"></script><script type="module" src="./app.mjs"></script>
 </head>
@@ -11,7 +11,7 @@
   <main class="wrap">
     <div class="heading"><div><p class="kicker">我的交易帳戶</p><h1>帳戶總覽</h1></div>
       <div class="clock"><span><span id="mode-label">每日盤後行情</span> <b id="day">載入中</b></span><button id="advance" disabled>同步行情</button></div></div>
-    <p id="freshness" class="muted" role="status"></p>
+    <p id="practice-mode" class="muted"></p><p id="freshness" class="muted" role="status"></p>
     <div class="account-line" id="account-line" hidden><span id="account-state" role="status"></span>
       <a id="cloud-link" href="https://derivatives-paper-account.derivatives-view-tw.workers.dev/paper/" target="_top">登入同步帳戶</a></div>
     <nav aria-label="交易帳戶"><a href="#overview">總覽</a><a href="#trade">下單</a><a href="#records">委託紀錄</a></nav>
@@ -40,7 +40,7 @@
         <p id="cost-preview" role="status"></p><p>次一交易日起，市價用開盤價，限價若開盤已符合就用開盤價，否則觸及限價時按限價模擬。每日帳戶缺開盤價、零量或停牌不成交。未達限價的有效行情累計 5 期後失效。日線無法還原排隊、深度或部分成交。</p><button class="primary">送出模擬委託</button>
       </fieldset></form>
     </section>
-    <section id="records" aria-label="委託紀錄" hidden><article><h2>委託紀錄</h2><div id="orders"></div></article></section>
+    <section id="records" aria-label="委託紀錄" hidden><article><h2>委託紀錄</h2><div id="orders"></div></article><details id="practice-log" class="help"><summary>帳務核對與練習日誌</summary><div></div></details></section>
     <details class="help"><summary>行情範圍與模擬規則</summary><p id="daily-rules">每日帳戶使用期交所一般交易時段及證交所權證盤後日線。市場發布新日線後，App 開啟、返回前景或保持連線時會自動補算。市價單按下一交易日開盤價模擬成交；限價單依當日開高低價判定。可在每日資料更新後至下一交易日上午 08:45 前下單、取消。微型臺指及臺指買賣權使用近月契約，選擇權履約價在該月份首次收錄時選定，持倉依契約到期結算。</p><p id="replay-rules" hidden>收錄 2026/10/07 至 11/06 共 20 個交易日。按「下一交易日」後，系統先處理委託，再用當日期權結算價或權證收盤價評價持倉。本期結束時保留未平倉部位與最終損益。</p><p>微型臺指期貨每點 10 元，可買進或放空。臺指選擇權每點 50 元，權證每張 1,000 單位，兩者均可買進及賣出平倉。</p><p>期權每口每邊模擬手續費 50 元，期貨與選擇權另按成交契約價值及權利金分別計收 0.002% 與 0.1% 模擬交易稅。練習規則固定採用每口模擬原始保證金 35,050 元、維持保證金 26,900 元。權證手續費採成交金額的 0.1425% 打六折，每筆最低 20 元，賣出另計 0.1% 模擬交易稅。</p><a href="https://liaontu.github.io/derivatives-analysis/#market-history" target="_blank" rel="noopener">期交所行情封存 ↗</a> · <a href="https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=20261001&amp;stockNo=065059&amp;response=json" target="_blank" rel="noopener">證交所權證日行情 ↗</a></details>
     <details class="help"><summary>帳戶與安裝</summary><p id="account-help">每筆操作會自動保存在這台裝置的目前瀏覽器。清除網站資料會一併移除本機帳戶。</p>
       <button id="export-account" hidden>匯出本機交易紀錄</button>

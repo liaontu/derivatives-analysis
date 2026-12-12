@@ -97,6 +97,7 @@ function renderQuote() {
 }
 function render() {
   const a = record.account, s = summary(a);
+  practiceReview(a,s);
   const lots = Object.values(a.lots);
   $('day').textContent = a.lastProcessed;
   $('equity').textContent = fmt(s.equity);
@@ -419,3 +420,102 @@ else if ('serviceWorker' in navigator) navigator.serviceWorker.register(independ
   $('install-help').textContent = '目前無法啟用離線安裝，仍可連線使用。';
 });
 start().catch(error => notify(error.message, true));
+
+
+// These views derive from settled account entries. They never write to the engine.
+function practiceReview(a,s) {
+  const text=(zh,en)=>globalThis.insightLanguage?.lang==='en'?en:zh;
+  const el=(tag,label)=>{const n=document.createElement(tag);n.textContent=label??'';return n};
+  const amount=x=>Number.isFinite(x)?fmt(x):'—';
+  const mode=$('practice-mode'),host=$('practice-log');
+  if(!mode||!host)return;
+  const key=daily?(cloud?'cloud':'browser'):'replay';
+  const owner=cloud?text('私人雲端','Private cloud'):daily?text('本機帳戶','Local account'):text('歷史練習','Historical replay');
+  mode.textContent=owner+' · '+a.lastProcessed+' · '+text('起始資金','Starting cash')+' NT$'+amount(a.initialCash)+' · '+
+   (cloud?(cloudReady?text('已同步','Synced'):text('等待同步','Awaiting sync')):text('資料只留在此瀏覽器','Saved only in this browser'));
+  mode.setAttribute('translate','no');
+  host.querySelector('summary').textContent=text('帳務核對與練習日誌','Reconciliation and practice journal');
+  const box=host.lastElementChild;
+  const old=box.dataset.day===a.lastProcessed?box.querySelector('textarea')?.value:null;box.dataset.day=a.lastProcessed;
+  box.replaceChildren();
+  function section(label){box.append(el('h3',label))}
+  function table(title,labels,rows){
+    section(title);
+    if(!rows.length){box.append(el('p',text('尚無紀錄','No entries yet')));return}
+    const wrap=el('div');wrap.className='account-table';wrap.tabIndex=0;
+    wrap.setAttribute('role','region');wrap.setAttribute('aria-label',title);
+    const tab=el('table'),headers=tab.createTHead().insertRow(),body=tab.createTBody();
+    for(const l of labels){const h=el('th',l);h.scope='col';headers.append(h)}
+    for(const row of rows){
+      const tr=body.insertRow();
+      for(const value of row)tr.insertCell().textContent=globalThis.insightLanguage?.text(value)??value??'—';
+    }
+    wrap.append(tab);box.append(wrap);
+  }
+  const lots=Object.values(a.lots);
+  const fees=sumMoney(lots.map(x=>x.fees||0)),realized=sumMoney(lots.map(x=>x.realizedGross||0));
+  const balance=sumMoney([s.cash,s.marketValue,-s.equity]);
+  const pending=sumMoney([s.cash,-s.pendingCash,-s.initialMargin,-s.availableCash]);
+  const residual=sumMoney([s.pnl,-realized,-s.unrealized,fees]);
+  table(text('以新台幣核對','Reconciliation in NT dollars'),[text('項目','Item'),'NT$'],[
+   [text('帳面現金','Cash'),amount(s.cash)],[text('部位市值','Market value'),amount(s.marketValue)],
+   [text('權益','Equity'),amount(s.equity)],[text('現金加市值減權益','Cash + market value − equity'),amount(balance)],
+   [text('原始保證金占用','Initial margin held'),amount(s.initialMargin)],[text('維持需求','Maintenance requirement'),amount(s.maintenance)],
+   [text('委託預留','Reserved'),amount(s.pendingCash)],[text('可用現金','Available cash'),amount(s.availableCash)],
+   [text('可用金額調節差額','Available cash discrepancy'),amount(pending)],
+   [text('已實現（費前）','Realized before costs'),amount(realized)],[text('未實現','Unrealized'),amount(s.unrealized)],
+   [text('費稅','Fees and taxes'),amount(fees)],[text('費後損益','Net P&L'),amount(s.pnl)],[text('其他調整與差額','Other adjustments and remainder'),amount(residual)]
+  ]);
+  box.append(el('p',text('保證金占用不列為損失。低於維持需求時由模擬引擎檢查追繳與待處理狀態。費稅取原入帳數，畫面最多顯示小數兩位。','Margin held is separate from losses. The simulation checks for margin calls below maintenance. Fees come from the posted ledger and display up to two decimals.')));
+  const hist=(a.history||[]).filter(x=>x.date<=a.lastProcessed).map(x=>({...x,equity:x.complete===false||x.stale?null:x.equity}));
+  const valid=hist.filter(x=>Number.isFinite(x.equity));
+  if(valid.length>1){
+    const min=Math.min(...valid.map(x=>x.equity)),max=Math.max(...valid.map(x=>x.equity));
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 540 125');svg.setAttribute('role','img');
+    svg.setAttribute('aria-label',text('權益曲線，逐日資料列於下表','Equity curve. Daily values follow in the table.'));
+    let path='',move=true;
+    hist.forEach((d,i)=>{
+      if(!Number.isFinite(d.equity)){move=true;return}
+      path+=(move?'M':'L')+(8+524*i/(hist.length-1))+' '+(max===min?62:114-105*(d.equity-min)/(max-min))+' ';move=false;
+    });
+    const line=document.createElementNS(svg.namespaceURI,'path');line.setAttribute('d',path);line.setAttribute('stroke','#006a62');line.setAttribute('stroke-width','3');line.setAttribute('fill','none');
+    svg.append(line);section(text('每日權益','Daily equity')+' · NT$'+amount(min)+' – '+amount(max));box.append(svg);
+  }
+  const day=text('資料日','Date');
+  table(text('每日帳務','Daily balances'),[day,text('現金','Cash'),text('權益','Equity')],[...hist].reverse().map(x=>[x.date,amount(x.cash),amount(x.equity)]));
+  const executions=a.orders.flatMap(o=>(o.fill?.legs||[]).map(leg=>{
+    const c=leg.costs;
+    return [o.id,o.fill.date,o.fill.snapshotRevision||'—',leg.key,leg.side==='buy'?text('買','Buy'):text('賣','Sell'),
+      amount(leg.qty),amount(leg.price),amount(c?.multiplier),amount(c?.commission),amount(c?.tax),
+      c?String(c.taxRate*100)+'%':'—',amount(leg.fees),amount(leg.realized)];
+  }));
+  if(executions.length){
+    table(text('逐筆成交與入帳費率','Execution prices and posted fees'),[text('委託','Order'),day,text('行情版本','Market revision'),
+      text('商品','Instrument'),text('方向','Side'),text('數量','Quantity'),text('成交價','Price'),text('乘數','Multiplier'),
+      text('手續費','Commission'),text('稅額','Tax'),text('稅率','Tax rate'),text('總費稅','Costs'),text('實現毛損益','Gross realized')],executions);
+    box.append(el('p',text('歷史成交若只保存總費稅，拆分欄留空。新成交的費率、折扣及最低費用隨明細下載。','Legacy fills may only include total costs. New fills retain applicable rates, discounts and minimums in the download.')));
+  }
+  table(text('持有期與批次費後損益','Holding periods and net P&L by lot'),
+    [text('來源委託','Opening order'),text('商品','Instrument'),text('開倉日','Opened'),text('平倉日','Closed'),text('曆日','Calendar days'),text('乘數','Multiplier'),text('費稅','Costs'),text('淨額','Net')],
+    lots.map(x=>[x.lotId?.split('/')[0],x.label,x.openedAt,x.closedAt||'—',Math.round((Date.parse(x.closedAt||a.lastProcessed)-Date.parse(x.openedAt))/86400000),x.multiplier,amount(x.fees),amount(sumMoney([x.realizedGross||0,x.unrealized||0,x.adjustment||0,-(x.fees||0)]))]));
+  const events=(a.ledger||[]).map(x=>[x.date,x.orderId||x.lotId?.split('/')[0],x.lotId,x.type,amount(x.amount),amount(x.cashAfter),x.note]);
+  table(text('入帳時間線','Posting history'),[day,text('委託','Order'),text('批次','Lot'),text('事件','Event'),text('異動','Amount'),text('餘額','Balance'),text('原因','Reason')],events.reverse());
+  if(!cloud){
+    const area=el('textarea'),label=el('label',text('練習筆記（只留在本機，不隨帳戶同步）','Practice notes (local only, excluded from sync)'));
+    const id='insight-note-'+key+'-'+a.lastProcessed;
+    area.rows=3;area.maxLength=1500;area.setAttribute('translate','no');
+    try{area.value=old??localStorage.getItem(id)??''}catch{}
+    const status=el('span');status.setAttribute('role','status');
+    area.oninput=()=>{try{if(area.value)localStorage.setItem(id,area.value);else localStorage.removeItem(id);status.textContent=text('已存於本機','Saved locally')}catch{status.textContent=text('未能儲存','Unable to save')}};
+    label.append(area,status);box.append(label);
+  }
+  const download=el('button',text('下載調節明細 JSON','Download reconciliation JSON'));
+  download.type='button';download.onclick=()=>{
+    const payload={mode:key,day:a.lastProcessed,revision:record.version,timeZone:'Asia/Taipei',currency:'NTD',summary:s,discrepancies:{balance,pending,residual},history:hist,orders:a.orders,lots,postings:a.ledger};
+    const link=el('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
+    link.download='practice-'+key+'-'+a.lastProcessed+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+  };
+  box.append(download);
+}
+window.addEventListener('insight-language',()=>{if(record?.account)practiceReview(record.account,summary(record.account))});

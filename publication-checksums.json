@@ -58,8 +58,8 @@
     },
     {
       "path": "assets/app.mjs",
-      "bytes": 62354,
-      "sha256": "a731a92c2a2b922b01d624c71a71c4c001b23de22100fd00774ad0a5f0e4a949"
+      "bytes": 64311,
+      "sha256": "6c76bc3983c1287dd1368ee5b3b041e34dc5ff381fa3a11f2a6b0306cbc45dd6"
     },
     {
       "path": "assets/branches.mjs",
@@ -192,6 +192,21 @@
       "sha256": "e5f6d5f5e68d5d98eb47c3bfc27cb9a330f8403637d59ca3b9b6378bd1d3097f"
     },
     {
+      "path": "assets/review-model.mjs",
+      "bytes": 8359,
+      "sha256": "504a89b5de0243fff3e204c66b2939b40470e52d11c8b868e39f9fd18480f209"
+    },
+    {
+      "path": "assets/review.css",
+      "bytes": 2718,
+      "sha256": "ff31615a2e255da8e1cf07f1efd5deaef9c01a91b093e363767c994e84ac2184"
+    },
+    {
+      "path": "assets/review.mjs",
+      "bytes": 49727,
+      "sha256": "a1d9c05db1949c31cfd4362a6bdb35fce0b6558d56f924054be53da27c002899"
+    },
+    {
       "path": "assets/series-reports.mjs",
       "bytes": 19758,
       "sha256": "aba320542f8b5e4ac9611fd068187b4c1e74285dd0006eea2fb1903726608a22"
@@ -208,8 +223,8 @@
     },
     {
       "path": "assets/stock-institutional.mjs",
-      "bytes": 11525,
-      "sha256": "cb8fa8b56a02c1f3d20ada1f5a469293148c68d8ada73e8c9f3f560755e32f5f"
+      "bytes": 12094,
+      "sha256": "73f6364b35e9ea246c5334270a146572b1550e479b2e0eed5751629d44c42e89"
     },
     {
       "path": "assets/stock-options.mjs",
@@ -253,8 +268,8 @@
     },
     {
       "path": "assets/watch.mjs",
-      "bytes": 20420,
-      "sha256": "ea445f68b1b3830ce3ea7261b55de8c19a0759dce1e04dcd8c5c8b1ecda81e2f"
+      "bytes": 20988,
+      "sha256": "920bf665df5f651671c07e22ab010b0542b8ce4e4132fc5a7243d34dd37762fd"
     },
     {
       "path": "assets/workspace.css",
@@ -263,8 +278,8 @@
     },
     {
       "path": "assets/workspace.mjs",
-      "bytes": 15485,
-      "sha256": "99d2059052e89a3dd364f4e3738b313f3a3ac70bdeafd0332e34f117a20c8bb2"
+      "bytes": 15936,
+      "sha256": "506c2818b6603c6907db14bed29f6749eefb9211445f694c49f1494c77640cac"
     },
     {
       "path": "automation/derivatives/backfill_volume_reports.py",
@@ -568,8 +583,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 8435,
-      "sha256": "1297744506b6fe180e3a1edf7343e12cb89d1d65068f71ddf014837ed4c43829"
+      "bytes": 8483,
+      "sha256": "1abdfcbd7059b73ec60e41844a7b7423c995b88c84dd52082365241a9bbe4ffa"
     },
     {
       "path": "paper/account.mjs",
@@ -578,8 +593,8 @@
     },
     {
       "path": "paper/app.mjs",
-      "bytes": 23340,
-      "sha256": "25f98fd4e66e5e2028460aac94882a6596445e20424102ad1d4495efb6a68338"
+      "bytes": 31993,
+      "sha256": "270aade7f893cb92a7ccb718845da230e469f9d269661c83033c68b1deefe293"
     },
     {
       "path": "paper/cloud.mjs",
@@ -593,13 +608,13 @@
     },
     {
       "path": "paper/engine/accounting.js",
-      "bytes": 5616,
-      "sha256": "d0163b442ad9a4e4d51a6dc8036685c6d45d3cc4854fd9715a780843a4411262"
+      "bytes": 6106,
+      "sha256": "ef2dea59f2b708c887efd77abdf5a07e886b38de06bc1e5bffdd4a4fc0daee41"
     },
     {
       "path": "paper/engine/combinations.js",
-      "bytes": 38093,
-      "sha256": "27346abc4859223500239d3cc2376cae106e3957a97d1a880da9039e2d18ca14"
+      "bytes": 38142,
+      "sha256": "dc1050f23a0344be077e3c6e5079058112e9949fbe591e367cfae20fdd9a1ff7"
     },
     {
       "path": "paper/engine/engine.js",
@@ -638,8 +653,8 @@
     },
     {
       "path": "paper/index.html",
-      "bytes": 7106,
-      "sha256": "b18477df5cfaf242547b2cf8d02f8bb11b2ac157d26f5a54cf967c3482d2c9be"
+      "bytes": 7300,
+      "sha256": "ea1b36e474dcac36acda12e6bc070fe5c149985d7375c5d40e58b889ad14a136"
     },
     {
       "path": "paper/manifest.webmanifest",
@@ -648,13 +663,13 @@
     },
     {
       "path": "paper/paper.css",
-      "bytes": 4939,
-      "sha256": "f595602dbd2021bb24e8a4b425838d01b87431af1f9c7c0ad620583442b7fc9a"
+      "bytes": 5670,
+      "sha256": "ea5a483eec2a5cc5fc82e0f7ef83d7d744f192245e872903fbcdced5e5f31107"
     },
     {
       "path": "paper/sw.js",
-      "bytes": 1787,
-      "sha256": "5e007d5bb4e21a1c839779755082805305f7d4cc5f5ba6c5b8be70b63faceb07"
+      "bytes": 1796,
+      "sha256": "66faea109ee57e378fc988dd8d228e2f69a3aafbd423b4c6182ba421500c0c3d"
     },
     {
       "path": "paper/warrants.mjs",
@@ -663,13 +678,13 @@
     },
     {
       "path": "scripts/build_insight_release.py",
-      "bytes": 13716,
-      "sha256": "6b622cb3eaae6ac098bceac4872acc2d87007e37c792ace4f691bcbbd7c1f4bb"
+      "bytes": 14707,
+      "sha256": "a7c3cd03b7f4e9913bdc871aa60062379c618798aba8a1217b63562c6533e614"
     },
     {
       "path": "scripts/check_insight.py",
-      "bytes": 3264,
-      "sha256": "a78af5b56470dc1cf160671d1c417adf44f026d44119086de72bfbb748e7421a"
+      "bytes": 3439,
+      "sha256": "5f2e401ae8163d3fda9b9a435918bc4ca4f78363808a9a7b1a8719c295b640d3"
     },
     {
       "path": "scripts/english_reports.mjs",
@@ -680,6 +695,11 @@
       "path": "scripts/insight_research.py",
       "bytes": 5959,
       "sha256": "92e0378760439f14ff98ebfa3e4a05b32eeda852cc2a17578f41ed870694ee24"
+    },
+    {
+      "path": "scripts/verify_release.py",
+      "bytes": 7260,
+      "sha256": "99f9eb10e836351554b678946b263ff4993293fc6390f1a25ad2b5cc63d3456f"
     }
   ]
 }

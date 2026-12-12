@@ -2,7 +2,7 @@
 import { RULES, n } from './rules.js';
 import { money, sumMoney, splitMoney } from './money.js';
 import { instrument, instrumentId, activeLots, rebuildPositions, comboSummary, accountSummary, reconcileAccount } from './positions.js';
-import { multiplier, feesFor, post, updateMargin, markLot, openLot, closeLot } from './accounting.js';
+import { multiplier, feesFor, feeDetails, post, updateMargin, markLot, openLot, closeLot } from './accounting.js';
 
 export { comboSummary as summarizeCombination, reconcileAccount, accountSummary } from './positions.js';
 const clone = (value) => structuredClone(value);
@@ -223,8 +223,8 @@ export function planComboFill(account, order, snapshot, cfg, {preview = false} =
     else price = n(row.open);
     if (!(price > 0)) return {wait:`${leg.label}：缺少有效${preview ? '預估' : '成交'}價格或未達限價`, eligible:!preview && order.executionModel === 'legacy_single_v2' && [row.open,row.high,row.low,row.bid,row.ask].some(value=>n(value)>0)};
     if (opening && RULES[leg.instrument.class].cashFlow === 'margin' && !(n(row.initialAmount)>0 && n(row.maintenanceAmount)>0) && (!(n(row.initialRate) > 0) || !(n(row.maintenanceRate) > 0))) return {wait:`${leg.label}：保證金參數不足`};
-    const fees = feesFor(leg.instrument.class, leg.qty, leg.side, price, row, cfg);
-    fills.push({leg, row, price, fees, allocations, opening}); increasing ||= opening > 0;
+    const costs = feeDetails(leg.instrument.class, leg.qty, leg.side, price, row, cfg);
+    fills.push({leg, row, price, costs, fees:costs.total, allocations, opening}); increasing ||= opening > 0;
   }
   const limit = order.priceConstraint || {kind:'market'};
   let quote = null;
@@ -476,7 +476,7 @@ export function processComboSnapshot(account,snapshot,cfg) {
     candidate=plan.candidate; order=candidate.orders.find(o => o.id===id);
     order.status='filled'; order.blockedReason=null; order.reservation={cash:0,allocations:[]};
     order.fill={date,fees:plan.fees,quote:plan.quote,liquidityModel:'unmodeled',snapshotRevision:plan.snapshotRevision,
-      legs:plan.fills.map(f => ({legId:f.leg.legId,key:f.leg.instrument.key,side:f.leg.side,qty:f.leg.qty,price:f.price,fees:f.fees,realized:f.realized}))};
+      legs:plan.fills.map(f => ({legId:f.leg.legId,key:f.leg.instrument.key,side:f.leg.side,qty:f.leg.qty,price:f.price,fees:f.fees,costs:f.costs,realized:f.realized}))};
     if (order.kind==='single') Object.assign(order.fill,order.fill.legs[0]);
     for (const fill of order.fill.legs) events.push({date,type:'fill',orderId:id,comboId:order.comboId,...fill});
   }

@@ -8,17 +8,25 @@ export function multiplier(row, kind) {
   return value;
 }
 export function feesFor(kind, qty, side, price, row, cfg) {
+  return feeDetails(kind, qty, side, price, row, cfg).total;
+}
+export function feeDetails(kind, qty, side, price, row, cfg) {
   const f = cfg.fees?.[kind];
   if (!f) throw new Error('缺少費稅規則');
   for (const value of Object.values(f)) if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error('費稅參數無效');
   const mult = multiplier(row, kind);
-  if (kind === 'warrants') return sumMoney([
-    Math.max(f.min_commission, money(price, mult, qty, f.commission_rate, f.commission_discount)),
-    side === 'sell' ? money(price, mult, qty, f.tax_rate_sell) : 0,
-  ]);
+  if (kind === 'warrants') {
+    const commission = Math.max(f.min_commission, money(price, mult, qty, f.commission_rate, f.commission_discount));
+    const taxRate = side === 'sell' ? f.tax_rate_sell : 0;
+    const tax = money(price, mult, qty, taxRate);
+    return {commission, tax, taxRate, multiplier:mult, total:sumMoney([commission, tax]),
+      commissionRate:f.commission_rate, discount:f.commission_discount, minimum:f.min_commission};
+  }
   const rate = row.taxRate ?? (kind === 'stock_futures' ? f.tax_rate : f.tax_rate_premium);
   if (!Number.isFinite(rate) || rate < 0) throw new Error('商品交易稅率無效');
-  return sumMoney([money(f.commission_per_lot, qty), money(price, mult, qty, rate)]);
+  const commission = money(f.commission_per_lot, qty), tax = money(price, mult, qty, rate);
+  return {commission, tax, taxRate:rate, multiplier:mult, total:sumMoney([commission, tax]),
+    perLot:f.commission_per_lot};
 }
 export function post(account, {date, type, amount, lot, orderId = '', note = ''}) {
   amount = money(amount);

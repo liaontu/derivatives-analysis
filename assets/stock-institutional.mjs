@@ -38,6 +38,16 @@ export function createStockInstitutional({load,table,tr,select,metric}) {
       if(new URLSearchParams(location.hash.split('?')[1]).get('view')==='research')return researchPage();
       const index=await load('stock-institutional');
       if(!index.latest)return `<p class="notice warning">法人資料尚未核對完成。${esc(index.error||'')}</p>`;
+      const currentParams=new URLSearchParams(location.hash.split('?')[1]);
+      if(state.route!==location.hash){
+        state.route=location.hash;
+        const target=currentParams.get('underlying')||'';
+        if(/^[0-9A-Z]{4,8}$/.test(target)){
+          state.query=target;state.page=0;state.date=currentParams.get('date')||index.latest;
+          const snapshot=await load('stock-institutional/'+(index.dates.includes(state.date)?state.date:index.latest));
+          state.market=snapshot.rows.find(r=>r.code===target)?.market||state.market;
+        }
+      }
       const day=index.dates.includes(state.date)?state.date:index.latest;
       const pos=index.dates.indexOf(day),prev=pos>0?await load('stock-institutional/'+index.dates[pos-1]):null;
       const data=await load('stock-institutional/'+day),before=new Map((prev?.rows||[]).map(r=>[r.market+':'+r.code,r]));
