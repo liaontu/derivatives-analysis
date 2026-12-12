@@ -769,10 +769,10 @@ async function routeLinks(p,load,stock,id,at,route){
  const lang=english()?'en':'zh-Hant';
  const url='https://flowscope-market.pages.dev/?lang='+lang+'&asof='+requested+'#holders?code='+stock;
  const missing=requested!==at||(query.has('edition')&&query.get('edition')!==revision());
- const different=Object.values(dates).some(d=>d!==requested);
+ const different=[dates.market,dates.TDCC].some(d=>d&&d!==requested);
  const box=append(p,`<div class="proof-context"><strong>${stock} ${code} · ${at}</strong>
  <nav aria-label="${t('同標的查詢','Related views')}" class="proof-links">${links.join(' ')}</nav>
- <a href="${esc(url)}" rel="noreferrer">FlowScope · ${stock} ↗</a> · ${t('發布時行情','Market at publication')} ${esc(dates.market||'—')} · TDCC ${esc(dates.TDCC||'—')}
- <small>${different?t('兩站資料日不同。','Dates differ across sources.'):''} ${t('以瀏覽器返回可回到此頁。','Use Back to return to this page.')}</small></div>`);
+ <a href="${esc(url)}" rel="noreferrer">FlowScope · ${stock} ↗</a> · ${t('行情日','Market date')} ${esc(dates.market||'—')} · TDCC ${esc(dates.TDCC||'—')}
+ <small>${dates.cached?t('本次連線未核實，列出已存快照。','Showing a saved snapshot. Live dates unconfirmed.'):''} ${dates.verified?t('核對時間','Verified')+' '+esc(dates.verified):''} ${different?t('兩站資料日不同。','Dates differ across sources.'):''} ${t('以瀏覽器返回可回到此頁。','Use Back to return to this page.')}</small></div>`);
  if(missing)box.firstChild.prepend(append(document.createElement('div'),`<p role="status">${t('查詢日或版本與可用資料不同，請核對頁面日期。','The requested date or version differs from the available record. Check the displayed dates.')} ${requested}</p>`));
 }

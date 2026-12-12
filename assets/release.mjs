@@ -11,9 +11,19 @@ async function checked(response, expected) {
   if (actual !== expected) throw Error('資料校驗失敗，請重新載入網站');
   return bytes;
 }
+async function fetchAsset(path) {
+  const response=await fetch(path,{cache:'no-cache'});
+  if (![502,503,504].includes(response.status)) return response;
+  const after=response.headers.get('retry-after');
+  const delay=after==null?650:/^\d+$/.test(after)?Number(after)*1000:Date.parse(after)-Date.now();
+  if (!Number.isFinite(delay)||delay>2500) return response;
+  await response.body?.cancel().catch(()=>{});
+  await new Promise(resolve=>setTimeout(resolve,Math.max(350,delay)));
+  return fetch(path,{cache:'reload'});
+}
 async function mapFor(group) {
   if (!maps.has(group)) {
-    const pending = fetch('checks/'+group+'.json', {cache:'no-cache'})
+    const pending = fetchAsset('checks/'+group+'.json')
       .then(r => checked(r, build.groups[group]))
       .then(b => JSON.parse(new TextDecoder().decode(b)))
       .catch(e => {maps.delete(group); throw e;});
@@ -26,7 +36,7 @@ async function readFile(name) {
   const packed = build?.packed.includes(group);
   const path = 'data/derivatives/'+name+'.json'+(packed ? '.gz' : '');
   const [response, hashes] = await Promise.all([
-    fetch(path, {cache:'no-cache'}), build && mapFor(group)
+    fetchAsset(path), build && mapFor(group)
   ]);
   if (!response.ok) throw Error(name+': HTTP '+response.status);
   if (!build) return response.arrayBuffer();

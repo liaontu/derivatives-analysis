@@ -211,7 +211,7 @@ def settle(acc, quotes, day, actions, key):
             actions.append({'account': key, 'type': 'sell', **trade})
         elif pos:
             reasons = pending_reasons(pos,row,day)
-            order.update(status='pending', lastAttempt=day, reasonCode='UNFILLED_LIQUIDITY_OR_QUOTE', reasons=reasons)
+            order.update(status='pending', lastAttempt=day, reasonCode='UNFILLED_LIQUIDITY_OR_QUOTE')
             remaining.append(order)
             actions.append({'account': key, 'type': 'unfilled-sell', 'code': pos['code'], 'reasons':reasons,
                             'lots':pos['lots'], 'decisionDate':order['decisionDate'],

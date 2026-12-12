@@ -183,8 +183,8 @@
     },
     {
       "path": "assets/release.mjs",
-      "bytes": 2649,
-      "sha256": "49120f74c6cfd417561c6d5055ac2811402f8950244d2bc588f032a72a718051"
+      "bytes": 3142,
+      "sha256": "d39e01037e90f4bf858592c6e43237d7e947a78bb1c885c04fbc2d201604583b"
     },
     {
       "path": "assets/report-evidence.mjs",
@@ -203,8 +203,8 @@
     },
     {
       "path": "assets/review.mjs",
-      "bytes": 75288,
-      "sha256": "0fc99945505467ec8df8444b842c8f75c3f587dbb28704d4f5a36a9930622f7f"
+      "bytes": 75476,
+      "sha256": "0f2fadc997f64da5878309c2b382b3782a4146a039f00b1ab0e797735b496a65"
     },
     {
       "path": "assets/series-reports.mjs",
@@ -533,8 +533,8 @@
     },
     {
       "path": "automation/derivatives/warrant_lab.py",
-      "bytes": 24641,
-      "sha256": "64c26d86714a438bd42c04f191830b6c0377ba0dd23f500c93d9d302973ec4f0"
+      "bytes": 24624,
+      "sha256": "6ec1d0022e9ba63c7fb943eebb5e31529fc033018e90efe542254598a8bd3ded"
     },
     {
       "path": "automation/derivatives/warrant_lab_legacy.py",
@@ -683,8 +683,8 @@
     },
     {
       "path": "scripts/check_insight.py",
-      "bytes": 4341,
-      "sha256": "3352ea1de5001e463863aa2c97c8447f6efeb4488aeeef5baf4eea9f281c73ab"
+      "bytes": 4518,
+      "sha256": "af56afa86dab16d2ab4e82343e1d633175476b957e392e2df7de6de6dacd094e"
     },
     {
       "path": "scripts/english_reports.mjs",
@@ -693,8 +693,8 @@
     },
     {
       "path": "scripts/insight_evidence.py",
-      "bytes": 8215,
-      "sha256": "69152bfb5f4f01504b58f7a255a0886abe62076421d19836d285bce791ab4402"
+      "bytes": 8878,
+      "sha256": "bbffe1d9b20b9b1e2e297c60859eaade783ce5d7b716fb4e394a2f98d723a33b"
     },
     {
       "path": "scripts/insight_research.py",

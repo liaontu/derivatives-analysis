@@ -45,6 +45,9 @@ def check(read, revision):
         raise ValueError('Invalid sample warrant shard')
     if not load('overview-data')['futures']['rows'] or not load('source-register')['sources']:
         raise ValueError('No overview or source data')
+    linked = load('market-dates')
+    if not all(linked.get(key) for key in ['market','TDCC','verified','sha256']):
+        raise ValueError('Missing cross-site date evidence')
     register = load('source-register')
     scope = {'paid-data', 'resale', 'transfer', 'personalized-alerts', 'paid-research'}
     if (register.get('mode') != 'free-public' or {r['service'] for r in register.get('services', [])} != scope

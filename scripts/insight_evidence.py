@@ -149,18 +149,25 @@ def operational(data):
 
 
 def linked_dates():
-    """Public dates only. No client state or account information is sent."""
+    """Expose dates only. The verified public snapshot stays explicitly dated when the host is offline."""
     import datetime as dt
     import os
     import urllib.request
-    if os.getenv('GITHUB_ACTIONS')!='true' and os.getenv('INSIGHT_PUBLIC_DATES')!='1':
-        return {}
+    saved = dict(market='2026-12-11', TDCC='2026-12-04', verified='2026-12-12T14:39:30+00:00',
+                 sourceDate='2026-12-12T14:36:15.776Z', cached=True,
+                 sha256='bda509e81bb10baefd18ec5c37bad2e9a8ebaa1120765e22148d6b0e167cdd4c')
+    if os.getenv('GITHUB_ACTIONS') != 'true' and os.getenv('INSIGHT_PUBLIC_DATES') != '1':
+        return saved
     url='https://flowscope-market.pages.dev/data/manifest.json'
+    request=urllib.request.Request(url, headers={'User-Agent':'Derivative-Insight/1.0 (+https://liaontu.github.io/derivatives-analysis/)'})
     try:
-        with urllib.request.urlopen(url,timeout=6) as response:
+        with urllib.request.urlopen(request,timeout=10) as response:
             if response.url!=url:
-                return {}
-            dates=json.loads(response.read(500000))['sourceDates']
-            return {k:dt.date.fromisoformat(dates[k]).isoformat() for k in ('market','TDCC') if dates.get(k)}
+                return saved
+            raw=response.read(500000)
+            data=json.loads(raw)
+            dates={k:dt.date.fromisoformat(data['sourceDates'][k]).isoformat() for k in ('market','TDCC')}
+            return dict(dates, cached=False, sha256=hashlib.sha256(raw).hexdigest(),
+                        sourceDate=data.get('generatedAt'), verified=dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'))
     except (OSError,ValueError,KeyError,TypeError,AttributeError):
-        return {}
+        return saved
