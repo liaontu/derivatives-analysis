@@ -52,6 +52,7 @@ def record(output, kind, outcomes, run_id, now=None):
             state = children.get('modules', {}).get(key, 'failure') if children.get('runId') == str(run_id) else 'failure'
             outcomes.setdefault(key, state if outcomes['collect'] in ('success', 'failure') else outcomes['collect'])
     notices = list(old.get('notices',[]))
+    transitions = []
     modules = {}
     for key, outcome in outcomes.items():
         artifacts = ARTIFACTS.get(key, [])
@@ -108,6 +109,7 @@ def record(output, kind, outcomes, run_id, now=None):
                       'run':str(run_id)}
             if not any(v.get('id')==notice['id'] for v in notices):
                 notices.append(notice)
+                transitions.append(notice)
     failed = any(r['outcome'] != 'success' or r['status'] in BAD for r in modules.values())
     payload = {'schemaVersion': 2, 'checkedAt': now, 'outcome': 'failure' if failed else 'success',
                'runId': str(run_id), 'modules': modules, 'notices':notices[-120:]}
@@ -115,6 +117,14 @@ def record(output, kind, outcomes, run_id, now=None):
         payload['publication'] = old['publication']
     output.mkdir(exist_ok=True, parents=True)
     path.write_text(json.dumps(payload, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
+    summary = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summary and transitions:
+        with open(summary, 'a', encoding='utf8') as stream:
+            for event in transitions:
+                step = ''.join(c for c in event['step'] if c.isalnum() or c in '_-')
+                gap = event['missingRankings']
+                counts = ' · rank gaps ' + str(gap) if gap is not None else ''
+                print(f"- {kind}/{step} · {event['state']} · {event['attempts']} attempts · failed sources {event['sourceFailures']}{counts}", file=stream)
     if kind in ('market', 'branches'):
         try:
             from .update_health import record as record_freshness

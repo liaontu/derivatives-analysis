@@ -1,3 +1,4 @@
+import {weeklyContext} from './audit-desk.mjs';
 import { finite, fmt, esc, filterUSMarkets, cotTrend } from './model.mjs';
 
 const categoryNames = { dealer: '交易商／中介機構', assetManager: '資產管理／機構', leveraged: '槓桿基金', other: '其他申報交易人', nonreportable: '非申報部位', producer: '生產商／商家／加工商／使用者', swap: '交換交易商', managedMoney: '資金管理者' };
@@ -23,7 +24,7 @@ export function createUSPages(ui) {
     const dates = data.history.map(d => d.date).sort().reverse();
     state[key + 'Date'] = choose(dates, state[key + 'Date'] || data.date);
     const day = state[key + 'Date'];
-    const rows = data.history.find(d => d.date === day)?.rows || data.rows;
+    const rows = data.history.find(d => d.date === day)?.rows || (day===data.date?data.rows:[]);
     const markets = filterUSMarkets(rows, state[key + 'Search'] || '');
     const preferred = group === 'financial' ? markets.find(r => /E-MINI S&P 500/.test(r.name)) : markets.find(r => r.shortName === 'GOLD');
     state[key + 'Contract'] = choose(markets.map(r => r.contract), state[key + 'Contract'] || preferred?.contract);
@@ -31,7 +32,7 @@ export function createUSPages(ui) {
     const categories = current?.categories || [];
     state[key + 'Category'] = choose(categories.map(r => r.category), state[key + 'Category'] || (group === 'financial' ? 'assetManager' : 'managedMoney'));
     const points = cotTrend(data.history, current?.contract, state[key + 'Category']);
-    return `<section class="panel"><div class="panel-head"><div><span class="eyebrow">CFTC · WEEKLY POSITIONING</span><h2>${combined ? '期貨＋選擇權合併持倉' : '美國期貨 COT 持倉'}</h2></div>${dateTag(day, '部位基準日')}</div>${warning}
+    return `<section class="panel"><div class="panel-head"><div><span class="eyebrow">CFTC · WEEKLY POSITIONING</span><h2>${combined ? '期貨＋選擇權合併持倉' : '美國期貨 COT 持倉'}</h2></div>${dateTag(day, '部位基準日')}</div>${warning}${weeklyContext(data,day)}
       <div class="coverage">${combined ? '期權合併報告將選擇權依 Delta 折算成期貨等值部位；這不是選擇權單獨持倉，也沒有 Call／Put 或履約價分解。' : '金融與商品期貨分開查詢。這是 CFTC 交易人分類統計，無個別機構或券商分點明細。'} CFTC 通常週五公布截至週二的部位，本站每天檢查；資料仍是週頻。</div>
       <div class="filters compact">${select('us-cot-group', '報告類型', ['financial', 'commodity'], group, v => v === 'financial' ? '金融：股指／利率／匯率' : '商品：能源／金屬／農產品')}${select('us-cot-date', '部位基準日（每週）', dates, day)}<label>商品搜尋<input id="us-cot-search" value="${esc(state[key + 'Search'] || '')}" placeholder="S&P、NASDAQ、GOLD 或代碼"></label><button id="us-cot-apply">搜尋商品</button></div>
       <div class="filters">${select('us-cot-contract', `商品與交易所 · ${markets.length} 項`, markets.map(r => r.contract), current?.contract, c => `${c} · ${markets.find(r => r.contract === c).name}`)}</div>

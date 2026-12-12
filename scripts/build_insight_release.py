@@ -102,10 +102,10 @@ def extra_views(data):
 
     if __package__:
         from .insight_research import controls, register
-        from .insight_evidence import study_dates, operational, ranks, linked_dates
+        from .insight_evidence import study_dates, operational, ranks, linked_dates, desk_ledger
     else:
         from insight_research import controls, register
-        from insight_evidence import study_dates, operational, ranks, linked_dates
+        from insight_evidence import study_dates, operational, ranks, linked_dates, desk_ledger
     if __package__:
         from .verify_release import release_index
     else:
@@ -114,6 +114,7 @@ def extra_views(data):
     yield 'ranked-controls', controls(data)
     yield 'study-register', study_dates(data,register(data))
     yield 'audit-rollup', operational(data)
+    yield 'desk-ledger', desk_ledger(data)
     yield 'journal-ranks', ranks(data)
     yield 'market-dates', linked_dates()
     # Avoid transferring full contract history and thousands of individual
@@ -302,7 +303,7 @@ def build(source, target):
             groups[group] = digest(raw)
             (out/'checks'/(group+'.json')).write_bytes(raw)
         revision = digest(encode(groups))[:16]
-        critical = ['assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
+        critical = ['assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
                     'assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs',
                     'paper/index.html','paper/daily.mjs','paper/app.mjs','paper/engine/accounting.js','paper/engine/combinations.js']
         manifest = dict(revision=revision, packed=sorted(PACK), groups=groups, commit=os.environ.get('GITHUB_SHA'),

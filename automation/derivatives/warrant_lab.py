@@ -336,6 +336,10 @@ def review(report, day, recorded_at=None):
     chosen = max(qualified, key=lambda k: (min(metrics[k]['firstReturn'], metrics[k]['confirmReturn']), k)) if qualified else report['currentRule']
     for key in qualified:
         decisions[key].append('chosen' if key == chosen else 'lower-score')
+    for key, result in metrics.items():
+        if result is not None:
+            curve = report['accounts'][key]['curve'][-61:]
+            result.update(start=curve[0]['date'], split=curve[40]['date'], end=curve[60]['date'])
     report['reviews'].append({'date': day, 'recordedAt': recorded_at, 'decisions': decisions,
                               'candidateCount': len(metrics), 'rulesHash': digest(report['rules']), 'from': report['currentRule'], 'to': chosen, 'metrics': metrics,
                               'result': '通過，後續新委託使用候選規則' if qualified else '樣本不足或未通過全部門檻，維持原規則'})
@@ -395,6 +399,33 @@ def build_lab(old, warrants, feeds, focus, now, today, calendar=None):
     return report
 
 
+def register_rules(registry, report, now):
+    """Freeze today's parameters for a separate, prospective 60-session check."""
+    validate(report)
+    locks = deepcopy((registry or {}).get('locks', []))
+    previous = None
+    for lock in locks:
+        if (lock['previous'] != previous or lock['hash'] != digest({k:v for k,v in lock.items() if k != 'hash'})
+                or digest(lock['config']) != lock['rulesHash']):
+            raise ValueError('Invalid research registration chain')
+        previous = lock['hash']
+    rules = report['rules']
+    key = digest(rules)
+    for lock in locks:
+        if lock['version'] == rules['version']:
+            if lock['rulesHash'] != key:
+                raise ValueError('Parameters changed within a frozen version')
+            return {'locks': locks}
+    if report.get('mode') == 'forward' and report.get('journal'):
+        row = {'registeredAt':now, 'after':report['lastMarketDate'], 'version':rules['version'],
+               'rulesHash':key, 'config':deepcopy(rules), 'baseline':report['stateSha256'],
+               'previous':previous, 'sessions':60, 'incumbent':report['currentRule'],
+               'candidates':[s['id'] for s in rules['strategies']]}
+        row['hash'] = digest(row)
+        locks.append(row)
+    return {'locks': locks}
+
+
 def collect_lab(output, warrants, feeds, now, today, read, save, focus=None):
     old = read(output / 'warrant-lab.json')
     # The shortlist comes from the same run; a failed one is saved as retained and pauses new decisions.
@@ -419,6 +450,10 @@ def collect_lab(output, warrants, feeds, now, today, read, save, focus=None):
             raise ValueError('Existing legacy archive differs; refusing to overwrite')
         if existing is None:
             save(archive, old)
+    register = output / 'warrant-lab-locks.json'
+    locks = register_rules(read(register), result, now)
+    if locks['locks']:
+        save(register, locks)
     save(output / 'warrant-lab.json', result)
     versions = read(output / 'warrant-lab-versions.json') or {'active': RULES['version'], 'archives': []}
     if old and old['rules']['version'] != RULES['version'] and old['rules']['version'] not in versions['archives']:

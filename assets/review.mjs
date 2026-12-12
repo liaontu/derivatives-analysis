@@ -1,3 +1,4 @@
+import {auditClocks} from './audit-desk.mjs';
 import {fmt,esc,daysUntil,taipeiToday} from './model.mjs';
 import {leadLag,timePartition,termRows,coverage,cotWindow,volumeSeries,institutionalRows,positions,txTotal,optionPairs,gate,testRule,diffReports,alertQueue,safeCSV,costLedger,windowDates,percent} from './review-model.mjs';
 import {build} from './release.mjs';
@@ -5,6 +6,7 @@ import {build} from './release.mjs';
 const english=()=>globalThis.insightLanguage?.lang==='en';
 const t=(zh,en)=>english()?en:zh;
 const descriptions=new Map(Object.entries({
+ 'no-terms':'無條款證據','no-action':'無此動作','no-journal':'無當日帳本','check-action':'請核對當日動作',unfilled:'未成交',
  Gap:'觀測中斷',selected:'入選','underlying-cap':'標的限額','list-cap':'總額已滿',development:'前段',evaluation:'後段',purged:'跨界或未到期',
  'missing-price':'缺價','volume-cap':'超過量限','missing-quote':'缺當日行情','changed-terms':'條款改變','stale-terms':'條款日期不符',
  'zero-volume':'無成交','missing-volume':'缺成交量','past-last-trade':'已停止交易',expired:'已到期',
@@ -326,32 +328,24 @@ async function ratios(p,load,route){
  form.onchange=draw;draw();
 }
 async function lab(p,load){
- const doc=await load('warrant-lab');
+ const [doc,ledger]=await Promise.all([load('warrant-lab'),load('desk-ledger')]);
+ if(ledger.labHash!==doc.stateSha256)throw Error('Mismatched ledger');
  const accounts=Object.keys(doc.accounts);
  const f=tools(p,pick('啟用後模擬帳戶','Forward simulation account','id',accounts.map(a=>[a,a]),'adaptive'),()=>{});
- const box=append(p,'');let turn=0;
- async function refresh(){
-  const generation=++turn,id=f.elements.id.value,account=doc.accounts[id];
+ const box=append(p,'');
+ function refresh(){
+  const id=f.elements.id.value,account=doc.accounts[id];
   box.replaceChildren();
   const orders=account.orders.filter(o=>o.side==='sell'&&o.status==='pending');
   const valid=account.curve.filter(c=>c.complete&&Number.isFinite(c.equity)).length;
   const common=account.curve.filter(c=>accounts.every(a=>doc.accounts[a].curve.some(r=>r.date===c.date&&r.complete&&Number.isFinite(r.equity)))).length;
   append(box,`<p class="proof-fact">${esc(doc.rules.version)} · ${t('公開試驗本金','Public simulation capital')} NT$${fmt(doc.rules.initialCash)} · ${t('行情日','Sessions')} ${account.curve.length} · ${t('有效淨值','Valid valuations')} ${valid} · ${t('全帳戶共同有效','Complete across accounts')} ${common}/${doc.rules.reviewPeriods+1} · ${t('完成交易','Closed trades')} ${account.trades.length}/${doc.rules.minClosed}</p>`+
    note('上述全帳戶交集為額外檢查。正式評審仍依候選與現行規則的共同日期及成本壓力測試。','This cross-account intersection is an extra check. Reviews still require matched dates and stress tests for each candidate and the current rule.'));
-  const rows=[];
-  for(const o of orders){
-   const h=await load('warrant-history/'+o.underlying).catch(()=>null);
-   if(generation!==turn)return;
-   const pos=account.positions.find(r=>r.code===o.code);
-   const prices=new Map((h?.quotes?.[o.code]?.rows||[]).map(r=>[r[0],r]));
-   for(const j of doc.journal.filter(j=>j.marketDate>o.decisionDate)){
-    const [,close,volume]=prices.get(j.marketDate)||[];
-    const a=j.actions.find(x=>x.account===id&&x.code===o.code);
-    const reason=a?.reasons?.length?a.reasons.map(k=>show(k)).join(', '):j.marketDate>o.expiry?'Expired':j.marketDate>pos?.lastTrade?'Trading ended':!finiteNumber(volume)?'Missing data':volume===0?'No volume':!(close>0)?'No price':Math.floor(volume*doc.rules.participation)<(pos?.lots||1)?'Volume limit':'Check saved action';
-    rows.push({date:j.marketDate,code:o.code,decision:o.decisionDate,entry:pos?.entryDate,days:pos?.periods,recorded:!!a?.reasons,price:a?.price??close,volume:a?.volume??volume,limit:finiteNumber(volume)?Math.floor(volume*doc.rules.participation):null,reason,action:a?.type,hash:j.inputSha256});
-   }
-  }
-  table(box,t('待退出部位逐日檢查','Daily checks for pending exits'),[code,date,['entry','進場日','Entry'],['decision','排定日','Scheduled'],['days','目前持有期','Current periods'],price,volume,['limit','量限（張）','Lot limit'],['recorded','當日有記錄原因','Reason recorded at the time'],['reason','未成交原因或回查結果','Reason or reconstructed check'],['action','原始動作','Recorded action'],['hash','當日快照','Input hash']],rows.reverse(),'warrant-lab',{account:id,rule:doc.rules.version});
+  const states={unfilled:t('已記錄未成交','Unfilled'), 'no-action':t('當日無此動作','No action recorded'), 'no-journal':t('無當日帳本','No journal entry')};
+  const rows=(ledger.exits[id]||[]).map(x=>({...x,execution:states[x.execution],reason:x.reasons.map(k=>show(k)).join(' / '),evidence:x.recorded?t('原始原因','Recorded'):t('事後核對','Reconstructed')}));
+  const missing=new Set(rows.filter(x=>!x.hash).map(x=>x.date)).size;
+  append(box,'<p class="proof-fact">'+t('等待退出','Pending exits')+' '+orders.length+' · '+t('缺帳本交易日','Sessions without journal entries')+' '+missing+'</p>'+note('首個可嘗試日是排定後首個開市日。持有日數不含進場日。逐日依當日量價與條款核對，缺帳本不補記成交。','The first possible attempt is the next open session. Holding days exclude entry. Reconstructed checks use dated prices, volume and terms. No fills are created for missing sessions.'));
+  table(box,t('待退出部位逐日檢查','Daily checks for pending exits'),[code,date,['entry','進場日','Entry'],['decision','排定日','Scheduled'],['first','首個可嘗試日','First possible attempt'],['days','已持有交易日','Sessions held'],['lotSize','持有張數','Lots held'],price,volume,['limit','量限（張）','Lot limit'],['execution','帳本狀態','Journal'],['evidence','原因依據','Evidence'],['reason','未成交原因或核對結果','Reasons or checks'],['terms','條款日','Terms as of'],['hash','當日快照','Input hash']],rows.sort((a,b)=>b.date.localeCompare(a.date)||a.code.localeCompare(b.code)),'desk-ledger',{account:id,rule:doc.rules.version,participation:doc.rules.participation,through:ledger.labDate});
  }
  f.onchange=refresh;await refresh();
 }
@@ -709,7 +703,7 @@ async function membershipPanel(p,load,stock){
 }
 
 async function auditPanel(p,load){
- const [ops,reg]=await Promise.all([load('audit-rollup'),load('study-register')]);
+ const [ops,reg,ledger]=await Promise.all([load('audit-rollup'),load('study-register'),load('desk-ledger')]);
  const valid=reg.dates.filter(x=>x.asOf).length;
  append(p,`<div class="proof-kpis"><div><b>${valid} / ${reg.dates.length}</b>${t('同日名錄','Same-day rosters')}</div><div><b>${ops.pending.length}</b>${t('分點待確認','Rankings pending')}</div><div><b>${ops.changes.length}</b>${t('版本比較','Revision pairs')}</div></div>`);
  const feed=['feed','資料集','Dataset'],event=['id','來源','Source'],state=['state','狀態','Status'],seen=['first','首次觀測','First observed'];
@@ -717,6 +711,7 @@ async function auditPanel(p,load){
   append(box,note('官方成交量與分點來源分列。即使官方成交量為零，異日空表仍無法證明分點狀態。','Official volume and ranking dates are independent. An empty table on another date cannot verify a ranking, even when official volume is zero.'));
   table(box,t('未核對名單','Pending verification'),[code,date,volume,['last','上次排行','Previous rank date'],['reason','原因','Reason'],['attempts','嘗試','Attempts'],['retry','可再查時間','Retry after']],ops.pending,'warrant-branches');
  });
+ disclosure(p,'逐一檢查來源與排程時限','Check source dates and scheduled jobs',box=>auditClocks(box,ledger,ops,table));
  disclosure(p,'時間差、缺日及排程紀錄','Coverage, missing dates and job history',box=>{
   table(box,t('資料日缺口','Missing sessions'),[event,['verified','最近收錄日','Last observed'],['dates','收錄日數','Days'],['expected','預期日數','Expected'],['missing','缺日','Missing'],state],ops.coverage,'market-history');
   table(box,t('來源首次核對時間，非發布時刻','First verified observation, not publication'),[event,date,['day','檢查日','Checked day'],seen,['last','當日最後檢查','Last check'],['checks','次數','Checks']],ops.observed,'update-health');
@@ -743,6 +738,10 @@ async function auditPanel(p,load){
  disclosure(p,'歷史名錄與策略評審紀錄','Historical membership and strategy reviews',box=>{
   append(box,note('僅在當天查核、當天存檔且整份代碼雜湊一致時，才將找回的名錄列為同日證據。名錄缺漏仍可能造成存活偏差。','Recovered lists count only when checked and archived the same day with an exact membership hash. Gaps can still cause survivorship bias.'));
   table(box,t('歷史名錄核對','Membership verification'),[date,['sourceDate','原記錄日期','Original date'],['archivedDate','封存名錄日','Archived as of'],['recorded','封存時間','Recorded'],['asOf','同日證據','Same day'],['archiveMatches','封存符合','Archive match'],['rosterSize','名錄檔數','Roster size'],['commit','公開版本','Public commit'],['hash','名錄雜湊','Roster hash']],[...reg.dates].reverse(),'study-register');
+  if(ledger.windows.length){
+   append(box,note('此表從規則登錄後才計入新行情，固定觀察 60 個記帳日，僅供追蹤。缺值不延長期間，也不以此自動調整策略。','This separate audit uses the first 60 journal sessions after registration. Missing values never extend the window. The results do not change trading rules.'));
+   table(box,t('參數封存與後續觀測','Frozen parameters and subsequent observations'),[['rule','候選','Candidate'],['version','版本','Edition'],['locked','登錄時間','Registered'],['after','基準日','Baseline'],['volume','量比','Volume ratio'],['z','標準分數','Z-score'],['hold','持有期','Hold'],['first','首日','First'],['last','最近日','Last'],['observed','已觀察期數','Observed'],['complete','共同有效','Complete for all'],['target','目標期數','Target'],['params','參數雜湊','Parameter hash'],['lock','登錄雜湊','Registration hash']],ledger.windows,'desk-ledger',{asOf:ledger.labDate});
+  }
   const decisions=reg.decisions.flatMap(x=>Object.entries(x.decisions||{}).map(([rule,reasons])=>({date:x.date,rule,reasons:reasons.join(', '),at:x.recordedAt,hash:x.rulesHash,chosen:x.to,count:x.candidateCount})));
   if(decisions.length)table(box,t('評審明細','Review decisions'),[date,['rule','候選','Candidate'],['count','候選總數','Candidates'],['reasons','原因','Reasons'],['chosen','採用','Selected'],['at','決策時間','Recorded'],['hash','規則雜湊','Rules hash']],decisions,'warrant-lab');
   else append(box,note('尚無附逐項原因的評審紀錄。已保存參數與評審條件，未達門檻不提前選用。','No review has recorded individual decisions yet. Parameters and review criteria are saved. No early promotion is assumed.'));

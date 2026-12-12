@@ -171,3 +171,122 @@ def linked_dates():
                         sourceDate=data.get('generatedAt'), verified=dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'))
     except (OSError,ValueError,KeyError,TypeError,AttributeError):
         return saved
+
+def pending_exits(data, lab, calendar):
+    """Show every open date. A price reconstruction cannot create a fill or an execution receipt."""
+    import datetime as dt
+    from automation.derivatives.warrant_lab import pending_reasons
+    journal = {j['marketDate']:j for j in lab['journal']}
+    history = {}
+    exits = {}
+    for account, state in lab['accounts'].items():
+        positions = {r['code']: r for r in state['positions']}
+        rows = exits[account] = []
+        for order in state['orders']:
+            code = order['code']
+            if order['side'] != 'sell' or order.get('status') != 'pending' or code not in positions:
+                continue
+            pos = positions[code]
+            stock = pos['underlying']
+            if not stock.isalnum() or len(stock)>8:
+                continue
+            if stock not in history:
+                docs = []
+                for group in ('warrant-history','observed-terms'):
+                    path = data/group/(stock+'.json')
+                    docs.append(read(path) if path.is_file() else {})
+                history[stock] = docs
+            quotes, terms = history[stock]
+            quote = quotes.get('quotes',{}).get(code,{})
+            prices = {r[0]:r[1:3] for r in quote.get('rows',[]) if r[0] not in quote.get('retainedDates',[])}
+            observations = {}
+            for sample in terms.get('codes',{}).get(code,[]):
+                for day, effective in sample['observations']:
+                    observations[day] = dict(zip(('cp','strike','ratio','expiry','lastTrade','style'),sample['values']),
+                                             termsDate=effective, underlying=stock, code=code)
+            first = None
+            cursor = dt.date.fromisoformat(order['decisionDate'])
+            while cursor.isoformat() < lab['lastMarketDate']:
+                cursor += dt.timedelta(days=1)
+                day = cursor.isoformat()
+                try:
+                    if not calendar.is_open(cursor):
+                        continue
+                    days = calendar.age(pos['entryDate'],day)
+                except ValueError:
+                    if day not in journal:
+                        continue
+                    days = None
+                first = first or day
+                entry = journal.get(day,{})
+                action = next((r for r in entry.get('actions',[]) if r.get('code')==code and
+                               r.get('account')==account and r.get('type')=='unfilled-sell'),{})
+                price, volume = prices.get(day,(None,None))
+                if 'volume' in action:
+                    price, volume = action['price'], action['volume']
+                cap = int(volume*lab['rules']['participation']) if volume is not None and volume >= 0 else None
+                sample = observations.get(day)
+                quote_row = dict(sample or {}, date=day, price=price, volume=volume) if day in prices or 'volume' in action else None
+                reasons = action.get('reasons')
+                if not reasons:
+                    reasons = pending_reasons(pos,quote_row,day)
+                    if quote_row and not sample:
+                        reasons = [x for x in reasons if x not in ('changed-terms','stale-terms')] + ['no-terms']
+                    if reasons == ['unverified']:
+                        reasons = ['check-action']
+                rows.append(dict(code=code,date=day,entry=pos['entryDate'],decision=order['decisionDate'],
+                                 first=first,days=days,lotSize=pos['lots'],volume=volume,limit=cap,price=price,
+                                 terms=(sample or {}).get('termsDate'),reasons=reasons,recorded=bool(action.get('reasons')),
+                                 execution='unfilled' if action else 'no-action' if entry else 'no-journal',
+                                 hash=entry.get('inputSha256')))
+    return exits
+
+
+def registered_windows(data, lab):
+    from automation.derivatives.warrant_lab import register_rules, digest
+    file = data/'warrant-lab-locks.json'
+    if not file.exists():
+        return []
+    registry = read(file)
+    if register_rules(registry,lab,lab['generatedAt']) != registry:
+        raise ValueError('Missing rule registration')
+    results = []
+    for lock in registry['locks']:
+        if lock['version'] != lab['rules']['version']:
+            continue
+        baseline = next((j for j in lab['journal'] if j['marketDate']==lock['after']),None)
+        if not baseline or baseline['stateSha256'] != lock['baseline']:
+            raise ValueError('Baseline disagrees with paper history')
+        keys = lock['candidates']
+        samples = {k:{p['date']:p for p in lab['accounts'][k]['curve']} for k in keys}
+        dates = [j['marketDate'] for j in lab['journal'] if j['marketDate']>lock['after']
+                 and j['at']>lock['registeredAt']][:lock['sessions']]
+        # The separate audit window is fixed. Incomplete observations never move its end.
+        complete = [d for d in dates if all(samples[k].get(d,{}).get('complete') and
+                     (samples[k][d].get('equity') or 0)>0 for k in keys)]
+        for item in lock['config']['strategies']:
+            key = item['id']
+            results.append(dict(rule=key, version=lock['version'],params=digest(item),volume=item.get('volume'),
+                        z=item.get('z'),hold=item.get('hold'),locked=lock['registeredAt'],incumbent=key==lock['incumbent'],
+                        after=lock['after'],first=dates[0] if dates else None,last=dates[-1] if dates else None,
+                        observed=len(dates),complete=len(complete),target=lock['sessions'],lock=lock['hash']))
+    return results
+
+
+def desk_ledger(data):
+    import datetime as dt
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from automation.derivatives.trading_calendar import load_calendar
+    calendar = load_calendar(data)
+    lab = read(data/'warrant-lab.json')
+    sources = [{k:r.get(k) for k in ('id','date','status','publishedAt','fetchedAt')}
+               for r in read(data/'manifest.json')['sources']]
+    calendar_days = []
+    for year in read(data/'trading-calendar.json')['years']:
+        cursor = dt.date(int(year),1,1)
+        while cursor.year == int(year):
+            if calendar.is_open(cursor):
+                calendar_days.append(cursor.isoformat())
+            cursor += dt.timedelta(days=1)
+    return dict(sources=sources, tradingDays=sorted(calendar_days), exits=pending_exits(data,lab,calendar),
+                windows=registered_windows(data,lab),labDate=lab['lastMarketDate'],labHash=lab['stateSha256'])

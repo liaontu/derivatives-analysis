@@ -1,3 +1,4 @@
+import {safeCSV} from './review-model.mjs';
 import {esc,fmt,finite,daysUntil,warrantCp,priceStatus} from './model.mjs';
 import {latestModules} from './pipeline-health.mjs';
 
@@ -84,7 +85,23 @@ export function installSearch(load) {
   const setMenu = open => {menu.setAttribute('aria-expanded',String(open));sections.classList.toggle('expanded',open);};
   menu.onclick = ()=>setMenu(menu.getAttribute('aria-expanded')!=='true');
   sections.onclick = e=>{if(e.target.closest('a'))setMenu(false);};
-  $('terms-open').onclick = ()=>$('terms').showModal();
+  const dialog=$('terms'), openTerms=$('terms-open'), openFinder=$('search-open');
+  openTerms.onclick=()=>dialog.showModal();
+  dialog.addEventListener('close',()=>openTerms.focus({preventScroll:true}));
+  finder.addEventListener('close',()=>{
+    clearTimeout(timer);++serial;
+    if(!finder.dataset.follow)openFinder.focus({preventScroll:true});
+    delete finder.dataset.follow;
+  });
+  finder.addEventListener('keydown',event=>{
+   if(!['ArrowDown','ArrowUp'].includes(event.key))return;
+   const anchors=[...matches.querySelectorAll('a')];
+   if(!anchors.length)return;
+   event.preventDefault();
+   const index=anchors.indexOf(document.activeElement);
+   const next=event.key==='ArrowDown'?index+1:index<0?anchors.length-1:index-1;
+   (anchors[next]||input).focus();
+  });
   const pages = [...sections.querySelectorAll('a')];
   let serial=0, timer;
   async function find() {
@@ -118,9 +135,11 @@ export function installSearch(load) {
   input.onkeydown=async e=>{
     if(e.key==='Enter'){e.preventDefault();clearTimeout(timer);const q=input.value;await find();if(finder.open&&input.value===q)matches.querySelector('a')?.click();}
   };
-  matches.onclick=e=>{if(e.target.closest('a'))finder.close();};
+  matches.onclick=e=>{if(e.target.closest('a')){finder.dataset.follow='1';finder.close();}};
   document.addEventListener('keydown',e=>{
-    if(e.key==='Escape')setMenu(false);
+    if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&menu.getAttribute('aria-expanded')==='true'){
+      setMenu(false);menu.focus({preventScroll:true});
+    }
     if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!document.querySelector('dialog[open]')&&!e.target.closest('input,textarea,select,[contenteditable]')){e.preventDefault();$('search-open').click();}
   });
 }
@@ -147,6 +166,7 @@ export function syncNavigation(route) {
       output.textContent=points[index].querySelector('title')?.textContent||'';
     }
     chart.onfocus=()=>show(index);
+    chart.addEventListener('blur',()=>chart.querySelector('.inspected')?.classList.remove('inspected'));
     chart.onkeydown=e=>{
       if(e.key==='Home'||e.key==='End'){e.preventDefault();show(e.key==='Home'?0:points.length-1);return;}
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();show(index+(e.key==='ArrowRight'?1:-1));}
@@ -157,10 +177,24 @@ export function syncNavigation(route) {
       show(points.reduce((best,p,i)=>distance(p)<distance(points[best])?i:best,0));
     };
   }
+  for(const button of document.querySelectorAll('#content .chart-csv')){
+    button.onclick=()=>{
+      const grid=button.closest('details').querySelector('table');
+      const heading=grid.querySelector('caption').textContent;
+      const headers=[...grid.tHead.rows[0].cells].map(c=>c.textContent);
+      const rows=[...grid.tBodies[0].rows].map(r=>({date:r.cells[0].textContent,
+        value:r.cells[1].dataset.value===''?null:Number(r.cells[1].dataset.value),series:heading}));
+      const blob=new Blob([safeCSV([['date',headers[0]],['value',headers[1]],['series',globalThis.insightLanguage?.lang==='en'?'Series':'圖表']],rows)],{type:'text/csv;charset=utf-8'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=route+'-chart.csv';a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    };
+  }
   for(const wrap of document.querySelectorAll('#content .table-wrap')) {
     wrap.tabIndex=0;
     wrap.setAttribute('role','region');
-    wrap.setAttribute('aria-label',(wrap.closest('section')?.querySelector('h2')?.textContent||'資料表')+'，可左右捲動');
+    const en=globalThis.insightLanguage?.lang==='en';
+    const title=wrap.querySelector('caption')?.textContent||wrap.closest('section')?.querySelector('h2')?.textContent||(en?'Data table':'資料表');
+    wrap.setAttribute('aria-label',title+(en?', scroll horizontally':'，可左右捲動'));
     wrap.querySelectorAll('thead th').forEach(th=>th.scope='col');
   }
 }

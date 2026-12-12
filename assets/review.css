@@ -38,3 +38,20 @@
 .proof-table tr{break-inside:avoid}.proof-table th{position:static}}
 
 .proof-context{margin-block:12px;padding:12px 16px;background:#f1f7f6;border-radius:10px}.proof-context small{display:block;margin-top:6px}.proof-context a{color:#075c5d;text-underline-offset:3px}.proof-context p[role=status]{color:#8c390e;font-weight:600}
+
+.proof-week,.proof-day{border-inline-start:4px solid #117873;border-radius:6px;background:#edf7f6;color:#183745;padding:14px 18px;margin:12px 0}
+.proof-week{display:flex;flex-wrap:wrap;gap:5px 20px;font-size:.88rem;overflow-wrap:anywhere}
+.proof-week small{width:100%}
+.proof-day h2{font-size:1rem;line-height:1.5;margin:0}
+.proof-day dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));margin:.8em 0;gap:10px}
+.proof-day dt{font-size:.84rem}.proof-day dd{font-size:1.15rem;font-weight:650;margin:4px 0;font-variant-numeric:tabular-nums}
+.proof-day small,.proof-day nav{overflow-wrap:anywhere}
+.chart-data{margin-block:6px 14px;max-width:100%;min-width:0}
+.chart-data summary{padding:.65em 0;color:#075953;font-weight:600;cursor:pointer}
+.chart-data caption{text-align:left;padding:8px 0}
+.chart-data .table-wrap{max-height:21rem}
+.chart-data tbody th{position:static;text-align:left}
+.chart-data button{margin-top:10px}
+#content svg:focus-visible,.chart-data summary:focus-visible,.proof-day a:focus-visible,#matches a:focus-visible{outline:3px solid #12679b;outline-offset:2px}
+@media(forced-colors:active){.chart .dot.inspected{fill:Highlight;stroke:CanvasText;stroke-width:4}.proof-week,.proof-day{border:1px solid CanvasText}}
+@media print{.chart-data .table-wrap{max-height:none;overflow:visible}.chart-data button{display:none}}

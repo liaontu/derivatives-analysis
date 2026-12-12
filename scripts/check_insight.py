@@ -45,6 +45,12 @@ def check(read, revision):
         raise ValueError('Invalid sample warrant shard')
     if not load('overview-data')['futures']['rows'] or not load('source-register')['sources']:
         raise ValueError('No overview or source data')
+    ledger = load('desk-ledger')
+    lab = load('warrant-lab')
+    if (ledger['labHash'] != lab['stateSha256'] or ledger['labDate'] != lab['lastMarketDate']
+            or set(ledger['exits'])!=set(lab['accounts']) or len(ledger['sources'])!=len(manifest['sources'])
+            or not ledger['tradingDays']):
+        raise ValueError('Audit date, funding simulation or source list mismatch')
     linked = load('market-dates')
     if not all(linked.get(key) for key in ['market','TDCC','verified','sha256']):
         raise ValueError('Missing cross-site date evidence')

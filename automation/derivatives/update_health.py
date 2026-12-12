@@ -24,6 +24,42 @@ def expected_day(calendar, now):
     raise ValueError('No verified recent trading session')
 
 
+# Cboe regular sessions and the CFTC tentative 2026 calendar.
+# https://www.cboe.com/about/hours/us-futures/
+# https://www.cboe.com/about/hours/us-options/
+# https://www.cftc.gov/MarketReports/CommitmentsofTraders/ReleaseSchedule/index.htm
+US_CLOSED = {
+    2026: set('01-01 01-19 02-16 04-03 05-25 06-19 07-03 09-07 11-26 12-25'.split()),
+    2027: set('01-01 01-18 02-15 03-26 05-31 06-18 07-05 09-06 11-25 12-24'.split()),
+}
+COT_2026 = ['05 09 16 23 30','06 13 20 27','06 13 20 27','03 10 17 24','01 08 15 22 29','05 12 22 26',
+            '06 10 17 24 31','07 14 21 28','04 11 18 25','02 09 16 23 30','06 16 20 30','04 11 18 28']
+
+
+def us_due(now, weekly=False):
+    """Latest observation due at the site's evening check or CFTC scheduled release."""
+    utc = now.astimezone(timezone.utc)
+    if utc.year not in US_CLOSED or (weekly and utc.year != 2026):
+        return None
+    for offset in range(16):
+        day = utc.date() - timedelta(days=offset)
+        if day.year not in US_CLOSED or (weekly and day.year != 2026):
+            return None
+        if weekly:
+            if day.strftime('%d') not in COT_2026[day.month-1].split():
+                continue
+        elif day.weekday() >= 5 or day.strftime('%m-%d') in US_CLOSED[day.year]:
+            continue
+        # US DST at the afternoon target, second Sunday of March to first Sunday of November.
+        march, november = day.replace(month=3, day=8), day.replace(month=11, day=1)
+        summer = march + timedelta(days=(6-march.weekday())%7) <= day < november + timedelta(days=(6-november.weekday())%7)
+        hour = (20 if weekly else 23) - int(summer)
+        due = datetime(day.year,day.month,day.day,hour,30 if weekly else 0,tzinfo=timezone.utc)
+        if utc >= due:
+            return (day-timedelta(days=(day.weekday()-1)%7) if weekly else day).isoformat()
+    return None
+
+
 def build(output, now):
     manifest = read(output / 'manifest.json')
     sources = {s['id']: s for s in manifest.get('sources', [])}
@@ -41,12 +77,9 @@ def build(output, now):
         dates = [s.get('date') for s in records if s.get('date')]
         failed = [s['id'] for s in records if s.get('status') != 'ok']
         missing = [s['id'] for s in records if not s.get('date')]
-        due = expected if key.startswith('tw-') else None
-        stale = [s['id'] for s in records if due and s.get('date','') < due]
-        if not due and key.startswith('us-'):
-            limit = 14 if key == 'us-weekly' else 4
-            stale = [s['id'] for s in records if s.get('date') and (now.date()-datetime.fromisoformat(s['date']).date()).days > limit]
-        state = 'unknown' if not records or (key.startswith('tw-') and not expected) else 'failed' if failed or missing else 'awaiting' if stale else 'current'
+        due = expected if key.startswith('tw-') else us_due(now, key=='us-weekly')
+        stale = [s['id'] for s in records if due and s.get('date') and s['date'] < due]
+        state = 'failed' if failed or missing else 'unknown' if not records or not due else 'awaiting' if stale else 'current'
         groups.append({'id':key,'label':label,'status':state,'expectedDate':due,'dataFrom':min(dates) if dates else None,
                        'dataThrough':max(dates) if dates else None,'failedSources':failed,'laggingSources':stale,
                        'reason':calendar_error if key.startswith('tw-') and calendar_error else
@@ -80,7 +113,7 @@ def record(output, now=None):
     row = observations.get(day, {'day':day,'checks':0,'firstCurrentAt':{}})
     row['checks'] += 1
     for g in result['groups']:
-        if g['status']=='current' and (not g.get('expectedDate') or g['expectedDate']==day):
+        if g['status']=='current' and (g['id'].startswith('us-') or g.get('expectedDate')==day):
             row['firstCurrentAt'].setdefault(g['id'], {'at':result['checkedAt'],'dataDate':g['dataThrough']})
     row['latestCheckAt'] = result['checkedAt']
     observations[day] = row

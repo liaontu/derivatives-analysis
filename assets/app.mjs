@@ -1,3 +1,4 @@
+import {mountResearchDay,chartPath,accessibleData} from './audit-desk.mjs';
 import {addReview} from './review.mjs';
 import {rightsPanel,reportMenu,catalogReview,ratioPanel,installSearch,healthSummary,coverageStats,coverageBox,comparePanel,syncNavigation} from './workspace.mjs';
 import {readJSON,wireDownloads,build} from './release.mjs';
@@ -111,10 +112,10 @@ function lineChart(points, label, percent = false, digits = percent ? 1 : 0) {
   return chartFrames(({ cls, width, font }) => {
     const wide = cls === 'chart-l', height = wide ? 230 : cls === 'chart-m' ? 215 : 205;
     const left = chartGutter(ticks.map(t => t[1]), font, wide ? 55 : 30), right = width - (wide ? 20 : 8), bottom = height - 52, top = wide ? 33 : 22;
-    const x = i => left + i / (valid.length - 1) * (right - left - 5), y = v => bottom - (v - low) / range * (bottom - top);
-    const path = valid.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
-    return `<svg class="${cls}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${ticks.map(([v, text]) => `<line x1="${left}" x2="${right}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${left - 7}" y="${y(v) + 4}" text-anchor="end">${text}</text>`).join('')}<path d="${path}" class="series" stroke-width="${wide ? 2.4 : 2}" fill="none"/>${valid.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.value)}" r="${wide ? 2.7 : cls === 'chart-m' ? 2.3 : 1.9}" class="dot"><title>${esc(p.date)}：${fmt(p.value, Math.max(2, digits))}${unit}</title></circle>`).join('')}<text x="${left}" y="${height - 21}">${esc(valid[0].date)}</text><text x="${right}" y="${height - 21}" text-anchor="end">${esc(valid.at(-1).date)}</text></svg>`;
-  });
+    const x = i => left + i / (points.length - 1) * (right - left - 5), y = v => bottom - (v - low) / range * (bottom - top);
+    const path = chartPath(points,x,y);
+    return `<svg class="${cls}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${ticks.map(([v, text]) => `<line x1="${left}" x2="${right}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${left - 7}" y="${y(v) + 4}" text-anchor="end">${text}</text>`).join('')}<path d="${path}" class="series" stroke-width="${wide ? 2.4 : 2}" fill="none"/>${points.map((p, i) => !finite(p.value)?'':`<circle cx="${x(i)}" cy="${y(p.value)}" r="${wide ? 2.7 : cls === 'chart-m' ? 2.3 : 1.9}" class="dot"><title>${esc(p.date)}：${fmt(p.value, Math.max(2, digits))}${unit}</title></circle>`).join('')}<text x="${left}" y="${height - 21}">${esc(points[0].date)}</text><text x="${right}" y="${height - 21}" text-anchor="end">${esc(points.at(-1).date)}</text></svg>`;
+  }) + accessibleData(points,label,unit,digits);
 }
 
 function metric(label, value, note, cls = '') {
@@ -479,6 +480,7 @@ async function render() {
       $('#content').prepend(note);
     }
     addReview(route,load);
+    void mountResearchDay($('#content'),route,load,build?.revision||'local');
     compactMobile($('#content'),route);
     if(focusId)document.getElementById(focusId)?.focus({preventScroll:true});
     $('#content').dataset.route=location.hash.slice(1)||'overview';

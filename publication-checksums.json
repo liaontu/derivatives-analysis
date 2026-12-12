@@ -58,8 +58,13 @@
     },
     {
       "path": "assets/app.mjs",
-      "bytes": 65724,
-      "sha256": "2d1a95cbfb47f50c4739e937ec9901f22aedd427d58f814844a719d22e7df480"
+      "bytes": 65874,
+      "sha256": "06a05c544669030a87bc1e41c26d9d0735e8987fefbf0ae3875da62e41bd118f"
+    },
+    {
+      "path": "assets/audit-desk.mjs",
+      "bytes": 11802,
+      "sha256": "bc991728ce64519d049f0e72875667e816b5d202e764b59b08cd210f9ab50235"
     },
     {
       "path": "assets/branches.mjs",
@@ -198,13 +203,13 @@
     },
     {
       "path": "assets/review.css",
-      "bytes": 4236,
-      "sha256": "f725f79e8b904e4ee55400912c24465afd2215f23af65539cb479877dad489be"
+      "bytes": 5604,
+      "sha256": "381bdbabca9530468a6f02a080f93462608fb4967354f19e1eb22a562dcbfc28"
     },
     {
       "path": "assets/review.mjs",
-      "bytes": 75476,
-      "sha256": "0f2fadc997f64da5878309c2b382b3782a4146a039f00b1ab0e797735b496a65"
+      "bytes": 76993,
+      "sha256": "8912441ea446394e01345328dc94ec672b0c547de9f39fa189a80020d42843ff"
     },
     {
       "path": "assets/series-reports.mjs",
@@ -248,8 +253,8 @@
     },
     {
       "path": "assets/us.mjs",
-      "bytes": 11271,
-      "sha256": "b6a54ae81cbb6d431452507535e579e0f59a26f8f78cedac8693507e82622357"
+      "bytes": 11366,
+      "sha256": "5e9f99d529cfd0a7183cd44512085f14b821ad2be96ba21fd7fea5f7d2b86d21"
     },
     {
       "path": "assets/warrant-costs.mjs",
@@ -278,8 +283,8 @@
     },
     {
       "path": "assets/workspace.mjs",
-      "bytes": 16425,
-      "sha256": "b1d53b7a3be5193c4edb3961cdde77633106490f018b69905425239b63ce95ce"
+      "bytes": 18480,
+      "sha256": "c4be407367971ad603ff32311f46d1debab4fbcd90bae6894d45796852637308"
     },
     {
       "path": "automation/derivatives/backfill_volume_reports.py",
@@ -298,8 +303,8 @@
     },
     {
       "path": "automation/derivatives/check_status.py",
-      "bytes": 8252,
-      "sha256": "20630d6245ddbaf359f3616ddfb122e9a6112989b4f187ae836bea34d98ce572"
+      "bytes": 8869,
+      "sha256": "f8d59a8a738546cfd17162455cf3454d6a631158c96dee3fd9b9657ee7f70db5"
     },
     {
       "path": "automation/derivatives/cloud_recovery.py",
@@ -478,8 +483,8 @@
     },
     {
       "path": "automation/derivatives/update_health.py",
-      "bytes": 5693,
-      "sha256": "a8de477ca1ab00441bca5d312f516746025aec99be7db9aab7c9aa2cac4400db"
+      "bytes": 7323,
+      "sha256": "0620b43851017660f166298001258b73361a283f5fe800c921301c1f302bff22"
     },
     {
       "path": "automation/derivatives/us_sources.py",
@@ -533,8 +538,8 @@
     },
     {
       "path": "automation/derivatives/warrant_lab.py",
-      "bytes": 24624,
-      "sha256": "6ec1d0022e9ba63c7fb943eebb5e31529fc033018e90efe542254598a8bd3ded"
+      "bytes": 26311,
+      "sha256": "42ecdc7ddae2c45bbbc8b79824420b427e9597f0c0ad050628d1ffae046785d2"
     },
     {
       "path": "automation/derivatives/warrant_lab_legacy.py",
@@ -678,13 +683,13 @@
     },
     {
       "path": "scripts/build_insight_release.py",
-      "bytes": 19296,
-      "sha256": "2338e07d3d7b78e80807b38c4d4be1bfc8aced79ed0d029a86cb50e106efb3ce"
+      "bytes": 19405,
+      "sha256": "d4b43ec61a941b59b02b9579262948a4813a5d54b1408b7a3c6ad6cc054eaada"
     },
     {
       "path": "scripts/check_insight.py",
-      "bytes": 4518,
-      "sha256": "af56afa86dab16d2ab4e82343e1d633175476b957e392e2df7de6de6dacd094e"
+      "bytes": 4911,
+      "sha256": "43e3acb511142eb1186b15bd49e3464c5dcb02c5b14c672fbd07c648d70f3d52"
     },
     {
       "path": "scripts/english_reports.mjs",
@@ -693,13 +698,23 @@
     },
     {
       "path": "scripts/insight_evidence.py",
-      "bytes": 8878,
-      "sha256": "bbffe1d9b20b9b1e2e297c60859eaade783ce5d7b716fb4e394a2f98d723a33b"
+      "bytes": 15528,
+      "sha256": "7c576db606c4f72b257559593c023bfb107e9abd0c61db3e5064f708e690fe72"
     },
     {
       "path": "scripts/insight_research.py",
       "bytes": 5959,
       "sha256": "92e0378760439f14ff98ebfa3e4a05b32eeda852cc2a17578f41ed870694ee24"
+    },
+    {
+      "path": "scripts/insight_testdata/prior_20261209.json",
+      "bytes": 160704,
+      "sha256": "93219d4d7713bc450d5a35f9a2b0a8f0a0abea9ed401d4f774cb11717aced8a9"
+    },
+    {
+      "path": "scripts/verify_insight_day.py",
+      "bytes": 2937,
+      "sha256": "b5172cd09e75059933b671caae2d758400f36903e899fbd084762d76090cb136"
     },
     {
       "path": "scripts/verify_release.py",
