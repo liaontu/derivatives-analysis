@@ -213,7 +213,9 @@ export function planComboFill(account, order, snapshot, cfg, {preview = false} =
     const wait = quoteCheck(snapshot, leg, row, date, opening > 0, preview);
     if (wait) return {wait:`${leg.label}：${wait}`};
     let price;
-    if (preview && row.paperBook) {
+    if (preview && row.paperDaily && order.type==='limit') {
+      price=n(order.limitPrice);
+    } else if (preview && row.paperBook) {
       price = order.type === 'limit' ? n(order.limitPrice) :
         [row.close,leg.side === 'buy' ? row.ask : row.bid,row.referencePrice,row.markPrice].map(n).find(value => value > 0);
     } else if (preview) price = [row.settle,row.close,row.last,row.open,leg.side==='buy'?row.ask:row.bid].map(n).find(value=>value>0);

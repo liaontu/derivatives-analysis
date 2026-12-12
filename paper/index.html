@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#123c36"><title>我的模擬交易｜衍生視界</title>
-  <link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="icon" href="./icon-192.png"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="stylesheet" href="./paper.css"><script type="module" src="./app.mjs"></script>
 </head>
 <body>
@@ -32,19 +32,19 @@
           <div class="warrant-pages"><button type="button" id="warrant-prev">上一頁</button><button type="button" id="warrant-next">下一頁</button></div>
         </details>
         <fieldset id="fields" disabled>
-        <label>交易商品<select id="product" required></select></label><p class="quote" id="quote"></p>
+        <label>交易商品<select id="product" required></select></label><p class="quote" id="quote"></p><p class="muted" id="selection-date" hidden></p>
         <div class="grid"><label>方向<select id="side"><option value="buy">買進</option><option value="sell">賣出</option></select></label>
           <label><span id="quantity-label">口數</span><input id="qty" type="number" value="1" min="1" step="1" required inputmode="numeric"></label></div>
         <div class="grid"><label>委託方式<select id="type"><option value="market">市價</option><option value="limit">限價</option></select></label>
           <label id="limit-field" hidden><span id="limit-label">限價（點）</span><input id="limit" type="number" min="0.01" step="any" inputmode="decimal"></label></div>
-        <p>市價單以次一交易日開盤價模擬成交。限價單依當日開盤與高低價判定。</p><button class="primary">送出模擬委託</button>
+        <p id="cost-preview" role="status"></p><p>次一交易日起，市價用開盤價，限價若開盤已符合就用開盤價，否則觸及限價時按限價模擬。每日帳戶缺開盤價、零量或停牌不成交。未達限價的有效行情累計 5 期後失效。日線無法還原排隊、深度或部分成交。</p><button class="primary">送出模擬委託</button>
       </fieldset></form>
     </section>
     <section id="records" aria-label="委託紀錄" hidden><article><h2>委託紀錄</h2><div id="orders"></div></article></section>
     <details class="help"><summary>行情範圍與模擬規則</summary><p id="daily-rules">每日帳戶使用期交所一般交易時段及證交所權證盤後日線。市場發布新日線後，App 開啟、返回前景或保持連線時會自動補算。市價單按下一交易日開盤價模擬成交；限價單依當日開高低價判定。可在每日資料更新後至下一交易日上午 08:45 前下單、取消。微型臺指及臺指買賣權使用近月契約，選擇權履約價在該月份首次收錄時選定，持倉依契約到期結算。</p><p id="replay-rules" hidden>收錄 2026/10/07 至 11/06 共 20 個交易日。按「下一交易日」後，系統先處理委託，再用當日期權結算價或權證收盤價評價持倉。本期結束時保留未平倉部位與最終損益。</p><p>微型臺指期貨每點 10 元，可買進或放空。臺指選擇權每點 50 元，權證每張 1,000 單位，兩者均可買進及賣出平倉。</p><p>期權每口每邊模擬手續費 50 元，期貨與選擇權另按成交契約價值及權利金分別計收 0.002% 與 0.1% 模擬交易稅。練習規則固定採用每口模擬原始保證金 35,050 元、維持保證金 26,900 元。權證手續費採成交金額的 0.1425% 打六折，每筆最低 20 元，賣出另計 0.1% 模擬交易稅。</p><a href="https://liaontu.github.io/derivatives-analysis/#market-history" target="_blank" rel="noopener">期交所行情封存 ↗</a> · <a href="https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=20261001&amp;stockNo=065059&amp;response=json" target="_blank" rel="noopener">證交所權證日行情 ↗</a></details>
     <details class="help"><summary>帳戶與安裝</summary><p id="account-help">每筆操作會自動保存在這台裝置的目前瀏覽器。清除網站資料會一併移除本機帳戶。</p>
       <button id="export-account" hidden>匯出本機交易紀錄</button>
-      <label id="import-account" hidden>匯入本機交易紀錄<input id="import-file" type="file" accept=".json,application/json"></label>
+      <label id="import-account" hidden>匯入本機交易紀錄（空白帳戶，按封存行情重算）<input id="import-file" type="file" accept=".json,application/json"></label>
       <p id="install-help">開啟網頁版後，可用瀏覽器的「安裝應用程式」或 iPhone Safari 的「分享 → 加入主畫面」。</p><p><a id="switch-mode" href="?mode=replay">開啟獨立的歷史練習帳戶</a></p><button id="restart" disabled>重新開始練習</button></details>
   </main>
 </body></html>

@@ -16,9 +16,9 @@ on:
         description: 'A productive batch has unattempted budget or backlog items'
         value: ${{ jobs.update.outputs.resume }}
 permissions:
-  actions: read
+  actions: write
   contents: write
-  pages: write
+  pages: read
   deployments: read
 jobs:
   update:
@@ -113,7 +113,7 @@ jobs:
       - name: Ensure GitHub Pages is published
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python automation/derivatives/ensure_pages.py
+        run: python automation/derivatives/ensure_pages.py --workflow
       - name: Report unavailable sources
         if: steps.collect.outcome == 'failure' || steps.coverage.outcome == 'failure' || steps.journal.outcome == 'failure' || steps.relationship.outcome == 'failure' || steps.signal_backtest.outcome == 'failure' || steps.report_brief.outcome == 'failure'
         run: exit 1

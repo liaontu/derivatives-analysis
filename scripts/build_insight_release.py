@@ -1,0 +1,240 @@
+"""Build a separate, size-limited static tree from a public derivatives checkout."""
+import argparse
+from collections import defaultdict
+import gzip
+import hashlib
+import json
+import os
+import re
+from pathlib import Path
+import shutil
+import tempfile
+
+# Only analysis shards read by the site loader. Keep direct APIs, HTML, media,
+# external paper clients and existing .gz archives at their original paths.
+PACK = {'warrant-history', 'option-history', 'warrant-liquidity',
+        'stock-institutional', 'stock-warrant-directory', 'market-completion',
+        'market-supplement', 'warrants-by-underlying', 'warrant-branches',
+        'stock-institutional-trends', 'option-settlement-study', 'warrant-spreads',
+        'warrant-relationship', 'stock-option-watch'}
+LIMIT = 1_000_000_000
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':')).encode()
+
+
+def validate_catalog(data):
+    catalog = json.loads((data/'warrant-catalog.json').read_bytes())
+    codes = json.loads((data/'warrant-code-index.json').read_bytes())['codes']
+    found = {}
+    for item in catalog['items']:
+        stock = item['code']
+        if not stock.isalnum():
+            raise ValueError('Invalid underlying')
+        rows = json.loads((data/'warrants-by-underlying'/(stock+'.json')).read_bytes())['rows']
+        if len(rows) != item['count'] or any(r['underlying'] != stock for r in rows):
+            raise ValueError('Inconsistent shard '+stock)
+        for row in rows:
+            if row['code'] in found:
+                raise ValueError('Duplicate warrant '+row['code'])
+            found[row['code']] = stock
+    if found != codes or len(found) != catalog['count']:
+        raise ValueError('Warrant index does not match shards')
+    return len(found)
+
+
+def extra_views(data):
+    def read(key):
+        return json.loads((data/(key+'.json')).read_bytes())
+
+    # Avoid transferring full contract history and thousands of individual
+    # publication receipts before the first chart can be drawn.
+    futures, inst = read('futures'), read('futures-institutional')
+    receipt = read('check-series-reports')
+    proof = receipt.get('publication') or {}
+    receipt['publication'] = {k:v for k,v in proof.items() if k not in ('verifiedFiles','expected')}
+    receipt['publication']['fileCount'] = len(proof.get('verifiedFiles',[]))
+    contracts = {'TX','TXF','MTX','MXF','TMF','TE','TEF','TF','TFF'}
+    yield 'overview-data', {
+        'futures': {'date':futures['date'],'rows':[r for r in futures['rows'] if r['contract'] in contracts and r['session']=='一般' and '/' not in r['month']]},
+        'institutional': {'date':inst['date'],'rows':[r for r in inst['rows'] if r['contract']=='臺股期貨']},
+        'receipt':receipt,
+    }
+    research = read('stock-institutional-research/outcomes')
+    paired = []
+    for item in research['items']:
+        row = {k:item.get(k) for k in ('id','code','date','market','rule','inputRevised')}
+        row['warrant'] = {'code':(item.get('warrant') or {}).get('code')}
+        row['outcomes'] = {n:{k:x.get(k) for k in ('entryDate','exitDate','phase','stockPct','warrantPct')}
+                           for n,x in item['outcomes'].items()}
+        paired.append(row)
+    yield 'paired-events', {'asOf':research['asOf'], 'items':paired}
+    directory = read('stock-warrant-directory')
+    branch = read('warrant-branches')
+    quality = read('warrant-liquidity')
+    sources = []
+    def register(name, url, day, fetched, method):
+        sources.append({'name':name, 'endpoint':url, 'date':day, 'checked':fetched,
+                        'method':method, 'attribution':'列明來源、資料日與原始連結，其他標示義務待核對',
+                        'terms':'https://www.twse.com.tw/zh/terms/use.html' if 'twse.com.tw/' in url else None,
+                        'rights':dict.fromkeys(['display','download','redistribute','paid','transfer'], '待核對')})
+    for r in read('manifest')['sources']:
+        raw = (r.get('provenance') or {}).get('rawEvidence') or {}
+        register(r['label'],raw.get('url') or r['url'],r.get('date'),r.get('fetchedAt'),
+                 '官方報表查詢' if raw.get('parameters') else '公開端點／來源報表')
+    labels={'listedCompanies':'上市公司','otcCompanies':'上櫃公司','listedIssues':'上市權證發行','otcIssues':'上櫃權證發行'}
+    for k, url in directory['sourceUrls'].items():
+        register(labels.get(k,k),url,directory['sourceDates'].get(k),directory.get('checkedDay'),'OpenAPI')
+    for name, url in [('交易日曆','https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?response=json&date=YYYY0101'),
+                      ('集中市場公告','https://www.twse.com.tw/rwd/zh/news/newsList?response=json')]:
+        register(name,url,None,None,'官方 JSON')
+    register('富邦證券／嘉實資訊','https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco_{code}_1.djhtm',
+             None,branch.get('updatedAt'),'公開排行 HTML，買賣各前 15 名')
+    register('權證報價品質','https://warrants.twse.com.tw/Query.aspx',quality.get('date'),
+             quality.get('checkedAt'),'逐家公開表單 CSV')
+    yield 'source-register', {'sources':sources}
+    session = read('paper-market')['sessions'][-1]
+    day = session['date']
+    folder = data/'paper-warrants'/day
+
+    def unpack(key):
+        doc = json.loads(gzip.decompress((folder/(key+'.json.gz')).read_bytes()))
+        if doc['date'] != day:
+            raise ValueError('Paper archive day mismatch')
+        return doc
+
+    catalog = unpack('catalog')['items']
+    eligible = {r[0] for r in catalog}
+    if len(eligible) != session['warrantBook']['count']:
+        raise ValueError('Paper catalog count mismatch')
+    codes = read('warrant-code-index')['codes']
+    quotes = read('warrants-preview')
+    dates = {s['date'] for s in read('manifest')['sources'] if s['id'] in ('twse-warrants','tpex-warrants')}
+    result = {'date':day, 'sameDay':dates=={day}, 'market':len(codes),'preview':len(quotes['rows']),
+              'paper':len(eligible),'next':session['nextSession'], 'excluded':[], 'onlyPaper':[]}
+    if result['sameDay']:
+        book = {r['code']:r for bucket in session['warrantBook']['buckets'] for r in unpack(bucket)['rows'] if r['code'] not in eligible}
+        for code in sorted(set(codes)-eligible):
+            r = book.get(code,{})
+            if r.get('settlementOnly'):
+                reason = '僅供結算'
+            elif r.get('lastTrade') and r['lastTrade'] < session['nextSession']:
+                reason = '已過下次撮合可用的最後交易日'
+            elif r.get('nextHalt'):
+                reason = '下期暫停交易'
+            elif not r.get('lastTrade'):
+                reason = '最後交易日或條款待核對'
+            else:
+                reason = '其他限制，待核對'
+            result['excluded'].append({'code':code,'name':r.get('name'),'lastTrade':r.get('lastTrade'),'reason':reason})
+        result['onlyPaper'] = sorted(eligible-set(codes))
+    yield 'catalog-review', result
+
+
+def media_html(path):
+    html = path.read_text(encoding='utf-8')
+    icon = '../../paper/icon-192.png' if path.parent.name!='media' else '../paper/icon-192.png'
+    html = html.replace('<meta charset="utf-8">', f'<meta charset="utf-8"><link rel="icon" href="{icon}">', 1)
+    if '<video' not in html:
+        return html
+    def subtitles(match):
+        block = match.group()
+        if '<track' in block:
+            return block
+        source = re.search(r'<source src="([^"]+)"', block)
+        if not source:
+            return block
+        name = {'full-video.mp4':'captions.vtt', 'video.mp4':'captions.vtt',
+                'vertical-highlights.mp4':'highlights-captions.vtt'}.get(source[1])
+        if not name or not (path.parent/name).is_file():
+            return block
+        return block.replace('</video>', f'<track kind="captions" src="{name}" srclang="zh-Hant" label="繁體中文" default></video>')
+    html = re.sub(r'<video[^>]*>.*?</video>', subtitles, html, flags=re.S)
+    return html.replace('</h1>', '</h1><p>衍生視界收錄的 FlowScope 市場研究專題。圖卡與影片依製作時的行情整理，最新資料請回分析站核對。</p>', 1)
+
+
+def build(source, target):
+    if target.exists() or target.is_relative_to(source):
+        raise ValueError('Specify a new destination outside the input tree')
+    data = source/'data/derivatives'
+    count = validate_catalog(data)
+    hashes = defaultdict(dict)
+    report = dict(inputBytes=0, dataBytes=0, warrants=count, packedFiles=0, limitBytes=LIMIT)
+    target.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        out = Path(tmp)/'site'
+        out.mkdir()
+        for folder in ['assets','paper','data','media','automation/derivatives']:
+            directory = source/folder
+            if folder == 'automation/derivatives':
+                paths = [directory/'taiwan-calendar.json']
+            else:
+                paths = directory.rglob('*')
+            for path in paths:
+                if path.is_symlink():
+                    raise ValueError('Symlink is not a public asset')
+                if path.suffix in ('.tmp','.pyc') or '__pycache__' in path.parts:
+                    continue
+                if not path.is_file() or any(part.startswith('.') for part in path.relative_to(source).parts):
+                    continue
+                dest = out/path.relative_to(source)
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                report['inputBytes'] += path.stat().st_size
+                if folder == 'media' and path.suffix=='.html':
+                    dest.write_text(media_html(path),encoding='utf-8')
+                    continue
+                if folder == 'data':
+                    report['dataBytes'] += path.stat().st_size
+                if path.is_relative_to(data) and path.suffix == '.json':
+                    raw = path.read_bytes()
+                    key = path.relative_to(data).as_posix()[:-5]
+                    group = key.split('/')[0] if '/' in key else 'root'
+                    hashes[group][key] = digest(raw)
+                    if group in PACK:
+                        dest = dest.with_suffix('.json.gz')
+                        zipped = gzip.compress(raw, compresslevel=5, mtime=0)
+                        if gzip.decompress(zipped) != raw:
+                            raise ValueError(key)
+                        dest.write_bytes(zipped)
+                        report['packedFiles'] += 1
+                        continue
+                shutil.copyfile(path, dest)
+        for key, value in extra_views(data):
+            raw = encode(value)
+            (out/'data/derivatives'/(key+'.json')).write_bytes(raw)
+            hashes['root'][key] = digest(raw)
+        # Small, per-section integrity maps, fetched on demand.
+        groups = {}
+        (out/'checks').mkdir()
+        for group, values in hashes.items():
+            raw = encode(values)
+            groups[group] = digest(raw)
+            (out/'checks'/(group+'.json')).write_bytes(raw)
+        revision = digest(encode(groups))[:16]
+        critical = ['assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs',
+                    'paper/index.html','paper/daily.mjs','paper/app.mjs']
+        manifest = dict(revision=revision, packed=sorted(PACK), groups=groups, commit=os.environ.get('GITHUB_SHA'),
+                        entrypoints={p:digest((out/p).read_bytes()) for p in critical})
+        html = (source/'index.html').read_text(encoding='utf-8')
+        html = html.replace('<head>', '<head><script type="application/json" id="release-data">'+encode(manifest).decode()+'</script>', 1)
+        (out/'index.html').write_text(html, encoding='utf-8')
+        (out/'.nojekyll').touch()
+        report.update(revision=revision, siteBytes=sum(p.stat().st_size for p in out.rglob('*') if p.is_file()))
+        if report['siteBytes'] >= LIMIT:
+            raise ValueError(report)
+        out.rename(target)
+    return report
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('source', type=Path)
+    parser.add_argument('destination', type=Path)
+    args = parser.parse_args()
+    print(json.dumps(build(args.source.resolve(), args.destination.resolve()), indent=2))
+

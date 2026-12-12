@@ -1,0 +1,59 @@
+// Plain Pages checkouts and compact releases use the same logical file names.
+const release = globalThis.document?.getElementById('release-data');
+export const build = release ? JSON.parse(release.textContent) : null;
+const maps = new Map();
+const groupOf = key => key.includes('/') ? key.split('/')[0] : 'root';
+async function checked(response, expected) {
+  if (!response.ok || !expected) throw Error('資料版本不一致，請重新載入網站');
+  const bytes = await response.arrayBuffer();
+  const actual = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+    .map(v => v.toString(16).padStart(2,'0')).join('');
+  if (actual !== expected) throw Error('資料校驗失敗，請重新載入網站');
+  return bytes;
+}
+async function mapFor(group) {
+  if (!maps.has(group)) {
+    const pending = fetch('checks/'+group+'.json', {cache:'no-cache'})
+      .then(r => checked(r, build.groups[group]))
+      .then(b => JSON.parse(new TextDecoder().decode(b)))
+      .catch(e => {maps.delete(group); throw e;});
+    maps.set(group, pending);
+  }
+  return maps.get(group);
+}
+async function readFile(name) {
+  const group = groupOf(name);
+  const packed = build?.packed.includes(group);
+  const path = 'data/derivatives/'+name+'.json'+(packed ? '.gz' : '');
+  const [response, hashes] = await Promise.all([
+    fetch(path, {cache:'no-cache'}), build && mapFor(group)
+  ]);
+  if (!response.ok) throw Error(name+': HTTP '+response.status);
+  if (!build) return response.arrayBuffer();
+  const raw = packed ? new Response(response.body.pipeThrough(new DecompressionStream('gzip'))) : response;
+  return checked(raw, hashes[name]);
+}
+export async function readJSON(name) {
+  return JSON.parse(new TextDecoder().decode(await readFile(name)));
+}
+export function wireDownloads(container) {
+  if (!build) return;
+  for (const link of container.querySelectorAll('a[href^="data/derivatives/"][href$=".json"]')) {
+    const key = link.getAttribute('href').slice('data/derivatives/'.length, -5);
+    if (!build.packed.includes(groupOf(key))) continue;
+    link.href += '.gz';
+    link.addEventListener('click', async event => {
+      event.preventDefault();
+      try {
+        const blob = new Blob([await readFile(key)], {type:'application/json'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = key.split('/').at(-1)+'.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      } catch {
+        document.getElementById('notice').textContent = '下載失敗或資料版本不一致，請重新載入網站後再試。';
+      }
+    });
+  }
+}

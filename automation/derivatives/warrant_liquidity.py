@@ -17,8 +17,10 @@ from urllib.request import build_opener,HTTPCookieProcessor
 
 if __package__:
     from . import collect as c,market_history as h
+    from .trading_calendar import retry_transient
 else:
     import collect as c,market_history as h
+    from trading_calendar import retry_transient
 
 URL='https://warrants.twse.com.tw/'
 FIELDS={'權證收盤價*':'close','成交股數*':'volumeUnits','履約價':'strike','行使比例':'ratio','剩餘天數':'days',
@@ -116,7 +118,7 @@ def run(output,client=None):
                 if hashlib.sha256(raw).hexdigest()!=e['sha256']:raise ValueError('Quotation source hash changed')
                 if e.get('date')!=day or e.get('issuer')!=issuer:raise ValueError('Quotation cached identity mismatch')
             else:
-                raw=client.query(value,day)
+                raw=retry_transient(lambda: client.query(value,day))
                 parse_csv(raw,day,issuer)
                 digest=hashlib.sha256(raw).hexdigest();path='warrant-liquidity/raw/'+digest+'.csv.gz'
                 h.write_gzip(output/path,raw);e={'url':URL+'Query.aspx','path':path,'sha256':digest,'retrievedAt':datetime.now(timezone.utc).isoformat(timespec='seconds'),'issuer':issuer,'periodDays':30,'date':day}
@@ -124,7 +126,7 @@ def run(output,client=None):
             sources[issuer]={'path':key,'sha256':hashlib.sha256(h.encode(payload)).hexdigest(),'rows':len(rows),'status':'ok','source':e}
             all_rows.extend(rows);print(json.dumps({'issuer':issuer,'rows':len(rows),'date':day}),flush=True)
         except Exception as exc:
-            errors.append({'issuer':issuer,'checkedAt':now,'error':str(exc)[:400]});print(json.dumps(errors[-1]),flush=True)
+            errors.append({'issuer':issuer,'checkedAt':datetime.now(timezone.utc).isoformat(timespec='seconds'),'error':str(exc)[:400]});print(json.dumps(errors[-1]),flush=True)
             h.save(output/'warrant-liquidity/failures'/(day+'-'+issuer+'.json'),errors[-1])
             if isinstance(exc,HTTPError) and exc.code in (401,403,429):break
     bycode={r['code']:r for r in cat};groups=defaultdict(list);unmatched=[];seen=set()
@@ -152,6 +154,7 @@ def run(output,client=None):
         'basis':'目前官方個股名錄交集；牛熊證及停牌另列，不稱為全部欄位完整'}
     result={'version':'official-warrant-quality-v1','date':day,'checkedAt':datetime.now(timezone.utc).isoformat(timespec='seconds'),'status':'partial' if errors else 'ok','error':'; '.join(r['error'] for r in errors) or None,
         'summary':summary(all_rows),'matched':sum(r['rows'] for r in items),'catalogue':len(cat),'issuerCount':len(values),'sources':sources,'errors':errors,
+        'pendingIssuers':[v.strip() for v in values if v.strip() not in sources],
         'unmatchedCodes':unmatched,'missingCatalogueRows':missing,'individualStocks':stock_coverage,
         'queryDefaults':{'periodDays':30,'minDays':0,'maxDays':730},
         'items':items,'limitations':LIMITS,'historyType':'saved-daily-snapshots-with-30-day-aggregates'}

@@ -1,5 +1,5 @@
 import {practiceMarket, openLedger} from './account.mjs';
-import {fetchDaily} from './daily.mjs';
+import {fetchDaily,replayJournal} from './daily.mjs';
 import {cloudRequest, exportJournal} from './cloud.mjs';
 import {archiveFile} from './warrants.mjs';
 import {cancelOrder, summary} from './engine/engine.js';
@@ -65,7 +65,20 @@ function entry(name, description, value, extra) {
   row.append(left, right);
   return row;
 }
+function previewTicket(){
+  const target=$('cost-preview');
+  if (!target || !record || !market) return;
+  if ($('fields').disabled) {target.textContent='目前暫停委託。';return;}
+  const account=structuredClone(record.account);
+  try {
+    const order=market.order(account,$('product').value,{side:$('side').value,qty:Number($('qty').value),type:$('type').value,limitPrice:$('limit').value});
+    const preview=order.preview;
+    target.textContent=preview?'依 '+preview.date+' 行情試算 · 費稅 NT$'+fmt(preview.fees)+' · 預留 NT$'+fmt(order.reservation.cash)+' · 預留後可用 NT$'+fmt(summary(account).availableCash)+'。實際以撮合價重算。':'尚無試算資料';
+  }catch(error){target.textContent=error.message;}
+}
+$('ticket').addEventListener('input',previewTicket);
 function renderQuote() {
+  previewTicket();
   if (!record || !market) return;
   const c = market.contracts.find(item => item.key === $('product').value);
   if (!c) { $('quote').textContent = '暫無可交易商品。'; return; }
@@ -98,8 +111,9 @@ function render() {
     signed(p.unrealized), (lots.some(l => l.qty && l.instrument.key === p.instrument.key && l.settlementPending) ? '待官方給付 · 暫估 ' : '未實現損益 · 評價 ') + fmt(p.markPrice))));
   if (!positions.length) $('positions').append(node('p', '目前沒有持倉。可從「下單」開始第一筆交易。', 'muted'));
   $('orders').replaceChildren(...[...a.orders].reverse().map(o => {
-    const row = entry(o.label, o.createdAfter + ' 下單 · ' + (o.side === 'buy' ? '買進 ' : '賣出 ') + o.qty + ' ' + quantityUnit(o.instrument) + ' · ' + (o.type === 'limit' ? '限價 ' + fmt(o.limitPrice) : '市價'),
+    const row = entry(o.label+' · '+o.id, o.createdAfter + ' 下單 · ' + (o.side === 'buy' ? '買進 ' : '賣出 ') + o.qty + ' ' + quantityUnit(o.instrument) + ' · ' + (o.type === 'limit' ? '限價 ' + fmt(o.limitPrice) : '市價'),
       states[o.status], o.fill ? o.fill.date + ' 成交 ' + fmt(o.fill.price) + ' ' + priceUnit(o.instrument) + ' · 費稅 ' + fmt(o.fill.fees) : o.reason || o.blockedReason);
+    if(o.status==='pending')row.append(node('p','已等待 '+(o.daysPending||0)+' 期 · 預留 NT$'+fmt(o.reservation?.cash||0),'muted'));
     if (o.status === 'pending') {
       const button = node('button', '取消委託');
       button.disabled = busy || (cloud && !cloudReady) || (daily && (!online || !market.canOrder()));
@@ -111,14 +125,14 @@ function render() {
   if (!a.orders.length) $('orders').append(node('p', '尚無委託。', 'muted'));
   const ended = !daily && !market.nextDate(a);
   $('fields').disabled = busy || ended || (cloud && !cloudReady) || (daily && (!online || !market.canOrder()));
-  $('import-account').hidden = !cloud || !cloudReady || a.commands.length > 0;
+  $('import-account').hidden = !daily || (cloud ? !cloudReady : !online) || a.commands.length > 0;
   if ($('migration-help')) $('migration-help').hidden = $('import-account').hidden;
   $('advance').disabled = busy || ended;
   $('advance').textContent = daily ? '同步行情' : ended ? '本期已結束' : '下一交易日 →';
   $('restart').disabled = busy;
   if (daily && !market) $('freshness').textContent = '帳戶已結算至 ' + a.lastProcessed + '，正在核對最新行情。';
   if (daily && market) $('freshness').textContent = (online ? '最新已核對行情 ' : '離線或來源未能更新，顯示上次行情 ') + market.latest +
-    '。' + (!online ? '連線後可同步並送出委託。' : market.canOrder() ? '下個可撮合交易日 ' + market.nextSession + '，台北時間 08:45 前可送單或取消。' : '等待交易所公布後續盤後日線，再開放下一個交易日的委託。');
+    '。' + market.calendarLabel + '。' + (!market.calendarOK ? '' : !online ? '連線後可同步並送出委託。' : market.canOrder() ? '下個可撮合交易日 ' + market.nextSession + '，台北時間 08:45 前可送單或取消。' : '等待交易所公布後續盤後日線，再開放下一個交易日的委託。');
   renderQuote();
 }
 async function change(operation, reset = false, command) {
@@ -153,6 +167,12 @@ async function change(operation, reset = false, command) {
 function products() {
   const previous = $('product').value;
   $('product').replaceChildren(...market.contracts.map(c => new Option(c.name + ' · ' + (c.month || c.code), c.key)));
+  const selection = $('selection-date');
+  if (selection && daily) {
+    const options = market.contracts.filter(r=>r.contract==='TXO');
+    selection.hidden = !options.length;
+    selection.textContent = market.latest+' 一般盤選樣，共 '+new Set(options.map(r=>r.month)).size+' 個月份、'+options.length+' 份臺指選擇權。每月買、賣權各最多四檔，保留原履約價，新檔依微臺近月結算價就近選取。以月份、履約價與權別區分，無成交不撮合。';
+  }
   if (market.contracts.some(c => c.key === previous)) $('product').value = previous;
   const book = market.warrantBook;
   $('warrant-browser').hidden = !daily || !book;
@@ -344,12 +364,32 @@ $('export-account').addEventListener('click', () => {
 $('import-file').addEventListener('change', async event => {
   const file = event.target.files[0];
   event.target.value = '';
-  if (!file || !cloud || busy || !record) return;
+  if (!file || !daily || busy || !record || record.account.commands.length) return;
   try {
     if (file.size > (independentAccount ? 32000000 : 1000000)) throw new Error('交易紀錄檔過大。');
     const saved = JSON.parse(await file.text());
     const journal = independentAccount && saved?.account ? exportJournal(saved.account) : saved;
     if (journal.format !== 'derivatives-paper-journal-v1' || !Array.isArray(journal.commands)) throw new Error('請選擇衍生視界匯出的每日交易紀錄。');
+    if(!cloud){
+      if(!journal.commands.length || journal.commands.length>5000)throw Error('請選擇含 1 至 5,000 筆操作的紀錄。');
+      busy=true;
+      const version=record.version;
+      try {
+        render();
+        notify('正在逐日重算紀錄，完成後才會寫入。');
+        const next=await fetchDaily(rules,{journal});
+        if(!next.online || !next.market.calendarOK)throw Error('行情或日曆未核實，無法還原。');
+        const restored=replayJournal(journal,next.feed,rules);
+        if(!confirm('已重算 '+journal.commands.length+' 筆操作至 '+restored.lastProcessed+'，淨值 NT$'+fmt(summary(restored).equity)+'。要還原至空白本機帳戶嗎？')){
+          notify('已取消還原。');return;
+        }
+        record=await ledger(version,()=>restored);
+        market=next.market;
+        products();
+        notify('已還原本機交易紀錄。');
+      }finally{busy=false;render();}
+      return;
+    }
     if (confirm('將 ' + journal.commands.length + ' 筆操作匯入目前的私人雲端帳戶？')) await change(null, false, {action:'import', journal});
   } catch (error) { notify(error.message, true); }
 });

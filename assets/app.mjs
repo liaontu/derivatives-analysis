@@ -1,3 +1,5 @@
+import {rightsPanel,reportMenu,catalogReview,ratioPanel,installSearch,healthSummary,coverageStats,coverageBox,comparePanel,syncNavigation} from './workspace.mjs';
+import {readJSON,wireDownloads,build} from './release.mjs';
 import {createMarketHistory} from './market-history.mjs';
 import { finite, fmt, esc, priceStatus, taipeiTime, cpLabel, warrantCp, warrantStyle, warrantSortLabels, warrantUnderlyings, resolveWarrantUnderlying, taipeiToday, daysUntil, filterWarrants, oiDistribution, previousOi, toCSV, isStaleSource, setTradingCalendar, taiwanTradingAge, chartFrames, chartGutter } from './model.mjs';
 import { createDirectory } from './directory.mjs';
@@ -25,13 +27,13 @@ import { governancePage } from './governance.mjs';
 
 const $ = selector => document.querySelector(selector);
 const cache = new Map();
-let manifest, generation = 0, exportRows = [], warrantChoices = [];
+let compareRows=[], manifest, generation = 0, exportRows = [], warrantChoices = [];
 const state = { page: 0, warrant: { active: true, minVolume: '', sort: 'volume' } };
 const pages = {
   'market-history': ['期權歷史與完整度', '全商品逐日資料、日夜盤、來源證據與缺漏清單；免費歷史補抓與每日累積。'],
   'derivative-report': ['期貨與選擇權報告中心', '台美日／週／月報與 10 月起現股、期貨、選擇權交叉判讀；按實際日期保存，缺漏、樣本與修訂可追溯。'],
   'stock-institutional': ['現股法人與權證觀察', '上市櫃法人買賣超、現股漲跌與權證放量，分市場核對同日資料。'],
-  overview: ['市場總覽', '把行情、部位與交易熱度，放在同一個視野。'],
+  overview: ['市場總覽', '台灣盤後行情、法人部位與美國市場週報。'],
   'warrant-report': ['權證每日追蹤報告', '整合價量、分點持續買賣、發行條件與訊號後續觀察，逐日保存。'],
   'warrant-signal-backtest': ['分點線索回測', '固定規則追蹤連續買超、疑似換倉與雙邊買超的後續現股及權證漲跌。'],
   'warrant-relationship': ['近月現股與權證關聯', '逐日比較現股、權證成交量、履約條件與分點交易線索，區分事實與可能策略。'],
@@ -89,13 +91,13 @@ const warrantRelationship = createWarrantRelationship({ load, table, tr, select,
 const signalBacktest = createSignalBacktest({ load, table, tr, select, metric });
 
 async function load(name) {
-  if (!cache.has(name)) cache.set(name, (async () => {
-    const base = `data/derivatives/${name}.json`, options = { cache: 'no-cache' };
-    // Pages negotiates HTTP gzip; browsers decode it before response.json().
-    const response = await fetch(base, options);
-    if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
-    return response.json();
-  })().catch(error => { cache.delete(name); throw error; }));
+  if (!cache.has(name)) {
+    const request = readJSON(name).catch(error=>{
+      if(cache.get(name)===request)cache.delete(name);
+      throw error;
+    });
+    cache.set(name,request);
+  }
   return cache.get(name);
 }
 
@@ -142,16 +144,20 @@ async function coveragePanel() {
   return `<section class="panel"><div class="panel-head"><div><span class="eyebrow">DATA COVERAGE</span><h2>各市場更新到哪一天？</h2><p class="muted">行情與發行最後檢查（台北）：${esc(checkLabel(market))}<br>權證分點最後檢查（台北）：${esc(checkLabel(branches))}</p></div><a class="text-link" href="#sources">逐項核對來源 →</a></div>${table(['資料','來源資料日','筆數或涵蓋檔數','範圍與限制'], rows)}<p class="note">檢查時間是工作實際完成檢查的時間。休市、來源未發布或抓取失敗時，資料日不會因此往前推。</p></section>`;
 }
 async function overview() {
-  const [futures, inst, pcr, coverage] = await Promise.all([load('futures'), load('futures-institutional'), load('pcr'), coveragePanel()]);
+  const [market,pcr,coverage] = await Promise.all([
+    build ? load('overview-data') : Promise.all([load('futures'),load('futures-institutional')]).then(([futures,institutional])=>({futures,institutional})),
+    load('pcr'),coveragePanel()
+  ]);
+  const {futures,institutional:inst}=market;
   const front = futures.rows.filter(r => ['TX', 'TXF'].includes(r.contract) && r.session === '一般' && !r.month.includes('/')).sort((a, b) => a.month.localeCompare(b.month))[0];
   const foreign = inst.rows.find(r => r.contract === '臺股期貨' && r.investor?.startsWith('外資'));
   const ratio = pcr.rows[0];
   const points = pcr.history.map(d => ({ date: d.date, value: d.rows[0]?.oiRatio }));
   const watch = futures.rows.filter(r => ['TX', 'TXF', 'MTX', 'MXF', 'TMF', 'TE', 'TEF', 'TF', 'TFF'].includes(r.contract) && r.session === '一般' && !r.month.includes('/')).sort((a, b) => b.volume - a.volume).slice(0, 6);
-  return `${coverage}<div class="metrics">${metric('臺股期貨・近月結算', fmt(front?.price, 2), `${front?.month || '—'} · ${futures.date || '尚無資料'}`)}${metric('外資臺股期貨淨未平倉', signed(foreign?.netOi), `口 · ${inst.date || '尚無資料'}`)}${metric('臺指選擇權 P/C 未平倉比', finite(ratio?.oiRatio) ? fmt(ratio.oiRatio, 2) + '%' : '—', `${pcr.date || '尚無資料'} · 全契約`, 'teal')}${metric('上市櫃權證資料', fmt(manifest.warrantCount), '檔 · 可按個股查看，包含無成交權證')}</div>
+  return `<div class="metrics">${metric('臺股期貨・近月結算', fmt(front?.price, 2), `${front?.month || '—'} · ${futures.date || '尚無資料'}`)}${metric('外資臺股期貨淨未平倉', signed(foreign?.netOi), `口 · ${inst.date || '尚無資料'}`)}${metric('臺指選擇權 P/C 未平倉比', finite(ratio?.oiRatio) ? fmt(ratio.oiRatio, 2) + '%' : '—', `${pcr.date || '尚無資料'} · 全契約`, 'teal')}${metric('上市櫃權證資料', fmt(manifest.warrantCount), '檔 · 可按個股查看，包含無成交權證')}</div>
   <div class="split"><section class="panel"><div class="panel-head"><div><span class="eyebrow">POSITIONING TREND</span><h2>臺指選擇權 P/C 比趨勢</h2></div>${dateTag(pcr.date)}</div>${lineChart(points, '臺指選擇權未平倉 Put/Call 比', true)}<p class="note">P/C 比＝賣權未平倉量 ÷ 買權未平倉量 × 100%。每個選擇權部位都有買賣雙方，比例本身不等於市場方向。</p></section><section class="panel"><span class="eyebrow">INSTITUTIONAL POSITION</span><h2>臺股期貨法人淨未平倉</h2><p class="muted">${esc(inst.date || '尚無資料')} · 單位：口</p>${inst.rows.filter(r => r.contract === '臺股期貨').map(r => `<div class="bar-row"><span>${esc(r.investor)}</span><div class="bar-track"><span class="${r.netOi < 0 ? 'down' : 'up'}" style="width:${Math.min(100, Math.abs(r.netOi || 0) / Math.max(...inst.rows.filter(i => i.contract === '臺股期貨').map(i => Math.abs(i.netOi || 0)), 1) * 100)}%"></span></div><strong>${signed(r.netOi)}</strong></div>`).join('')}<p class="note">三類法人分別呈現。淨額是類別內部位互抵的結果，不能代表每一家機構的策略。</p><a href="#futures" class="text-link">查看法人與大額交易人 →</a></section></div>
   <div class="cards"><a href="#futures" class="link-card"><h3>⌁ 期貨籌碼</h3><p>法人多空、前五／十大部位、期貨商成交量</p></a><a href="#options" class="link-card"><h3>◇ 選擇權籌碼</h3><p>買賣權分計、履約價未平倉分布、P/C 比</p></a><a href="#warrants" class="link-card"><h3>▤ 權證篩選</h3><p>上市與上櫃權證、條件交叉篩選、CSV 匯出</p></a></div>
-  <section class="panel"><p><a class="text-link" href="#warrant-lab">權證自動試驗 → 虛擬交易、策略比較與改版紀錄</a></p><p><a class="text-link" href="#warrant-focus">每日重點觀察 → 自動掃描價差異常與明顯量增</a></p><p><a class="text-link" href="#warrant-daily">個股權證每日觀察表 → 漲跌、量變、同條件價差與完整度</a></p><a class="text-link" href="#daily-watch">每日變動觀察 → 權證價格、標的股價與分點排行變化</a><p><a class="text-link" href="#warrant-spreads">權證價差異常觀察 → 同條件比較與訊號回測</a></p></section><div class="cards us-entry"><a href="#us-futures" class="link-card"><h3>US · 美國期貨</h3><p>CFTC 每週持倉 · CFE 每日結算價</p></a><a href="#us-options" class="link-card"><h3>US · 美國選擇權</h3><p>Cboe 每日 P/C 比 · 期權合併持倉</p></a></div><section class="panel"><div class="panel-head"><h2>重點期貨行情</h2>${dateTag(futures.date)}</div>${table(['契約', '月份', '結算價', '最後成交價', '成交量（口）', '未平倉（口）'], watch.map(r => tr([esc(contractName(r.contract)), esc(r.month), fmt(r.price, 2), fmt(r.last, 2), fmt(r.volume), fmt(r.oi)])))}<p class="note">一般交易時段；結算價與最後成交價分別標示。價格單位依各商品契約規格。</p></section>`;
+  <section class="panel"><p><a class="text-link" href="#warrant-lab">權證自動試驗 → 虛擬交易、策略比較與改版紀錄</a></p><p><a class="text-link" href="#warrant-focus">每日重點觀察 → 自動掃描價差異常與明顯量增</a></p><p><a class="text-link" href="#warrant-daily">個股權證每日觀察表 → 漲跌、量變、同條件價差與完整度</a></p><a class="text-link" href="#daily-watch">每日變動觀察 → 權證價格、標的股價與分點排行變化</a><p><a class="text-link" href="#warrant-spreads">權證價差異常觀察 → 同條件比較與訊號回測</a></p></section><div class="cards us-entry"><a href="#us-futures" class="link-card"><h3>US · 美國期貨</h3><p>CFTC 每週持倉 · CFE 每日結算價</p></a><a href="#us-options" class="link-card"><h3>US · 美國選擇權</h3><p>Cboe 每日 P/C 比 · 期權合併持倉</p></a></div><section class="panel"><div class="panel-head"><h2>重點期貨行情</h2>${dateTag(futures.date)}</div>${table(['契約', '月份', '結算價', '最後成交價', '成交量（口）', '未平倉（口）'], watch.map(r => tr([esc(contractName(r.contract)), esc(r.month), fmt(r.price, 2), fmt(r.last, 2), fmt(r.volume), fmt(r.oi)])))}<p class="note">一般交易時段；結算價與最後成交價分別標示。價格單位依各商品契約規格。</p></section><details><summary>展開各市場資料日與分點涵蓋</summary>${coverage}</details>`;
 }
 
 async function positioning(kind) {
@@ -174,9 +180,18 @@ async function positioning(kind) {
   state[kind + 'Fcm'] = choose(fcmContracts, state[kind + 'Fcm'] || (isOption ? 'TXO' : 'TXF'));
   const fcmRows = fcm.rows.filter(r => r.contract === state[kind + 'Fcm']).sort((a, b) => (b.volume || 0) - (a.volume || 0));
   const points = inst.history.map(d => ({ date: d.date, value: d.rows.find(r => r.contract === state[kind + 'Inst'] && r.investor?.startsWith('外資') && (!isOption || r.cp === 'C'))?.netOi }));
-  let html = `<section class="panel"><div class="panel-head"><div><span class="eyebrow">INSTITUTIONAL FLOW</span><h2>${isOption ? '法人買權／賣權部位' : '三大法人多空部位'}</h2></div>${dateTag(currentDate)}</div><div class="filters compact">${select('inst-contract', '商品', instContracts, state[kind + 'Inst'])}${select('inst-date', '資料日', [...dates].reverse(), currentDate)}</div>${table([isOption ? '法人 / 權別' : '法人', isOption ? '買方成交' : '多方成交', isOption ? '賣方成交' : '空方成交', '成交淨額', isOption ? '買方未平倉' : '多方未平倉', isOption ? '賣方未平倉' : '空方未平倉', '淨未平倉', '較前筆資料增減'], shown.map(r => { const prev = previousOi(inst.history, currentDate, r); return tr([`${esc(r.investor)}${isOption ? `<small>${cpLabel(r.cp)}</small>` : ''}`, fmt(r.buy), fmt(r.sell), signed(r.net), fmt(r.longOi), fmt(r.shortOi), signed(r.netOi), `${signed(prev.change)}${prev.date ? `<small>比較 ${esc(prev.date)}</small>` : ''}`]); }))}<p class="note">單位：口。${isOption ? '買權、賣權分開統計；賣權買方淨部位不能直接當成看多部位。' : '多空淨額＝多方減空方；外資、投信、自營商各自列示。'} 歷史從啟用日起每日累積，保留最近 60 個資料日；缺少前筆時不計算增減。</p></section>
+  let html = `<section class="panel"><div class="panel-head"><div><span class="eyebrow">INSTITUTIONAL FLOW</span><h2>${isOption ? '法人買權／賣權部位' : '三大法人多空部位'}</h2></div>${dateTag(currentDate)}</div><div class="filters compact">${select('inst-contract', '商品', instContracts, state[kind + 'Inst'])}${select('inst-date', '資料日', [...dates].reverse(), currentDate)}</div>${table([isOption ? '法人 / 權別' : '法人', isOption ? '買方成交' : '多方成交', isOption ? '賣方成交' : '空方成交', '當日淨成交（口）', isOption ? '買方未平倉' : '多方未平倉', isOption ? '賣方未平倉' : '空方未平倉', '淨未平倉', '淨未平倉變化（口）'], shown.map(r => { const prev = previousOi(inst.history, currentDate, r); return tr([`${esc(r.investor)}${isOption ? `<small>${cpLabel(r.cp)}</small>` : ''}`, fmt(r.buy), fmt(r.sell), signed(r.net), fmt(r.longOi), fmt(r.shortOi), signed(r.netOi), `${signed(prev.change)}${prev.date ? `<small>比較 ${esc(prev.date)}</small>` : ''}`]); }))}<p class="note">單位：口。${isOption ? '買權、賣權分開統計；賣權買方淨部位不能直接當成看多部位。' : '多空淨額＝多方減空方；外資、投信、自營商各自列示。'} 歷史從啟用日起每日累積，保留最近 60 個資料日；缺少前筆時不計算增減。</p></section>
   <section class="panel"><div class="panel-head"><h2>${esc(state[kind + 'Inst'])}・外資${isOption ? '買權' : ''}淨未平倉趨勢</h2>${dateTag(inst.date)}</div>${lineChart(points, '外資淨未平倉口數趨勢')}</section>
   <section class="panel"><div class="panel-head"><div><span class="eyebrow">LARGE TRADERS</span><h2>前五大／前十大交易人部位</h2></div>${dateTag(large.date)}</div><div class="filters compact">${select('large-contract', '契約', largeContracts, state[kind + 'Large'], c => `${c} · ${large.rows.find(r => r.contract === c)?.name || ''}`)}${select('large-month', '月份 / 統計範圍', largeMonths, state[kind + 'Month'], monthName)}</div>${table(['類別' + (isOption ? ' / 權別' : ''), '前五大買方', '前五大賣方', '前十大買方', '前十大賣方', '全市場未平倉'], largeRows.map(r => tr([`${r.traderType === '0' ? '全部大額交易人' : r.traderType === '1' ? '其中：特定法人' : esc(r.traderType)}${isOption ? `<small>${cpLabel(r.cp)}</small>` : ''}`, fmt(r.top5Buy), fmt(r.top5Sell), fmt(r.top10Buy), fmt(r.top10Sell), fmt(r.oi)])))}<p class="note">單位：口。特定法人是大額交易人中的子集合，不能相加。不同月份的排行也不能相加推算所有契約排行。${isOption ? '' : '臺股期貨合計口徑包含依規模折算的小型、微型契約，依期交所說明。'}</p></section>`;
+  if(!isOption) {
+    const names=['臺股期貨','小型臺指期貨','微型臺指期貨'];
+    const rows=unique(historical.filter(r=>names.includes(r.contract)),'investor').map(investor=>{
+      const legs=names.map(contract=>historical.find(r=>r.contract===contract&&r.investor===investor)?.netOi);
+      const value=legs.every(finite)?legs[0]+legs[1]/4+legs[2]/20:null;
+      return tr([esc(investor),...legs.map(v=>signed(v)),fmt(value,2)]);
+    });
+    html+='<section class="panel"><h2>法人淨未平倉 · 大台等值</h2><p>'+esc(currentDate)+' · 各商品全到期別合計。大台＋小台 ÷ 4＋微台 ÷ 20，任一項缺值就不換算。<a href="https://activity.taifex.com.tw/file/taifex/event/cht/TMF_future/file/%E5%BE%AE%E8%87%BA%E6%9C%9FQA_%E4%B8%AD%E6%96%87%E7%89%88.pdf">期交所契約乘數說明</a></p>'+table(['法人','TX（口）','MTX（口）','TMF（口）','大台等值（口）'],rows)+'</section>';
+  }
   if (isOption) {
     html = '<p><a class="text-link" href="#option-history">查看選擇權歷史價量、未平倉變化與回測 →</a></p>' + html;
     html = '<p><a class="text-link" href="#stock-options">查看個股選擇權與現股每日價差 →</a></p>' + html;
@@ -224,7 +239,9 @@ async function warrants() {
   const target = params.get('underlying'), full = !params.has('underlying') && params.get('all') === 'full';
   const requestGeneration=generation;
   const data = await loadWarrants(load, {underlying: target || '', all: full, preview: target === null && !full,
+    current:()=>requestGeneration===generation,
     onProgress:(done,total)=>{if(requestGeneration===generation)$('#content').textContent=`載入全市場權證：${done}／${total} 個標的（${Math.round(done/Math.max(1,total)*100)}%）。完成後可搜尋、排序與匯出。`;}});
+  if(requestGeneration!==generation)return "";
   if (target !== null && !data.choices.some(r => r.code === target)) {
     exportRows = [];
     return empty('找不到此標的：' + (target || '（空白）')) + '<p>請確認標的代碼，或<a class="text-link" href="#warrants">返回權證篩選</a>。</p>';
@@ -237,19 +254,29 @@ async function warrants() {
   }
   warrantChoices = data.choices;
   const selected = warrantChoices.find(r => r.code === underlying);
+  if (requestGeneration!==generation) return '';
+  const code=params.get('code');
+  if(state.warrantCode!==code){
+    state.warrantCode=code;
+    state.warrant.search=code||'';
+    state.page=0;
+  }
+  compareRows=underlying?data.rows:[];
   const f = state.warrant, rows = filterWarrants(data.rows, f);
-  exportRows = rows.map(r => ({ ...r, priceStatus: priceStatus(r.price,r.volume), exerciseStyle: warrantStyle(r.style) }));
+  exportRows = rows.map(r => ({ ...r, priceStatus: priceStatus(r.price,r.volume), exerciseStyle: warrantStyle(r.style), scope:underlying || (data.preview?'成交量排行':'全市場'), filters:JSON.stringify(f), reportDays:daysUntil(r.expiry,r.date) }));
   state.page = Math.min(state.page, Math.max(0, Math.ceil(rows.length / 50) - 1));
   const page = state.page;
+  const fallback=!rows.length&&data.preview?'<p class="notice">目前只搜尋排行。<a href="#warrants?all=full">保留條件，改查全市場 →</a></p>':'';
   const title = underlying ? `${selected?.label || underlying} 的權證` : data.preview ? `成交量前 ${fmt(data.rows.length)} 檔的篩選結果` : '全市場權證篩選結果';
   return `<section class="panel">
     <div class="panel-head"><div><span class="eyebrow">WARRANTS BY UNDERLYING</span><h2>依個股查看全部權證</h2><p class="muted">以標的代碼精確分組，包含認購、認售與無成交權證；只顯示權證。</p></div></div>
     <div class="filters compact"><label class="search">標的個股代碼或名稱<input id="w-underlying" type="search" list="w-underlying-list" value="${esc(selected?.label || underlying)}" placeholder="例如 2330、台積電，或從建議清單選取" aria-describedby="w-underlying-error"></label><datalist id="w-underlying-list">${warrantChoices.map(r => `<option value="${esc(r.label)}"></option>`).join('')}</datalist><button id="w-underlying-apply">查看此標的全部權證</button><button id="w-all-market">查看市場成交量排行</button></div>
     <div class="coverage">${data.preview ? `目前僅載入成交量前 ${fmt(data.rows.length)} 檔，全市場共 ${fmt(data.total)} 檔。搜尋、排序與匯出限於目前範圍。<a class="text-link" href="#warrants?all=full">載入全部 ${fmt(data.total)} 檔 →</a>` : `目前範圍：${underlying ? esc(selected.label) : '全市場'}，共 ${fmt(data.rows.length)} 檔。${underlying ? '<a class="text-link" href="#warrants?all=full">載入全市場權證 →</a>' : ''}`}</div><p><a class="text-link" href="#warrant-directory${underlying ? `?underlying=${encodeURIComponent(underlying)}` : ''}">個股權證發行詳情與分點覆蓋 →</a></p><p id="w-underlying-error" class="status-bad" role="status"></p><p class="note">「全部權證」會清除其他篩選，包含來源所列已到期或停止交易的權證；可再勾選下方排除條件。行情清單不受分點排行前 300 檔限制。</p>
   </section>
-  <section class="panel"><div class="filters"><label class="search">搜尋代碼、名稱、標的或發行商關鍵字<input id="w-search" type="search" value="${esc(f.search || '')}" placeholder="例如 元大、認購權證代碼"></label>${select('w-market', '市場', ['', 'TWSE', 'TPEX'], f.market || '', v => ({ '': '上市＋上櫃', TWSE: '上市', TPEX: '上櫃' }[v]))}${select('w-cp', '權別', ['', 'C', 'P'], f.cp || '', v => v ? warrantCp(v) : '全部')}${select('w-style', '履約方式', ['', '歐式', '美式', 'unknown'], f.style || '', v => ({ '': '全部履約方式', unknown: '未提供／未識別' }[v] || v))}<label>最低成交量（張）<input id="w-volume" type="number" min="0" step="any" value="${esc(f.minVolume || '')}" placeholder="不限，含無成交"></label><label>至少剩餘天數<input id="w-days" type="number" min="0" step="1" value="${esc(f.minDays || '')}" placeholder="不限"></label><label>最高收盤價（元）<input id="w-price" type="number" min="0" step="0.01" value="${esc(f.maxPrice || '')}" placeholder="不限"></label>${select('w-sort', '排序', Object.keys(warrantSortLabels), f.sort, v => warrantSortLabels[v])}<label class="check"><input id="w-active" type="checkbox" ${f.active ? 'checked' : ''}> 排除已到期／已過最後交易日</label><button id="w-apply">套用篩選</button><button id="w-reset">重設篩選</button></div><p class="muted">${underlying ? `目前限定標的：${esc(selected?.label || underlying)}。` : ''}成交量預設不限，包含零成交及成交量缺值；「—」表示缺值。1 張＝1,000 單位。</p></section>
+  <section class="panel"><div class="filters"><label class="search">搜尋代碼、名稱或標的<input id="w-search" type="search" value="${esc(f.search || '')}" placeholder="例如 元大、認購權證代碼"></label>${select('w-market', '市場', ['', 'TWSE', 'TPEX'], f.market || '', v => ({ '': '上市＋上櫃', TWSE: '上市', TPEX: '上櫃' }[v]))}${select('w-cp', '權別', ['', 'C', 'P'], f.cp || '', v => v ? warrantCp(v) : '全部')}${select('w-style', '履約方式', ['', '歐式', '美式', 'unknown'], f.style || '', v => ({ '': '全部履約方式', unknown: '未提供／未識別' }[v] || v))}<label>最低成交量（張）<input id="w-volume" type="number" min="0" step="any" value="${esc(f.minVolume || '')}" placeholder="不限，含無成交"></label><label>至少剩餘天數<input id="w-days" type="number" min="0" step="1" value="${esc(f.minDays || '')}" placeholder="不限"></label><label>最高收盤價（元）<input id="w-price" type="number" min="0" step="0.01" value="${esc(f.maxPrice || '')}" placeholder="不限"></label>${select('w-sort', '排序', Object.keys(warrantSortLabels), f.sort, v => warrantSortLabels[v])}<label class="check"><input id="w-active" type="checkbox" ${f.active ? 'checked' : ''}> 排除已到期／已過最後交易日</label><button id="w-apply">套用篩選</button><button id="w-reset">重設篩選</button></div><p class="muted">${underlying ? `目前限定標的：${esc(selected?.label || underlying)}。` : ''}成交量預設不限，包含零成交及成交量缺值；「—」表示缺值。1 張＝1,000 單位。</p></section>
   <section class="panel"><p><a class="text-link" href="#warrant-daily${underlying ? `?underlying=${encodeURIComponent(underlying)}` : ''}">查看個股權證每日觀察表 →</a></p><a class="text-link" href="#warrant-spreads${underlying ? `?underlying=${encodeURIComponent(underlying)}` : ''}">查看同標的權證價差異常與訊號回測 →</a></section><section class="panel source-list warrant-rules"><h2>歐式／美式履約規則</h2><p><strong>歐式</strong>：僅到期日可申請履約。<strong>美式</strong>：可在權證約定的履約期間內申請履約。這是申請履約時點的區別；市場買賣與最後交易日另依條款。</p><p class="note">到期日排序採官方的履約截止日（上市）或到期日（上櫃），與最後交易日分開顯示；實際申請時間、結算方式依發行條款及券商規定。<a href="https://www.twse.com.tw/zh/products/securities/warrant/educate/qa.html" target="_blank" rel="noopener noreferrer">證交所履約說明 ↗</a></p></section>
-  <section class="panel"><div class="panel-head"><div><h2>${esc(title)}</h2><p class="muted">${fmt(rows.length)} 檔符合目前條件 · ${esc(warrantSortLabels[f.sort])} · ${f.active ? '排除已到期／停止交易' : '含來源所列已到期／停止交易'}</p><p class="muted">${manifest.sources.filter(s => ['twse-warrants', 'tpex-warrants'].includes(s.id)).map(s => `${s.id.startsWith('twse') ? '上市' : '上櫃'} ${esc(s.date || '無資料')}`).join(' · ')} · 剩餘天數以台北今日 ${taipeiToday()} 計算</p></div><button id="w-export" ${rows.length ? '' : 'disabled'}>匯出篩選結果 CSV</button></div>${table(['權證 / 代碼', '到期日 / 剩餘天數', '履約價', '履約方式', '市場 / 權別', '標的', '收盤價（元）', '成交量（張）', '成交金額（元）', '行使比例', '最後交易日', '行情資料日'], rows.slice(page * 50, (page + 1) * 50).map(r => tr([`<a class="text-link" href="#warrant-branches?code=${esc(r.code)}">${esc(r.name)}<small>${esc(r.code)} · 查看分點排行 →</small></a><small><a class="text-link" href="#daily-watch?code=${esc(r.code)}">每日價格與籌碼變化 →</a></small>${(daysUntil(r.expiry) !== null && daysUntil(r.expiry) < 0) || (daysUntil(r.lastTrade) !== null && daysUntil(r.lastTrade) < 0) ? '<small class="status-bad">已到期／停止交易</small>' : ''}`, `${esc(r.expiry || '—')}<small>${fmt(daysUntil(r.expiry))} 天</small>`, fmt(r.strike, 3), esc(warrantStyle(r.style)), `${r.market === 'TWSE' ? '上市' : '上櫃'} / ${warrantCp(r.cp)}`, `${esc(r.underlyingName || '—')}<small>${esc(r.underlying || '')}</small>`, `${fmt(r.price, 3)}${r.price === null ? `<small>${esc(priceStatus(r.price,r.volume))}</small>` : ''}`, fmt(r.volume, 3), fmt(r.value), fmt(r.ratio, 6), esc(r.lastTrade || '—'), `${esc(r.date)}${r.termsDate && r.termsDate !== r.date ? `<small>條款 ${esc(r.termsDate)}</small>` : ''}`])))}<div class="pagination"><span>${fmt(rows.length)} / ${fmt(data.rows.length)} 檔 · 第 ${page + 1} / ${Math.max(1, Math.ceil(rows.length / 50))} 頁</span><div><button data-w-page="-1" ${page === 0 ? 'disabled' : ''}>上一頁</button><button data-w-page="1" ${(page + 1) * 50 >= rows.length ? 'disabled' : ''}>下一頁</button></div></div><p class="note">日期與履約價缺值一律排在最後。所有權證行情依官方來源清單呈現；分點排行仍僅限每日追蹤清單，每檔買超／賣超各最多 15 名，非全部分點。</p></section>`;
+  ${fallback}<section id="compare" class="panel"></section>
+  <section class="panel"><div class="panel-head"><div><h2>${esc(title)}</h2><p class="muted">${fmt(rows.length)} 檔符合目前條件 · ${esc(warrantSortLabels[f.sort])} · ${f.active ? '排除已到期／停止交易' : '含來源所列已到期／停止交易'}</p><p class="muted">${manifest.sources.filter(s => ['twse-warrants', 'tpex-warrants'].includes(s.id)).map(s => `${s.id.startsWith('twse') ? '上市' : '上櫃'} ${esc(s.date || '無資料')}`).join(' · ')} · 剩餘天數以台北今日 ${taipeiToday()} 計算</p></div><button id="w-export" ${rows.length ? '' : 'disabled'}>匯出篩選結果 CSV</button></div>${table(['權證 / 代碼', '到期日 / 剩餘日曆天', '履約價', '履約方式', '市場 / 權別', '標的', '收盤價（元）', '成交量（張）', '成交金額（元）', '行使比例', '最後交易日', '行情資料日'], rows.slice(page * 50, (page + 1) * 50).map(r => tr([`<a class="text-link" href="#warrant-branches?code=${esc(r.code)}">${esc(r.name)}<small>${esc(r.code)} · 查看分點排行 →</small></a><small><a class="text-link" href="#daily-watch?code=${esc(r.code)}">每日價格與籌碼變化 →</a></small>${underlying?`<button data-compare="${esc(r.code)}" aria-label="比較 ${esc(r.code)}">＋ 比較</button>`:''}${(daysUntil(r.expiry) !== null && daysUntil(r.expiry) < 0) || (daysUntil(r.lastTrade) !== null && daysUntil(r.lastTrade) < 0) ? '<small class="status-bad">已到期／停止交易</small>' : ''}`, `${esc(r.expiry || '—')}<small>${fmt(daysUntil(r.expiry))} 天（今天）</small><small>行情日剩 ${fmt(daysUntil(r.expiry,r.date))} 天</small>`, fmt(r.strike, 3), esc(warrantStyle(r.style)), `${r.market === 'TWSE' ? '上市' : '上櫃'} / ${warrantCp(r.cp)}`, `${esc(r.underlyingName || '—')}<small>${esc(r.underlying || '')}</small>`, `${fmt(r.price, 3)}${r.price === null ? `<small>${esc(priceStatus(r.price,r.volume))}</small>` : ''}`, fmt(r.volume, 3), fmt(r.value), fmt(r.ratio, 6), esc(r.lastTrade || '—'), `${esc(r.date)}${r.termsDate && r.termsDate !== r.date ? `<small>條款 ${esc(r.termsDate)}</small>` : ''}`])))}<div class="pagination"><span>${fmt(rows.length)} / ${fmt(data.rows.length)} 檔 · 第 ${page + 1} / ${Math.max(1, Math.ceil(rows.length / 50))} 頁</span><div><button data-w-page="-1" ${page === 0 ? 'disabled' : ''}>上一頁</button><button data-w-page="1" ${(page + 1) * 50 >= rows.length ? 'disabled' : ''}>下一頁</button></div></div><p class="note">日期與履約價缺值一律排在最後。所有權證行情依官方來源清單呈現；分點排行仍僅限每日追蹤清單，每檔買超／賣超各最多 15 名，非全部分點。</p></section>`;
 }
 
 async function sources() {
@@ -286,6 +313,7 @@ function bind(kind) {
   }
   document.querySelectorAll('[data-quote-page]').forEach(el => el.addEventListener('click', () => { state.quotePage += Number(el.dataset.quotePage); rerender(); }));
   if (kind !== 'warrants' || !$('#w-apply')) return;
+  if(compareRows.length)comparePanel(compareRows,table,tr);
   const apply = () => {
     state.warrant = { underlying: state.warrant.underlying, style: $('#w-style').value, search: $('#w-search').value, market: $('#w-market').value, cp: $('#w-cp').value, minVolume: $('#w-volume').value,
       minDays: $('#w-days').value, maxPrice: $('#w-price').value, sort: $('#w-sort').value, active: $('#w-active').checked };
@@ -314,8 +342,9 @@ function bind(kind) {
   document.querySelectorAll('[data-w-page]').forEach(el => el.addEventListener('click', () => { state.page += Number(el.dataset.wPage); rerender(); }));
   $('#w-export').addEventListener('click', () => {
     const fields = [['code', '權證代號'], ['name', '名稱'], ['market', '市場'], ['cp', '權別'], ['underlying', '標的代號'], ['underlyingName', '標的名稱'], ['price', '收盤價'], ['priceStatus', '價格狀態'], ['volume', '成交量（張）'], ['value', '成交金額（元）'], ['strike', '履約價'], ['ratio', '行使比例'], ['exerciseStyle', '履約方式'], ['expiry', '到期日／履約截止日'], ['lastTrade', '最後交易日'], ['date', '行情資料日'], ['termsDate', '條款資料日']];
+    fields.push(['scope','範圍'],['filters','篩選條件'],['reportDays','行情日至到期（日曆天）']);
     const url = URL.createObjectURL(new Blob([toCSV(exportRows, fields)], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a'); a.href = url; a.download = `warrants-${taipeiToday()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const a = document.createElement('a'); a.href = url; a.download = `warrants-${exportRows[0]?.scope || "all"}-${exportRows[0]?.date || taipeiToday()}-${exportRows.length}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 }
 
@@ -325,18 +354,26 @@ async function render() {
   let route = location.hash.slice(1).split('?')[0];
   if (!Object.hasOwn(pages, route)) route = 'overview';
   const [title, description] = pages[route];
+  const focusId=document.activeElement?.id;
+  document.title=title+'｜衍生視界';
+  if(($('#content').dataset.route||'').split('?')[0]!==route)$('#content').innerHTML=empty('載入'+title+'…');
   $('#page-title').innerHTML = `${title}<span>.</span>`;
   $('#page-description').textContent = description;
   $('#breadcrumb').textContent = title;
   document.querySelector('.topbar .tag').textContent = '檢查紀錄';
   document.querySelectorAll('[data-nav]').forEach(a => { a.classList.toggle('active', a.dataset.nav === route); if (a.dataset.nav === route) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   try {
-    if (!manifest) manifest = await load('manifest');
+    if (!manifest) {
+      const snapshot=await load('manifest');
+      if(token!==generation)return;
+      manifest=snapshot;
+    }
     try { setTradingCalendar(await load('trading-calendar')); }
     catch {
       try { const response = await fetch('automation/derivatives/taiwan-calendar.json', {cache:'no-cache'}); if (!response.ok) throw Error('CALENDAR_UNAVAILABLE'); setTradingCalendar(await response.json()); }
       catch { setTradingCalendar(null); }
     }
+    if(token!==generation)return;
     const scope = route.startsWith('us-') ? manifest.sources.filter(s => s.region === 'US') : ['futures', 'options', 'option-history', 'stock-options', 'market-completion', 'warrant-report', 'warrant-relationship', 'warrant-signal-backtest', 'warrant-volume-report', 'position-report', 'series-report', 'warrants', 'warrant-directory', 'warrant-branches', 'daily-watch', 'warrant-daily', 'warrant-focus', 'warrant-spreads', 'warrant-lab'].includes(route) ? manifest.sources.filter(s => s.region !== 'US') : manifest.sources;
     const old = scope.filter(s => isStaleSource(s));
     const calendarUnknown = scope.some(s => s.region === 'TW' && s.date && taiwanTradingAge(s.date) === null);
@@ -347,35 +384,78 @@ async function render() {
     if (route === 'warrant-branches') { const check = await load('check-branches').catch(() => null); if (token !== generation) return; $('#notice').textContent = `${calendarNotice}富邦證券公開排行／嘉實資訊 · 非全部分點 · 最近檢查（台北）：${checkLabel(check)}`; $('#notice').classList.toggle('warning', !!calendarNotice); }
     $('#page-region').textContent = route.startsWith('us-') ? 'UNITED STATES DERIVATIVES' : ['futures', 'options', 'option-history', 'stock-options', 'market-completion', 'warrant-report', 'warrant-relationship', 'warrant-signal-backtest', 'warrant-volume-report', 'position-report', 'series-report', 'warrants', 'warrant-directory', 'warrant-branches', 'daily-watch', 'warrant-daily', 'warrant-focus', 'warrant-spreads', 'warrant-lab'].includes(route) ? 'TAIWAN DERIVATIVES' : 'TAIWAN + UNITED STATES';
     const html = route === 'market-completion' ? await marketCompletion.page() : route === 'market-history' ? await marketHistory.page() : route === 'derivative-report' ? await derivativeReports.page() : route === 'stock-institutional' ? await stockInstitutional.page() : route === 'option-history' ? await optionHistory.page() : route === 'warrant-signal-backtest' ? await signalBacktest.page() : route === 'warrant-relationship' ? await warrantRelationship.page() : route === 'warrant-report' ? await warrantJournal.page() : route === 'quality' ? governancePage(...await Promise.all([load('data-quality').catch(() => null), load('warrant-spreads').catch(() => null)]), manifest.updatedAt || manifest.checkedAt) : ['warrant-volume-report','position-report'].includes(route) ? await dailyReports.page(route) : route === 'series-report' ? await seriesReports.page() : route === 'stock-options' ? await stockOptions.page() : route === 'overview' ? await overview() : ['futures', 'options'].includes(route) ? await positioning(route) : route === 'us-futures' ? await us.futures() : route === 'us-options' ? await us.options() : route === 'warrants' ? await warrants() : route === 'warrant-directory' ? await directory.page() : route === 'warrant-branches' ? await branches.page() : route === 'warrant-lab' ? await warrantLab.page() : route === 'warrant-focus' ? await focusWatch.page() : route === 'warrant-daily' ? await warrantDaily.page() : route === 'daily-watch' ? await dailyWatch.page() : route === 'warrant-spreads' ? await spreadWatch.page() : await sources();
-    const health = ['overview','sources'].includes(route) ? await pipelineHealth({load,table,tr}) : '';
+    const showHealth=['overview','sources','quality'].includes(route);
+    const showScope=['warrant-branches','warrant-directory','warrant-report','sources'].includes(route);
+    const homeLoad=(name)=>route==='overview'&&build&&name==='check-series-reports'?load('overview-data').then(o=>o.receipt):load(name);
+    const [health,summary,stats]=await Promise.all([
+      showHealth ? pipelineHealth({load:homeLoad,table,tr}) : '',
+      showHealth ? healthSummary(homeLoad,manifest) : '',
+      showScope ? Promise.all(['warrant-branches','stock-warrant-coverage'].map(k=>load(k).catch(()=>null))).then(r=>coverageStats(...r)) : null
+    ]);
     if (token !== generation) return;
     const freshness=['overview','sources'].includes(route)?await freshnessPanel({load,table,tr}):'';
     if(token!==generation)return;
-    $('#content').innerHTML = freshness + html + health;
-    if (health && document.querySelector('.pipeline-health .warning')) {
-      $('#notice').classList.add('warning');
-      $('#notice').append(' 分析模組有步驟未確認成功，請查看下方的逐項更新結果。');
+    const scopeInfo=showScope?coverageBox(stats):'';
+    const details=freshness+health;
+    const extra=route==='overview'?'<details><summary>檢查紀錄與排程明細</summary>'+details+'</details>':details;
+    const catalog=route==='warrants'&&build?await load('catalog-review'):null;
+    if(token!==generation)return;
+    const rights=route==='sources'&&build?rightsPanel(await load('source-register'),table,tr):'';
+    if(token!==generation)return;
+    const review=catalog?catalogReview(catalog,table,tr):'';
+    $('#content').innerHTML=summary+rights+reportMenu(route)+scopeInfo+html+review+extra;
+    if(route==='options'||route==='us-options') {
+      const values=await load(route==='options'?'pcr':'us-options');
+      if(token!==generation)return;
+      const item=route==='options'?values.rows[0]:values.rows.find(r=>r.contract===state.usOption);
+      if(item)$('#content').insertAdjacentHTML('afterbegin',ratioPanel(values,item,table,tr));
     }
-    const activeNav=document.querySelector('[data-nav].active');
-    if(activeNav && matchMedia('(max-width: 800px)').matches) {
-      const nav=activeNav.parentElement;
-      nav.scrollLeft=activeNav.offsetLeft-nav.offsetLeft-(nav.clientWidth-activeNav.clientWidth)/2;
+    if(route==='overview'&&!old.length&&!failed.length&&!calendarUnknown)$('#notice').textContent='';
+    if(route==='overview'){
+      const recent=$('#content .split');
+      if(recent){
+        let saved=[];
+        try {saved=JSON.parse(localStorage.getItem('derivatives-daily-watch')||'[]');}catch{}
+        if(Array.isArray(saved)){
+          const pins=saved.filter(v=>typeof v==='string'&&/^\d{5}[A-Z0-9]$/.test(v)).slice(0,20);
+          if(pins.length)recent.insertAdjacentHTML('beforebegin','<div class="watch-pins home-watch">我的自選　'+pins.map(v=>'<a class="tag" href="#daily-watch?code='+v+'">'+v+'</a>').join('')+'</div>');
+        }
+      }
     }
+    if(route==='sources'){
+      const cal=manifest.calendarStatus;
+      if(cal)$('#notice').append(' 日曆版本 '+(cal.version||'舊版未附版本碼')+' · '+(cal.stage||'')+' '+(cal.detail||cal.failureType||''));
+    }
+    if(route==='sources'&&build)$('#notice').append(' · 資料版本 '+build.revision);
+    wireDownloads($('#content'));
+    syncNavigation(route);
+    if(stats)$('#content').dataset.scope=JSON.stringify({date:stats.date,all:stats.all,stocks:stats.stocks,market:stats.market,volume:stats.volume});
+    else delete $('#content').dataset.scope;
     bind(route);
     compactMobile($('#content'),route);
+    if(focusId)document.getElementById(focusId)?.focus({preventScroll:true});
     $('#content').dataset.route=location.hash.slice(1)||'overview';
     $('#content').dataset.render=String(token);
     $('#content').setAttribute('aria-busy','false');
   } catch (error) {
     if (token !== generation) return;
-    $('#content').innerHTML = empty('資料暫時無法載入，請點選「載入最新資料」重試。');
+    $('#content').innerHTML = empty('資料暫時無法載入，請點選「重新載入已發布資料」重試。');
     $('#notice').textContent = '連線或資料檔暫時異常；沒有以示範行情替代。';
     $('#notice').classList.add('warning');
+    const diagnostic=document.createElement('button');
+    diagnostic.textContent='複製問題資訊';
+    const report=JSON.stringify({page:route,version:build?.revision||manifest?.updatedAt||'未知',category:error.name,time:new Date().toISOString()});
+    diagnostic.onclick=async()=>{
+      try{await navigator.clipboard.writeText(report);diagnostic.textContent='已複製，不含帳戶及查詢內容';}
+      catch{diagnostic.replaceWith(document.createTextNode(report));}
+    };
+    $('#content').append(diagnostic);
     console.error(error);
     $('#content').setAttribute('aria-busy','false');
   }
 }
+installSearch(load);
 $('.skip').addEventListener('click', event => { event.preventDefault(); $('#main').focus(); $('#main').scrollIntoView(); });
 window.addEventListener('hashchange', () => { state.quotePage = 0; window.scrollTo(0, 0); render(); });
-$('#refresh').addEventListener('click', async () => { $('#refresh').disabled = true; cache.clear(); manifest = null; state.futuresDate = undefined; state.optionsDate = undefined; delete state['cot-futuresDate']; delete state['cot-combinedDate']; await render(); $('#refresh').disabled = false; });
+$('#refresh').addEventListener('click', async () => { if(build){location.reload();return;} $('#refresh').disabled = true; cache.clear(); manifest = null; state.futuresDate = undefined; state.optionsDate = undefined; delete state['cot-futuresDate']; delete state['cot-combinedDate']; await render(); $('#refresh').disabled = false; });
 render();

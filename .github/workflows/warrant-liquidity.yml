@@ -5,8 +5,9 @@ on:
     - cron: '43 10,12,14 * * 1-5'
   workflow_dispatch:
 permissions:
+  actions: write
   contents: write
-  pages: write
+  pages: read
   deployments: read
 concurrency:
   group: derivatives-daily
@@ -47,7 +48,7 @@ jobs:
       - name: Ensure Pages publication
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python automation/derivatives/ensure_pages.py
+        run: python automation/derivatives/ensure_pages.py --workflow
       - name: Report unavailable data
         if: steps.liquidity.outcome == 'failure' || steps.report.outcome == 'failure'
         run: exit 1

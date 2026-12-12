@@ -13,28 +13,33 @@
     },
     {
       "path": ".github/workflows/derivatives-daily.yml",
-      "bytes": 9314,
-      "sha256": "c349403f96f19274a9546e240dbdf5b38daa4ab5e0c6f72d1692d5f8de26772d"
+      "bytes": 9325,
+      "sha256": "6203e12eb69ff3df020f61c37c34837922a2f91649c420885277adca0662f13a"
     },
     {
       "path": ".github/workflows/derivatives-series-reports.yml",
-      "bytes": 3730,
-      "sha256": "cc525b42caafdfbd9598c21614b9be455f06b8340a583fd4c85c960dc6c1ad1d"
+      "bytes": 3768,
+      "sha256": "c6b871e61c8a50e97cc7488d502985a42b03ad295358b696dfb4753053e5ae1b"
+    },
+    {
+      "path": ".github/workflows/insight-pages.yml",
+      "bytes": 1920,
+      "sha256": "d7197e5e03a6d719ccd324dbfbe8ec1f5873c19ab5758bf68fbf02ee5d416385"
     },
     {
       "path": ".github/workflows/warrant-branches-batch.yml",
-      "bytes": 5999,
-      "sha256": "83c123e116cfdf1d52da4a5bb9fa45d5a517a93651c8f13027274b223eb837cd"
+      "bytes": 6010,
+      "sha256": "a7c3d901e9ecb1fa7e5d8f77c205357068d7eb1a05eae65a2583eaff4d84247b"
     },
     {
       "path": ".github/workflows/warrant-branches-daily.yml",
       "bytes": 1446,
-      "sha256": "76ca882715112426c6154d67f114e7e05a8d30a4feb04aec55c1b575e68ccc30"
+      "sha256": "4d3fca79d15e03ad27d278c98050b6d0c6b75dca2c876ac05022d65711daf09b"
     },
     {
       "path": ".github/workflows/warrant-liquidity.yml",
-      "bytes": 1935,
-      "sha256": "eb0aeff108c6a313bf78e467d1c7c56418c700464b7f97e2b1b113163d59c5cf"
+      "bytes": 1962,
+      "sha256": "538be18480bf1c38b45d7c133ecabf5ec0a92a1ca8e16baebaf28fb4884f4248"
     },
     {
       "path": ".gitignore",
@@ -53,23 +58,23 @@
     },
     {
       "path": "assets/app.mjs",
-      "bytes": 55281,
-      "sha256": "3f198c985f7fde661ff7eea2deb855d8dfae5ea1b24bf25c4f4333e42789f23a"
+      "bytes": 60744,
+      "sha256": "0f8eb74c880afc2ba3525c7ad3389eb8cea939f7eb0baa417cad011bb7741a0c"
     },
     {
       "path": "assets/branches.mjs",
-      "bytes": 12858,
-      "sha256": "eb42467939286f69681d971a1a81111709953010f5971e082a7f6a1dfc47f5ce"
+      "bytes": 13293,
+      "sha256": "63d3ce177db7d0e0f1e99632a99edd3e61b0ff33a42c28b778d2320d11648e06"
     },
     {
       "path": "assets/catalog.mjs",
-      "bytes": 2124,
-      "sha256": "1b8e4aedadba3b5acc22824efb3c184498ae7bb82c1d2573d4dc830269858916"
+      "bytes": 2200,
+      "sha256": "257447c4d1b3c48000d7962d268ad82fe09d83bc9b85af3623090ef90cacf5d9"
     },
     {
       "path": "assets/daily-reports.mjs",
-      "bytes": 17706,
-      "sha256": "916812a3d8c2106e43d28e1610e143d57847b2e94c8d1669bff87d16874a3a8c"
+      "bytes": 22420,
+      "sha256": "2ec5593bd3e250713f9c2eb6d5cf171682bc26db520b482dd5dfed6874e76d1f"
     },
     {
       "path": "assets/daily-table.mjs",
@@ -78,8 +83,8 @@
     },
     {
       "path": "assets/derivative-reports.mjs",
-      "bytes": 17877,
-      "sha256": "da1d3cc0f2999a87232cc3d7669b562b5aae2232b13ffdc19608475820331339"
+      "bytes": 20810,
+      "sha256": "0ab3a56094724cb7a1e08f00ee2586650c3f70a54c803f69aced985809c342ef"
     },
     {
       "path": "assets/directory.mjs",
@@ -87,14 +92,19 @@
       "sha256": "76b083af21d7176fd392d8548952418aa392d6ddea511c2e3d231b07fbf4b541"
     },
     {
+      "path": "assets/evidence.mjs",
+      "bytes": 8100,
+      "sha256": "f4e60ffde771d1030c45b2654b1886269a4f7243848e0199e40042254cb6ba97"
+    },
+    {
       "path": "assets/focus.mjs",
-      "bytes": 14768,
-      "sha256": "f623b051d8f7d7b5a9f44b5a60ba8de0dbbd4adbbeae64075f2b7a8eb9494e99"
+      "bytes": 14900,
+      "sha256": "4329630029bd381f474d9dabd6426822e0c7e80cf868e29e84339c799a31c46f"
     },
     {
       "path": "assets/governance.mjs",
-      "bytes": 8932,
-      "sha256": "e2e91511052c807dd6d9fb5c24ad8c458d16dfbccb4e7fa9ebd9dec971c3d35c"
+      "bytes": 8975,
+      "sha256": "6cf5f05dfe0e63cb1f507a2b16d6cdd36e07ef4d77e3f606d600b8efd5feab56"
     },
     {
       "path": "assets/lab-reports.mjs",
@@ -103,18 +113,18 @@
     },
     {
       "path": "assets/lab.mjs",
-      "bytes": 16072,
-      "sha256": "c15516a608b865cf3e34cfda3d3f67a40c9029db3babe7cbdb1f6f866cd7758b"
+      "bytes": 17816,
+      "sha256": "02142e1ecf085788edb276abef3bf7cc3d4d5de27f4216b4db69385452eba109"
     },
     {
       "path": "assets/market-completion.mjs",
-      "bytes": 17961,
-      "sha256": "db533ab307f403159c2297173da4192cd766338349c74fd8beae6d4bec3a033c"
+      "bytes": 18822,
+      "sha256": "b2a711d427c4159c8edb5c27167012fbf1aac30ab1b53f1ab48b334a693af13c"
     },
     {
       "path": "assets/market-history.mjs",
-      "bytes": 7456,
-      "sha256": "2905e30bdc0380434a91334c53238623de932c13eb313f17856eb0da6af71443"
+      "bytes": 11836,
+      "sha256": "dca37c09499732333c377db7a0df76519c8acf10d41f00f6537b2cf070dccca1"
     },
     {
       "path": "assets/mobile-layout.mjs",
@@ -133,8 +143,13 @@
     },
     {
       "path": "assets/pipeline-health.mjs",
-      "bytes": 4933,
-      "sha256": "369ab99323cd2cb8659b9a8e55b6bcb50f51c18337cd9d9b880455bda49ffb8b"
+      "bytes": 4996,
+      "sha256": "db8f0f4331a4dc5bbf029d2a850a39bd49f679306ece082ccde0f34ee12b8f89"
+    },
+    {
+      "path": "assets/release.mjs",
+      "bytes": 2649,
+      "sha256": "49120f74c6cfd417561c6d5055ac2811402f8950244d2bc588f032a72a718051"
     },
     {
       "path": "assets/report-evidence.mjs",
@@ -143,8 +158,8 @@
     },
     {
       "path": "assets/series-reports.mjs",
-      "bytes": 19331,
-      "sha256": "37cf5c6356952d3b5cc7a5017cc81eeef32aa5453bb4dc225ea4ac6152676ce2"
+      "bytes": 19700,
+      "sha256": "d44befc64b6092948264069df85b90ec910fabccd5b7f4fd032e022ad5928a75"
     },
     {
       "path": "assets/signal-backtest.mjs",
@@ -158,13 +173,13 @@
     },
     {
       "path": "assets/stock-institutional.mjs",
-      "bytes": 10860,
-      "sha256": "87e5f5ad0eb5fbf853ccb9631f773e733e2d89d074a77a62b31ac59bce19318c"
+      "bytes": 11470,
+      "sha256": "a4551303b49913a13230a787bf7684ea2a1e77b12b195b7ad00a488bd4c52dbc"
     },
     {
       "path": "assets/stock-options.mjs",
-      "bytes": 10585,
-      "sha256": "ca5f882e79683c22f9d98fc21ff8f7e4e94c5e4126539278ef8291668ba41c50"
+      "bytes": 12657,
+      "sha256": "124d902cc9f702e919a506644c89737fb9fa09c606256158e91799e372d2574f"
     },
     {
       "path": "assets/styles.css",
@@ -198,8 +213,18 @@
     },
     {
       "path": "assets/watch.mjs",
-      "bytes": 19190,
-      "sha256": "d5e41dec5d585db971e62ba13365512dcfd6d66269499ae591226646d56fb9a6"
+      "bytes": 20343,
+      "sha256": "d70bd9866edb52bd63ca846bdabe623bb74bf730f72e421b59bf537d698cd097"
+    },
+    {
+      "path": "assets/workspace.css",
+      "bytes": 7580,
+      "sha256": "40d884b187e0cf25f3d065cf3ad62abc72a4711949fed9f725fe00563dc1e9ff"
+    },
+    {
+      "path": "assets/workspace.mjs",
+      "bytes": 15341,
+      "sha256": "1aa37e1e49f8ef895797af9793a4decfd61d532d52356b509e07d84b74d60f36"
     },
     {
       "path": "automation/derivatives/backfill_volume_reports.py",
@@ -228,8 +253,8 @@
     },
     {
       "path": "automation/derivatives/collect.py",
-      "bytes": 31413,
-      "sha256": "307d92f848d7932aae52494419bd37b4030d432ccf31667b81be0005d38b42e2"
+      "bytes": 32544,
+      "sha256": "b468888410a00848566dc492fb0fc1ba85b7d28e6796c687a82031c42bf47dbd"
     },
     {
       "path": "automation/derivatives/cross_market.py",
@@ -258,13 +283,13 @@
     },
     {
       "path": "automation/derivatives/derivative_reports.py",
-      "bytes": 48449,
-      "sha256": "ed87d7a0a497634e15d3d8aeb4b228ea64d0aed783d1ad9e323eb224d8a08fef"
+      "bytes": 49068,
+      "sha256": "6d6a74650afba5fa936dac505df6aec8466ee6940963caa995769269368e1598"
     },
     {
       "path": "automation/derivatives/ensure_pages.py",
-      "bytes": 10001,
-      "sha256": "32fa4608c38fe5191e8f750f75ba5a81574c6535247ed0ca465860bbfac837bd"
+      "bytes": 12066,
+      "sha256": "d894fd5c7f6b5a26e592ef14cda91c335be125279aac81435cebe51246d5c7a1"
     },
     {
       "path": "automation/derivatives/fcm-source-audit.json",
@@ -303,18 +328,18 @@
     },
     {
       "path": "automation/derivatives/market_history.py",
-      "bytes": 27655,
-      "sha256": "a5d169bde27b3eeec03a8e65c170b0d843b03acd5726f3c8da5cd94454e74605"
+      "bytes": 29158,
+      "sha256": "67fbc1143045ea148f65acc8ee3bb12e59b4a1934c2b0ae2472e60e3ff19487f"
     },
     {
       "path": "automation/derivatives/option_history.py",
-      "bytes": 17611,
-      "sha256": "9467bd56528406cd0424a11702566b826e882413d68dd7079582ea094d313c75"
+      "bytes": 17787,
+      "sha256": "d422d16414bcab8564e3bd1229c7bac2aa36e5ddd4f8a29722309bf9dd8baa0a"
     },
     {
       "path": "automation/derivatives/paper_daily.py",
-      "bytes": 10865,
-      "sha256": "e53160a5fff6645b553ac1a136ab26f60692a06b47d1f76fb66191464e4e9fef"
+      "bytes": 12862,
+      "sha256": "6006d00e121a155c8ed82f242818fe64bd8ce866ac9a0e5fba79cbc33c6f37dd"
     },
     {
       "path": "automation/derivatives/paper_warrants.py",
@@ -393,8 +418,8 @@
     },
     {
       "path": "automation/derivatives/trading_calendar.py",
-      "bytes": 5778,
-      "sha256": "f32d544ca25ece57db998263244302c9f66fe748ffc6de4fd5dfbd6b59812a0f"
+      "bytes": 6824,
+      "sha256": "b90f1f330b7f7b02841d12403fab2f49859f685a9a695d79ec27dee45332d8d3"
     },
     {
       "path": "automation/derivatives/update_health.py",
@@ -423,8 +448,8 @@
     },
     {
       "path": "automation/derivatives/warrant_directory.py",
-      "bytes": 12708,
-      "sha256": "f65ef1dcd32844884a0f5f4b2e9b2dab13e946acb21bceac53c7b1aee4b46cb1"
+      "bytes": 13127,
+      "sha256": "c2e4fc45342feaf759ca4edd56b489103ede20cc8a046e0679613dca87de173e"
     },
     {
       "path": "automation/derivatives/warrant_extra_history.py",
@@ -473,8 +498,8 @@
     },
     {
       "path": "automation/derivatives/warrant_liquidity.py",
-      "bytes": 12473,
-      "sha256": "f187f956421b1a38f6a4e2b0667e586d89f5f92404b0e8d92f825d26cc4aebc7"
+      "bytes": 12732,
+      "sha256": "2f0596c76bce09afb1d206e20c712dda50f1800977f21dc2c28360bc4babc3af"
     },
     {
       "path": "automation/derivatives/warrant_relationship.py",
@@ -503,8 +528,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 4571,
-      "sha256": "1357085a3a70f019e7efcd73c49e59e6b2ac5b927a305fb9fca03723f5a5c5ee"
+      "bytes": 7982,
+      "sha256": "3902e2e76866f15b02c24106112547853ac1c951e36c83f9055ddd8b4c6b7dfa"
     },
     {
       "path": "paper/account.mjs",
@@ -513,8 +538,8 @@
     },
     {
       "path": "paper/app.mjs",
-      "bytes": 20559,
-      "sha256": "88b03a4c51cf2b406c498c8bd4b4c1d9a467968fa06416798414fd9c6c838766"
+      "bytes": 23138,
+      "sha256": "8e5ca69a7b47f5a48ec70c7155feda6d14fbe1f987ae0084362cc54b19de43a6"
     },
     {
       "path": "paper/cloud.mjs",
@@ -523,8 +548,8 @@
     },
     {
       "path": "paper/daily.mjs",
-      "bytes": 4692,
-      "sha256": "520f4700816152d24c4a04bd378f6ddfacad53bdf70a77745b96b7452dd1daf9"
+      "bytes": 7972,
+      "sha256": "b8fb6b3127a832b1e63a86000aa60210626d8a79b3ee4da8a9f42836cdf78ccf"
     },
     {
       "path": "paper/engine/accounting.js",
@@ -533,8 +558,8 @@
     },
     {
       "path": "paper/engine/combinations.js",
-      "bytes": 37992,
-      "sha256": "8e98dce5449aeb1a09b13caa4cf0fb8322e5f42aa235fe1997c29bc050c7273a"
+      "bytes": 38093,
+      "sha256": "27346abc4859223500239d3cc2376cae106e3957a97d1a880da9039e2d18ca14"
     },
     {
       "path": "paper/engine/engine.js",
@@ -553,8 +578,8 @@
     },
     {
       "path": "paper/engine/rules.js",
-      "bytes": 7286,
-      "sha256": "c81df68b386537b3fb201d8b6f4c6afb6fc29b347dfa6425fd9b800142cc9174"
+      "bytes": 7519,
+      "sha256": "c929c4bb3b54c538311bfd8c67ec0bcbf56825bdea3d110e558417f1450afc03"
     },
     {
       "path": "paper/history.json",
@@ -573,8 +598,8 @@
     },
     {
       "path": "paper/index.html",
-      "bytes": 6546,
-      "sha256": "68ca5cd69285ec8e0bb35de796ca7290900b66a8c5131e96d12f8e3af66c7895"
+      "bytes": 6897,
+      "sha256": "926cb629e1b12e04642723b1764ee62062e898ed9331c61190c611480c4f9075"
     },
     {
       "path": "paper/manifest.webmanifest",
@@ -588,13 +613,23 @@
     },
     {
       "path": "paper/sw.js",
-      "bytes": 1598,
-      "sha256": "c04cba2f14ff25ae594e6a5be1490eacee266cdeec0a1aa3056acb2a400d7076"
+      "bytes": 1596,
+      "sha256": "cf4d9dabb6f18e64bb61c4e0828edf62d002808d47f36684cda7be2e5bc12df4"
     },
     {
       "path": "paper/warrants.mjs",
       "bytes": 2885,
       "sha256": "6777ba910dd63fb7a97c44dd4f5e268324d669fc67137f382ea504b91ea33b8b"
+    },
+    {
+      "path": "scripts/build_insight_release.py",
+      "bytes": 12504,
+      "sha256": "d764fbcd3441a8eaff69001f2feac6535dea2061c89d11611d8be29c965a4060"
+    },
+    {
+      "path": "scripts/check_insight.py",
+      "bytes": 3264,
+      "sha256": "a78af5b56470dc1cf160671d1c417adf44f026d44119086de72bfbb748e7421a"
     }
   ]
 }

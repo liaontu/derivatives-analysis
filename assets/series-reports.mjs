@@ -125,7 +125,10 @@ export function createSeriesReports({ load, table, tr, select, metric, empty }) 
     const tabs = Object.entries(kindNames).map(([key,label]) => `<a class="tag ${key === kind ? 'selected' : ''}" ${key === kind ? 'aria-current="page"' : ''} href="#series-report?kind=${key}">${label}</a>`).join('');
     const header = `<section class="panel series-report"><div class="panel-head"><div><span class="eyebrow">WARRANT & STOCK REPORTS</span><h2>權證與現股分析報告</h2><p class="muted">交易日更新後整理日報 · 週六上午週報 · 每月第一個週六上月月報<br>免費固定規則 · 無新資料不重複發報 · 修訂保留舊版</p></div>${items.length ? picker : ''}</div><nav class="report-tabs" aria-label="報告週期">${tabs}</nav>`;
     const warning = index?.errors?.[kind] || (!index?.errors && index?.status === 'retained' ? index.error : '');
-    const notice = warning ? `<div class="notice warning">本次${kindNames[kind]}未更新，保留前次報告：${esc(warning)}</div>` : '';
+    const latest=index?.items?.find(i=>i.id===index.latest?.[kind]);
+    const daily=index?.items?.find(i=>i.id===index.latest?.daily);
+    const periodNote=kind==='weekly'&&daily?.periodEnd>latest?.periodEnd?'<p class="notice">最新週報截至 '+esc(latest.periodEnd)+'，日報已至 '+esc(daily.periodEnd)+'。週報依實際涵蓋期間判讀。</p>':'';
+    const notice = warning ? `<div class="notice warning">本次${kindNames[kind]}未更新，保留前次報告：${esc(warning)}</div>` : periodNote;
     if (!chosen) return header + notice + empty('尚無可讀取的' + kindNames[kind] + '；等待對應排程產生。') + '</section>';
     const report = await load(`warrant-series-reports/${chosen}`).catch(() => null);
     if (!report || !validSeriesReportId(report.id) || report.kind !== kind) return header + notice + empty('報告檔暫時無法讀取。') + '</section>';

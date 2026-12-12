@@ -26,6 +26,16 @@ export function scenario(edge, adjustment, costs, direction) {
   return corrected * 2000 - costs.reduce((sum, cost) => sum + cost, 0);
 }
 
+export function carryEstimate(strike,spot,days,rate,dividend,borrow,direction) {
+  if (![strike,spot,days,rate,dividend,borrow].every(finite)||strike<=0||spot<=0||
+      !Number.isInteger(days)||days<0||days>3650||dividend<0||borrow<0) return null;
+  const t=days/365;
+  const adjustment=strike*Math.expm1(-rate/100*t)+dividend;
+  const funding=direction==='buy'?spot*2000*borrow/100*t:0;
+  if(!finite(adjustment)||!finite(funding))return null;
+  return {adjustment,funding};
+}
+
 function fields() {
   return [['carry', '每股平價修正（可為負數）'], ['tax', '全程交易與結算稅額（元／組）'],
     ['fees', '全程券商與結算手續費（元／組）'], ['funding', '借券及額外資金成本（元／組）'],
@@ -72,6 +82,14 @@ export function createStockOptions({load, table, tr, select, metric}) {
     const calc = activeRow && (finite(activeRow.buySynthetic)||finite(activeRow.sellSynthetic)) ? `<section class="panel"><h2>一組契約的成本情境</h2>
       <div class="filters">${select('so-series','到期別／履約價',choices.map(series),series(activeRow))}</div>
       <p>每組使用同一履約價的買權、賣權各一口與 2,000 股現股。賣合成採買權買價、賣權賣價與現股賣價。買合成採買權賣價、賣權買價與現股買價。兩個方向請分別填入適用的成本。</p>
+      <details><summary>用利率、股利與借券費率試算</summary>
+        <p>採連續複利、每年 365 天。股利請輸入未調整部分的每股現值。賣空現股時按現股價 × 2,000 股 × 年借券費率 × 年數估算。套用會填入下方平價修正及借券成本，可另加資金成本。</p>
+        <div class="filters"><label>剩餘日曆天<input id="so-days" type="number" min="0" step="1"></label>
+        <label>年利率（%）<input id="so-rate" type="number" step="any"></label>
+        <label>股利現值（元／股）<input id="so-dividend" type="number" min="0" step="any"></label>
+        <label>年借券費率（%）<input id="so-borrow" type="number" min="0" step="any"></label>
+        <button id="so-estimate" type="button" data-spot="${esc(spot)}">套用至下方</button></div>
+        <p id="so-estimate-status" role="status"></p></details>
       <form id="so-form"><div class="filters"><label>方向<select name="direction"><option value="sell">賣合成、買現股</option><option value="buy">買合成、賣空現股</option></select></label>${fields()}</div>
       <p class="note">平價修正＝履約價折現後與原價的差額＋未由契約調整抵銷的股利現值。請依這組契約填寫，避免重複列入利息或股利。若採零假設請明填 0。</p>
       <p aria-live="polite" data-so-result></p></form></section>` : '';
@@ -110,6 +128,16 @@ export function createStockOptions({load, table, tr, select, metric}) {
       form.querySelector('[data-so-result]').textContent = !finite(edge) ? '此方向缺少必要的盤末買權、賣權或現股報價，無法試算。' :
         finite(net) ? '依輸入假設的每組成本後價差：' + signed(net) + ' 元。' : '填妥平價修正與各項成本後顯示每組情境結果。';
     };
+    const estimate=document.getElementById('so-estimate');
+    estimate?.addEventListener('click',()=>{
+      const values=['days','rate','dividend','borrow'].map(k=>document.getElementById('so-'+k).valueAsNumber);
+      const result=carryEstimate(activeRow.strike,Number(estimate.dataset.spot),...values,form.elements.direction.value);
+      document.getElementById('so-estimate-status').textContent=result?'已填入，請另外核對其他成本。':'欄位不完整、天數超出 0 至 3650 或現股價格缺漏。';
+      if(!result)return;
+      form.elements.carry.value=result.adjustment.toFixed(6);
+      form.elements.funding.value=result.funding.toFixed(2);
+      update();
+    });
     form.addEventListener('submit', event => event.preventDefault());
     form.addEventListener('input', update);
     form.elements.direction.addEventListener('change', () => {

@@ -66,7 +66,7 @@ export function createDailyWatch({ load, table, tr, select, metric, dateTag, emp
     code = selected?.code || '';
     if (state.code !== code) { state.code = code; state.day = ''; state.branchDay = ''; state.branch = ''; state.message = ''; }
     const pins = saved();
-    const controls = `<section class="panel"><span class="eyebrow">DAILY OBSERVATION</span><h2>選擇標的與權證</h2><div class="filters watch-controls"><label>標的代碼或完整名稱<input id="dw-underlying" list="dw-underlyings" value="${esc(selected?.underlying || target || '')}" placeholder="2330 或 台積電"><datalist id="dw-underlyings">${choices.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</datalist></label><button id="dw-by-underlying">查看標的權證</button><label>權證代碼或完整名稱<input id="dw-code" list="dw-codes" value="${esc(selected?.code || requested || '')}" placeholder="輸入權證代碼"><datalist id="dw-codes">${catalog.filter(r => r.underlying === selected?.underlying).map(r => `<option value="${esc(r.code)}">${esc(r.name)}</option>`).join('')}</datalist></label><button id="dw-go">查看每日變動</button></div><p id="dw-message" role="status" class="status-bad">${esc(state.message)}</p><div class="watch-pins">${pins.map(c => `<a class="tag ${c === code ? 'selected' : ''}" href="${link(c)}">${esc(c)} ${esc(catalog.find(r => r.code === c)?.name || '點選載入')}</a>`).join('') || '<span class="muted">尚未加入自選。選擇權證後可加入觀察。</span>'}</div><p class="note">自選清單儲存在目前瀏覽器，最多 20 檔；不會跨裝置同步。所有權證行情自動累積；加入自選不會擴大伺服器的分點抓取清單。</p></section>`;
+    const controls = `<section class="panel"><span class="eyebrow">DAILY OBSERVATION</span><h2>選擇標的與權證</h2><div class="filters watch-controls"><label>標的代碼或完整名稱<input id="dw-underlying" list="dw-underlyings" value="${esc(selected?.underlying || target || '')}" placeholder="2330 或 台積電"><datalist id="dw-underlyings">${choices.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</datalist></label><button id="dw-by-underlying">查看標的權證</button><label>權證代碼或完整名稱<input id="dw-code" list="dw-codes" value="${esc(selected?.code || requested || '')}" placeholder="輸入權證代碼"><datalist id="dw-codes">${catalog.filter(r => r.underlying === selected?.underlying).map(r => `<option value="${esc(r.code)}">${esc(r.name)}</option>`).join('')}</datalist></label><button id="dw-go">查看每日變動</button></div><p id="dw-message" role="status" class="status-bad">${esc(state.message)}</p><div class="watch-pins">${pins.map(c => `<a class="tag ${c === code ? 'selected' : ''}" href="${link(c)}">${esc(c)} ${esc(catalog.find(r => r.code === c)?.name || '點選載入')}</a>`).join('') || '<span class="muted">尚未加入自選。選擇權證後可加入觀察。</span>'}</div><p class="note">自選清單儲存在目前瀏覽器，最多 20 檔。可匯出代碼，在其他裝置合併。所有權證行情自動累積；加入自選不會擴大伺服器的分點抓取清單。</p><button id="dw-backup">匯出自選</button> <label>合併自選檔案 <input id="dw-restore" type="file" accept=".json"></label></section>`;
     if (!selected) return controls + empty('找不到此權證。請從標的清單選擇，或輸入完整權證代碼。');
     let history = null, rankings = null, rankingError = false;
     const tracked = rankingIndex?.items.find(i => i.code === code);
@@ -129,6 +129,24 @@ export function createDailyWatch({ load, table, tr, select, metric, dateTag, emp
     const filter = () => { state.branch = $('dw-branch').value.trim(); render(); };
     $('dw-branch-apply')?.addEventListener('click', filter);
     $('dw-branch')?.addEventListener('keydown', e => { if (e.key === 'Enter') filter(); });
+    $('dw-backup')?.addEventListener('click',()=>{
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,codes:saved()})],{type:'application/json'}));
+      a.download='warrant-watch.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    });
+    $('dw-restore')?.addEventListener('change',async e=>{
+      const file=e.target.files[0];
+      if(!file)return;
+      try{
+        if(file.size>4096)throw Error('檔案過大');
+        const data=JSON.parse(await file.text());
+        if(data.version!==1||!Array.isArray(data.codes)||data.codes.some(c=>typeof c!=='string'||!/^\d{5}[0-9A-Z]$/.test(c)))throw Error('檔案格式有誤');
+        const merged=[...new Set([...saved(),...data.codes])];
+        if(merged.length>20)throw Error('合併後超過 20 檔');
+        localStorage.setItem('derivatives-daily-watch',JSON.stringify(merged));
+        render();
+      }catch(err){message('未變更自選。'+err.message);}
+    });
     $('dw-pin')?.addEventListener('click', () => {
       const list = saved();
       if (!list.includes(code) && list.length >= 20) return message('已達 20 檔，請先移除一檔自選。');

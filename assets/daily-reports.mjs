@@ -1,4 +1,4 @@
-import {esc, finite, fmt} from './model.mjs';
+import {esc, finite, fmt, toCSV} from './model.mjs';
 
 const delta = (a,b) => finite(a) && finite(b) ? a-b : null;
 const signed = (x, unit='') => finite(x) ? (x > 0 ? '+' : '')+fmt(x,2)+unit : '—';
@@ -19,6 +19,75 @@ export function movement(w,s) {
 
 export function concentration(row, field) {
   return ratio(row?.[field], row?.oi);
+}
+
+// Compare the published lists themselves. A net count cannot identify the missing codes.
+export function compareSurges(report, focus) {
+  const date=report.date;
+  if (!date || focus.status!=='ok' || !focus.sources?.length ||
+      focus.sources.some(s=>s.date!==date || s.status!=='ok') ||
+      report.sources?.some(s=>s.date!==date)) {
+    throw Error('兩頁缺少同日核實資料，無法逐碼比較。');
+  }
+  const members=new Set(report.stocks.map(s=>s.code)), daily=new Map(), watch=new Map();
+  for(const stock of report.stocks){
+    if(hits(stock)!==stock.hits.length) throw Error('量價日報檔數與明細不符。');
+    for(const r of stock.hits) {
+      if(!r.code || daily.has(r.code)) throw Error('量價日報代碼缺漏或重複。');
+      daily.set(r.code,{...r,underlying:stock.code});
+    }
+  }
+  for(const r of focus.items.filter(r=>r.tags.includes('volume-surge'))) {
+    if(!r.code || !r.underlying || watch.has(r.code) || r.date!==date ||
+        (daily.has(r.code) && daily.get(r.code).underlying!==r.underlying)) {
+      throw Error('重點觀察代碼重複、欄位缺漏或日期與標的不符。');
+    }
+    watch.set(r.code,r);
+  }
+  if(watch.size!==focus.summary.volumeSurges) throw Error('重點觀察檔數與明細不符。');
+  const rows=[], counts={both:0,daily:0,focus:0,outside:0};
+  for(const code of [...new Set([...daily.keys(),...watch.keys()])].sort()) {
+    const a=daily.get(code), b=watch.get(code), r=a||b;
+    const key=a&&b?'both':a?'daily':'focus';
+    counts[key]++;
+    const outside=!members.has(r.underlying);
+    if(outside) counts.outside++;
+    rows.push({date,code,name:r.name,underlying:r.underlying,group:{both:'兩頁共有',daily:'僅量價日報',focus:'僅重點觀察'}[key],
+      note:outside?'標的不在日報個股名錄':a&&b?'兩頁皆入榜':'排除原因待查',
+      dailyDates:a?report.baselineDates?.join(' / '):'',focusDates:b?.volumeEvidence?.baselineDates?.join(' / '),
+      dailyRatio:a?.multiple,focusRatio:b?.volumeEvidence?.multiple,dailyVersion:report.rules.version,focusVersion:focus.rules.version});
+  }
+  return {rows,counts};
+}
+
+async function showSurges(button,load) {
+  const output=button.parentElement.querySelector('[role=status]');
+  const date=button.dataset.compareSurges;
+  button.disabled=true;
+  output.textContent='正在逐碼核對兩份報告…';
+  try {
+    const [report,focus]=await Promise.all([load('daily-reports/warrant-volume/'+date),load('warrant-focus')]);
+    if(report.date!==date) throw Error('報告日期不一致。');
+    const {rows,counts:c}=compareSurges(report,focus);
+    output.textContent=date+' 兩頁共有 '+fmt(c.both)+' 檔，僅量價日報 '+fmt(c.daily)+' 檔，僅重點觀察 '+fmt(c.focus)+
+      ' 檔。日報共 '+fmt(c.both+c.daily)+' 檔，重點觀察共 '+fmt(c.both+c.focus)+' 檔。僅重點觀察的權證中，'+fmt(c.outside)+
+      ' 檔的標的不在日報個股名錄。';
+    const download=document.createElement('button');
+    download.textContent='下載逐碼比對 CSV（'+fmt(rows.length)+' 檔）';
+    download.id='surge-csv';
+    download.onclick=()=>{
+      const csv=toCSV(rows,[['date','日期'],['code','權證代碼'],['name','權證名稱'],['underlying','標的'],['group','所在清單'],
+        ['note','核對結果'],['dailyDates','日報基準日'],['focusDates','重點基準日'],['dailyRatio','日報量倍數'],
+        ['focusRatio','重點量倍數'],['dailyVersion','日報版本'],['focusVersion','重點版本']]);
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+      a.download='volume-review-'+date+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    };
+    button.replaceWith(download);
+  } catch(err) {
+    output.textContent='比對未完成。'+err.message;
+    button.disabled=false;
+  }
 }
 
 export function strikeRanking(rows, month, side) {
@@ -98,6 +167,10 @@ export function createReports({load,table,tr,select,metric}) {
       ${metric('有權證入榜的個股',fmt(stocks.filter(s=>hits(s)>0).length),'全體可比較權證入榜率 '+pct(ratio(call+put,eligible)))}</div>${leaders}
       <p>量增採當日至少 ${report.rules.minVolume} 張，且達前 ${report.rules.volumeWindow} 個${baseline}均量的 ${report.rules.volumeMultiple} 倍。入榜率＝入榜檔數 ÷ 同標的可比較檔數。均量為零或缺值時不列入分母。</p>
       ${report.baselineDates ? '<p class="note">本期均量基準 '+report.baselineDates.map(esc).join('、')+'。量價資格核對代碼、名稱、權別、標的與逐日價量。</p>':''}</section>
+      <section class="panel"><h2>兩頁放量檔數為何不同？</h2>
+      <p>日報限個股名錄，檢查成交價量與歷史資料。<a href="#warrant-focus">重點觀察</a>也涵蓋 ETF，另核對同日條款、履約價、行使比例、到期與最後交易日，均量取各市場前五個已收錄行情日。當日成交量不納入基準。前五期均量為零時，兩頁都不計倍數。</p>
+      <p class="note">僅比對與最新重點觀察同日的完整清單，不受下方篩選影響。只有價差訊號的權證不計入放量。</p>
+      <p role="status"></p><button data-compare-surges="${esc(report.date)}">逐碼核對兩份清單</button></section>
       <section class="panel"><h2>個股放量排行</h2><form id="report-search" class="filters"><label>代碼或名稱<input name="query" value="${esc(state.query)}"></label><button>查詢</button>
       ${select('report-sort','排序',['count','rate'],state.sort,k=>k==='count'?'入榜檔數':'入榜率')}
       ${select('report-min','最少可比較檔數',['0','1','5','10','25','50'],state.min)}</form>
@@ -177,6 +250,7 @@ export function createReports({load,table,tr,select,metric}) {
       state.page=state.details=0; state.stock=''; location.hash=route+'?date='+e.target.value;
     });
     document.getElementById('report-print')?.addEventListener('click',()=>window.print());
+    document.querySelector('[data-compare-surges]')?.addEventListener('click',e=>showSurges(e.currentTarget,load));
     const form=document.getElementById('report-search');
     form?.addEventListener('submit',e=>{e.preventDefault();state.query=form.elements.query.value.trim();state.page=state.details=0;state.stock='';rerender();});
     for(const [id,key] of [['report-sort','sort'],['report-min','min'],['report-month','month']]) {

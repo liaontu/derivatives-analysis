@@ -7,6 +7,10 @@ export const round2 = (v) => Math.round(v * 100) / 100;
 
 // 共用的成交價判定：市價單用開盤價，沒有開盤價就用最佳買賣價；限價單看當日高低價是否觸及。
 export function fillPrice(order, row) {
+  if (row.paperDaily && (row.noTrade || !(n(row.open)>0) ||
+      ('volume' in row && !(n(row.volume)>0)) ||
+      (n(row.high)!==null && n(row.high)<n(row.open)) ||
+      (n(row.low)!==null && n(row.low)>n(row.open)))) return null;
   if (row.settlementOnly || row.tradingHalt || (row.paperBook && !(row.volume > 0 && row.open > 0))) return null;
   const positive = (value) => n(value) > 0 ? n(value) : null;
   const open = positive(row.open), high = positive(row.high), low = positive(row.low), bid = positive(row.bid), ask = positive(row.ask);

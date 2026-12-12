@@ -10,6 +10,7 @@ from collections import Counter, defaultdict
 import csv
 from datetime import date, datetime, timedelta, timezone
 import hashlib
+import http.client
 import io
 import json
 import math
@@ -19,7 +20,7 @@ import re
 import time
 import urllib.parse
 import urllib.request
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 
 try:
     from .collect import number, iso_date, cp
@@ -133,7 +134,9 @@ def download(start, end):
             # same official endpoint and never retry access/rate-limit refusals.
             if exc.code not in (408, 500, 502, 503, 504, 520, 522, 524) or attempt == 2:
                 raise
-        except (URLError, TimeoutError):
+        except (OSError, http.client.HTTPException):
+            # Also a reset or short read while the body is still arriving
+            # (ConnectionResetError, IncompleteRead), not only a failed connect.
             if attempt == 2:
                 raise
         time.sleep(2 * (attempt + 1))

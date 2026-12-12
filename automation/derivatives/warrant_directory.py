@@ -121,9 +121,10 @@ def fetch_directory(url):
             # transfer instead of restarting it; the job still has a 30m limit.
             result = c.request_bytes(url, c.decode, max_bytes=80_000_000, total_seconds=600, attempts=1)
         elif url == MASTER['otcIssues']:
-            # TPEx serves this table uncompressed: 18,967,144 bytes on
-            # 2026-11-19, 98 s from Taipei. Three 120 s attempts each restarted
-            # it from zero, so give it the same single bounded transfer.
+            # TPEx does not always compress this table: on 2026-11-19 it came as
+            # 18,967,144 plain bytes taking 98 s from Taipei, two days later as
+            # about 1 MB of gzip. Three 120 s attempts each restarted the slow
+            # form from zero, so give it the same single bounded transfer.
             result = c.request_bytes(url, c.decode, total_seconds=600, attempts=1)
         else:
             result = c.fetch(url)
@@ -186,6 +187,12 @@ def record_coverage(out,today=None):
                 elif r['volume']==0:key='zeroWithoutRank'
                 else:key='tradedWithoutRank'
                 stat[key]+=1;stat['total']+=1
+                stat['tracked'] += int(item is not None)
+                if r['volume'] is not None and r['volume'] >= 0:
+                    stat['knownVolume'] += r['volume']
+                    stat['rankedVolume'] += r['volume'] if key == 'ranked' else 0
+                else:
+                    stat['volumeMissing'] += 1
         current=[{'date':d,'market':m,**v} for (d,m),v in sorted(counts.items())]
         history={(v['date'],v['market']):v for v in old.get('history',[]) if v['date'] not in {None,''}}
         history.update({(v['date'],v['market']):v for v in current});days=sorted({d for d,m in history})[-30:]

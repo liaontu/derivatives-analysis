@@ -1,3 +1,4 @@
+import {wireDownloads} from './release.mjs';
 import {esc,fmt,finite,taipeiTime} from './model.mjs';
 
 const n=(v,d=0)=>finite(v)?fmt(v,d):'—';
@@ -16,6 +17,7 @@ export function txoCost({entry,exit,days,commission,exerciseFee,slippagePct,fund
   return {tax,fees,slip,funding,total,pnl,netPct:pnl/(entry*50)*100};
 }
 
+import {settlementPanel} from './evidence.mjs';
 export function createMarketCompletion({load,table,tr,select,metric}){
   let catalog=[],state={code:'TWSE-2330',future:'',error:''},qualityItem=null;
   async function page(){
@@ -28,7 +30,9 @@ export function createMarketCompletion({load,table,tr,select,metric}){
     const [stock,refs]=await Promise.all([load(item.path.replace(/\.json$/,'')),load(index.references.path.replace(/\.json$/,''))]);
     const quality=await load('warrant-liquidity').catch(()=>null);
     qualityItem=quality?.items?.find(r=>r.code===item.code)||null;
-    const qualityPanel=`<section class="panel"><h2>權證流動性與隱含波動率｜官方免費資料</h2>${quality?.summary?`<p>資料日 ${esc(quality.date)}；來源實際回傳 ${n(quality.summary.rows)} 檔，其中 ${n(quality.matched)} 檔通過同日代號、名稱、履約價及行使比例核對。已完成 ${n(Object.keys(quality.sources||{}).length)}／${n(quality.issuerCount)} 家發行人查詢。個股權證配對 ${n(quality.individualStocks?.matched)}／${n(quality.individualStocks?.catalogue)} 檔。${quality.status!=='ok'?'部分收集尚未成功；缺項保留空值。':''}</p><div class="metrics">${metric('有買賣價差比',n(quality.summary.withSpread),'來源回傳範圍')}${metric('有雙邊委託量',n(quality.summary.twoSidedVolume),'取樣量；非保證成交')}${metric('有雙邊隱含波動率',n(quality.summary.twoSidedIv),'官方計算值')}${metric('本股已配對權證',n(qualityItem?.rows||0),esc(item.code+' '+item.name))}</div>`:'<p>官方報價品質資料尚未收集成功。</p>'}<p>未配對的個股權證：特殊牛熊證 ${n(quality?.individualStocks?.specialStructureMissing||0)} 檔、標的停牌 ${n(quality?.individualStocks?.underlyingSuspendedMissing||0)} 檔；缺報價不填零。</p><p class="notice">近一個月 IV 是官方彙總，不能代替過去每一天的報價。每日原始值從實際保存日開始累積；不是同步三邊報價或完整訂單簿。</p>${qualityItem?'<button id="mc-quality-load" type="button">載入本股權證報價品質</button><div id="mc-quality-result" aria-live="polite"></div>':''}<details><summary>資料限制與來源</summary><ul>${(quality?.limitations||[]).map(t=>'<li>'+esc(t)+'</li>').join('')}</ul><a href="https://warrants.twse.com.tw/">證交所權證資訊揭露平台</a> · <a href="data/derivatives/warrant-liquidity.json" download>下載涵蓋與來源雜湊</a></details></section>`;
+    if(qualityItem)qualityItem={...qualityItem,date:quality.date};
+    const gaps=(quality?.errors||[]).map(e=>esc(e.issuer)+' · '+esc(e.error)+' · '+esc(e.checkedAt)).join('<br>');
+    const qualityPanel=`<section class="panel"><h2>權證流動性與隱含波動率｜官方免費資料</h2>${gaps?`<p class="notice warning">待補發行人　${gaps}<br>缺報價不估算買賣價差或隱含波動率。</p>`:""}${quality?.summary?`<p>資料日 ${esc(quality.date)}；來源實際回傳 ${n(quality.summary.rows)} 檔，其中 ${n(quality.matched)} 檔通過同日代號、名稱、履約價及行使比例核對。已完成 ${n(Object.keys(quality.sources||{}).length)}／${n(quality.issuerCount)} 家發行人查詢。個股權證配對 ${n(quality.individualStocks?.matched)}／${n(quality.individualStocks?.catalogue)} 檔。${quality.status!=='ok'?'部分收集尚未成功；缺項保留空值。':''}</p><div class="metrics">${metric('有買賣價差比',n(quality.summary.withSpread),'來源回傳範圍')}${metric('有雙邊委託量',n(quality.summary.twoSidedVolume),'取樣量；非保證成交')}${metric('有雙邊隱含波動率',n(quality.summary.twoSidedIv),'官方計算值')}${metric('本股已配對權證',n(qualityItem?.rows||0),esc(item.code+' '+item.name))}</div>`:'<p>官方報價品質資料尚未收集成功。</p>'}<p>未配對的個股權證：特殊牛熊證 ${n(quality?.individualStocks?.specialStructureMissing||0)} 檔、標的停牌 ${n(quality?.individualStocks?.underlyingSuspendedMissing||0)} 檔；缺報價不填零。</p><p class="notice">近一個月 IV 是官方彙總，不能代替過去每一天的報價。每日原始值從實際保存日開始累積；不是同步三邊報價或完整訂單簿。</p>${qualityItem?'<button id="mc-quality-load" type="button">載入本股權證報價品質</button><div id="mc-quality-result" aria-live="polite"></div>':''}<details><summary>資料限制與來源</summary><ul>${(quality?.limitations||[]).map(t=>'<li>'+esc(t)+'</li>').join('')}</ul><a href="https://warrants.twse.com.tw/">證交所權證資訊揭露平台</a> · <a href="data/derivatives/warrant-liquidity.json" download>下載涵蓋與來源雜湊</a></details></section>`;
     const rows=stock.rows.map(r=>Object.fromEntries(stock.fields.map((f,i)=>[f,r[i]])));
     const futures=stock.futures.map(r=>Object.fromEntries(stock.futureFields.map((f,i)=>[f,r[i]])));
     const choices=[...new Set(futures.map(r=>r.contract+'/'+r.month))].sort();
@@ -65,6 +69,7 @@ export function createMarketCompletion({load,table,tr,select,metric}){
       ${table(['規則','C/P','區段','可評估／訊號','到期結算','示例成本後中位數','較高成本後中位數'],research.map(r=>tr([esc(names[r.rule]||r.rule),esc(r.cp),esc(segments[r.segment]||r.segment),n(r.evaluated)+'／'+n(r.signals),n(r.settled),pct(r.scenarios.base.median),pct(r.scenarios.stress.median)])))}
       <p>v1 結果保留；v2 改變退出規則，不能混作同一策略改善。各規則樣本重疊，不是組合帳戶績效；評估區段仍是事後重建，非前瞻實盤。</p><p>示例：每口手續費／價內履約費各 20 元、滑價 0.5%、年資金成本 2%；較高成本：各 50 元、滑價 1%、年資金成本 5%。稅率按官方規則，費用是假設；報酬分母為進場權利金，可低於 −100%。</p>
       <details><summary>完整規則與排除數</summary><ul>${(index.research.rules||[]).map(r=>'<li>'+esc(r)+'</li>').join('')}</ul>${table(['規則','C/P','區段','狀態計數'],all.map(r=>tr([esc(names[r.rule]),esc(r.cp),esc(segments[r.segment]),esc(JSON.stringify(r.statusCounts))])))}</details>
+      <div><button id="settlement-compare">按事件核對原版與到期結算版</button><div role="status"></div></div>
       <p><a href="data/derivatives/${esc(index.research.path)}" download>下載完整 v2 事件與費稅明細</a> · <a href="#option-history">查看原 v1 研究</a></p></section>
       <section class="panel"><h2>一口標準 TXO 買進的費稅情境</h2><p>每點 50 元；以下預填為計算示例，可自行修改。到期時，退出權利金填內含價值；價外到期填 0。其他商品或調整型契約不套用此倍率。</p>
       <form id="mc-cost"><div class="filters">${field('entry','進場權利金（點）',100,.01)}${field('exit','退出權利金／內含價值（點）',120)}${field('days','持有日曆天數',5)}${field('commission','每邊券商費（元）',20)}${field('exerciseFee','價內履約費（元）',20)}${field('slippagePct','成交滑價（權利金 %）',.5)}${field('fundingPct','年資金成本（%）',2)}
@@ -75,10 +80,14 @@ export function createMarketCompletion({load,table,tr,select,metric}){
       <p><a href="data/derivatives/market-completion.json" download>下載逐日涵蓋與來源雜湊</a> · <a href="data/derivatives/market-supplement.json" download>收集來源與失敗證據</a> · <a href="https://www.taifex.com.tw/cht/4/feeSchedules">期交所費稅規則</a> · <a href="https://www.taifex.com.tw/cht/9/optionsQA">選擇權結算說明</a></p></section>`;
   }
   function bind(rerender){
+    const compare=document.getElementById('settlement-compare');
+    if(compare)compare.onclick=()=>settlementPanel(compare,load,table,tr);
     document.getElementById('mc-quality-load')?.addEventListener('click',async e=>{
       const button=e.target,item=qualityItem;button.disabled=true;button.textContent='載入中…';
       try{const data=await load(item.path.replace(/\.json$/,''));if(!button.isConnected)return;
+        if(data.date!==item.date || data.rows.length!==item.rows || data.rows.some(r=>r.underlying!==item.code||r.date!==item.date))throw Error('報價版本不一致');
         const box=document.getElementById('mc-quality-result');box.innerHTML='<label>篩選權證代碼或名稱 <input id="mc-quality-filter" placeholder="例如 030156"></label><div id="mc-quality-table"></div><p><a href="data/derivatives/'+esc(item.path)+'" download>下載本股全部報價品質 JSON</a></p>';
+        wireDownloads(box);
         const draw=()=>{const value=document.getElementById('mc-quality-filter').value.trim();const rows=data.rows.filter(r=>!value||r.code.includes(value)||r.name.includes(value)).sort((a,b)=>(b.volumeUnits||0)-(a.volumeUnits||0));document.getElementById('mc-quality-table').innerHTML='<p>'+n(rows.length)+' 檔，依當日成交量顯示前 60 檔；資料日 '+esc(data.date)+'</p>'+table(['權證','價差比','委買量','委賣量','委買 IV','委賣 IV','近月買 IV','近月賣 IV'],rows.slice(0,60).map(r=>tr([esc(r.code+' '+r.name),pct(r.spreadPct),n(r.bidVolume),n(r.askVolume),pct(r.bidIv),pct(r.askIv),pct(r.periodBidIv),pct(r.periodAskIv)])));};document.getElementById('mc-quality-filter').addEventListener('input',draw);draw();button.remove();
       }catch(error){if(button.isConnected){button.disabled=false;button.textContent='載入失敗，重試';}}
     });

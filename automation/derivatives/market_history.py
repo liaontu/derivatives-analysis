@@ -17,7 +17,9 @@ import subprocess
 import time
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
+from http.client import HTTPException
+import zlib
 
 if __package__:
     from .collect import number, iso_date, cp, FEEDS, read_response
@@ -235,7 +237,9 @@ class Client:
         req=Request(url,data=urlencode(fields).encode() if fields is not None else None,
                     headers={'User-Agent':'Mozilla/5.0 (public derivatives history research)','Accept':'*/*','Accept-Encoding':'gzip'})
         # These POSTs only request public dated reports. Retry the identical
-        # request on transient transport failures, never access refusals.
+        # request on transient transport failures, never access refusals. A body
+        # cut off part-way counts: a reset, a short chunked read, or a gzip
+        # stream that ends early or arrives damaged.
         for attempt in range(3):
             try:
                 deadline=time.monotonic()+120
@@ -244,7 +248,7 @@ class Client:
                     metadata={'url':url,'parameters':fields,'httpStatus':response.status,'contentType':response.headers.get('Content-Type'),
                               'fetchedAt':datetime.now(timezone.utc).isoformat(timespec='seconds'),'sha256':hashlib.sha256(raw).hexdigest(),'bytes':len(raw)}
                 break
-            except (HTTPError,URLError,TimeoutError,ConnectionError) as exc:
+            except (OSError,HTTPException,EOFError,zlib.error) as exc:
                 code=getattr(exc,'code',None)
                 if attempt==2 or (code is not None and not 500<=code<600):raise
                 time.sleep(2*(attempt+1))
@@ -286,7 +290,17 @@ def download_us(output,index,client,start,end,max_days=None):
     # Taiwan's new session can be complete while the US session is still open.
     # Each US source's validated live snapshot bounds historical requests.
     cutoffs={name:read(output/(name+'.json'),{}).get('date') for name in ('us-options','us-futures')}
-    for day in expected_days(output,'us-options',start,end) or []:
+    expected=expected_days(output,'us-options',start,end)
+    # Nothing is requested without a verified bound. Report it, because a
+    # silent skip is indistinguishable from complete history in the run log.
+    if expected is None:
+        years=sorted({date.fromisoformat(d).year for d in (start,end)}-set(US_CLOSED))
+        print(json.dumps({'source':'us','skipped':'US holiday calendar not verified for '+', '.join(map(str,years))}),flush=True)
+    for name,cutoff in cutoffs.items():
+        waiting=[d for d in expected or [] if d not in index['feeds'].get(name,{})]
+        if not cutoff and waiting:
+            print(json.dumps({'source':name,'skipped':'no validated live snapshot date','missingDays':len(waiting)}),flush=True)
+    for day in expected or []:
         needed=[n for n in ('us-options','us-futures') if cutoffs[n] and day<=cutoffs[n] and day not in index['feeds'].get(n,{})]
         if not needed: continue
         if max_days is not None and count>=max_days: break
@@ -376,7 +390,17 @@ def coverage(output,index,start,end):
         expected=expected_days(output,name,start,end)
         available=sorted(d for d in index['feeds'].get(name,{}) if start<=d<=end)
         missing=[d for d in expected or [] if d not in available]
+        through=read(output/(name+'.json'),{}).get('date') if missing else None
+        def gap_reason(d):
+            if not through:
+                return '來源日期尚未核實，暫停推定發布狀態'
+            if d > through:
+                return ('週持倉日早於發布日' if name in COT_DATASETS else '來源尚未收錄該日') + '，目前核實至 '+through
+            if name.endswith('fcm'):
+                return FCM_NOTE
+            return '核實日期範圍內缺檔，等待後續補查'
         rows.append({'id':name,'label':label,'dates':available,'expected':len(expected) if expected is not None else None,
+                     'verifiedThrough':through,'gaps':[{'date':d,'reason':gap_reason(d)} for d in missing],
                      'missingDates':missing,'status':'unverified-calendar' if expected is None else 'partial' if missing else 'complete',
                      'note':FCM_NOTE if name.endswith('fcm') else 'CFTC 週二部位；通常週五公布，非每日籌碼' if name in COT_DATASETS else
                      'CFE 公開結算價；不含 CME 全行情' if name=='us-futures' else 'Cboe 公開統計；不含美股完整選擇權鏈' if name=='us-options' else

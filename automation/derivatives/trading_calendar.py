@@ -2,11 +2,14 @@
 from datetime import date, timedelta
 from functools import lru_cache
 import json
+import hashlib
+import time
+from urllib.error import HTTPError
 from pathlib import Path
 import re
 import urllib.request
 
-HOLIDAYS = 'https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json&queryYear='
+HOLIDAYS = 'https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?response=json&date='
 NEWS = 'https://www.twse.com.tw/rwd/zh/news/newsList?response=json'
 SEED = Path(__file__).with_name('taiwan-calendar.json')
 
@@ -24,7 +27,7 @@ def day(value):
 
 
 def parse_year(raw, year):
-    if raw.get('stat') != 'ok' or raw.get('queryYear') != year or len(raw.get('data', [])) < 5:
+    if str(raw.get('stat')).lower() != 'ok' or str(raw.get('queryYear')) not in {str(year), str(year-1911)} or len(raw.get('data', [])) < 5:
         raise CalendarUnavailable('CALENDAR_YEAR_UNVERIFIED')
     closed, opened = {}, {}
     for value, name, note in raw['data']:
@@ -36,11 +39,11 @@ def parse_year(raw, year):
             closed[value] = name
         else:
             raise CalendarUnavailable('CALENDAR_ROW_UNKNOWN')
-    return {'closed': closed, 'opened': opened, 'source': HOLIDAYS+str(year-1911), 'exceptions': {}}
+    return {'closed': closed, 'opened': opened, 'source': HOLIDAYS+str(year)+'0101', 'exceptions': {}}
 
 
 def closure_notices(raw, year):
-    if raw.get('stat') != 'ok' or not isinstance(raw.get('data'), list) or not raw['data']:
+    if str(raw.get('stat')).lower() != 'ok' or not isinstance(raw.get('data'), list) or not raw['data']:
         raise CalendarUnavailable('CALENDAR_NOTICES_UNVERIFIED')
     found = {}
     for row in raw['data']:
@@ -64,6 +67,7 @@ class TradingCalendar:
         if data.get('schemaVersion') != 1 or not isinstance(data.get('years'), dict):
             raise CalendarUnavailable('CALENDAR_SCHEMA_INVALID')
         self.data = data
+        self.version = hashlib.sha256(json.dumps(data, sort_keys=True, separators=(',', ':')).encode()).hexdigest()[:16]
         self.years = {}
         for year, entry in data['years'].items():
             closed = set(entry['closed']) | set(entry.get('exceptions', {}))
@@ -119,18 +123,34 @@ def fetch_json(url):
     return json.loads(raw)
 
 
-def calendar_for_run(output, year, save, fetcher=None):
+def retry_transient(request, sleep=time.sleep, attempts=3):
+    """Retry transport failures only. A refusal, rate limit or bad schema needs review."""
+    for attempt in range(attempts):
+        try:
+            return request()
+        except OSError as exc:
+            if (isinstance(exc, HTTPError) and exc.code not in (408, 500, 502, 503, 504)) or attempt+1 == attempts:
+                raise
+            sleep(2 ** (attempt+1))
+
+
+def calendar_for_run(output, year, save, fetcher=None, *, sleep=time.sleep):
     previous = load_calendar(output)
     current, status = previous, {'status': 'verified', 'basis': 'TWSE annual calendar and explicit market-wide closure notices'}
     if fetcher:
         try:
-            entry = parse_year(fetcher(HOLIDAYS+str(year-1911)), year)
+            stage = 'annual'
+            entry = parse_year(retry_transient(lambda: fetcher(HOLIDAYS+str(year)+'0101'), sleep), year)
+            stage = 'notices'
             # News lists can roll over; preserve previously verified closure notices.
-            entry['exceptions'] = {**previous.data['years'].get(str(year), {}).get('exceptions', {}), **closure_notices(fetcher(NEWS), year)}
+            entry['exceptions'] = {**previous.data['years'].get(str(year), {}).get('exceptions', {}), **closure_notices(retry_transient(lambda: fetcher(NEWS), sleep), year)}
             current = TradingCalendar({'schemaVersion': 1, 'years': {**previous.data['years'], str(year): entry}})
         except Exception as exc:
-            status = {'status': 'retained', 'reason': 'Calendar refresh failed; using the last verified dates', 'failureType': type(exc).__name__}
+            status = {'status': 'retained', 'reason': 'Calendar refresh failed; using the last verified dates',
+                      'stage': stage, 'failureType': type(exc).__name__,
+                      'detail': str(exc) if isinstance(exc, CalendarUnavailable) else getattr(exc, 'code', None)}
     if year not in current.years:
-        status = {'status': 'unavailable', 'reason': 'Calendar year is not verified', 'year': year}
+        status.update(status='unavailable', reason='Calendar year is not verified', year=year)
+    status.update(version=current.version, years=sorted(current.years))
     save(Path(output)/'trading-calendar.json', current.data)
     return current, status

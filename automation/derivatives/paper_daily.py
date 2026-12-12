@@ -24,7 +24,7 @@ class SessionCalendar:
     def is_open(self, value):
         if value.year not in self.calendar.years:
             year = value.year
-            extra = calendar.parse_year(calendar.fetch_json(calendar.HOLIDAYS + str(year - 1911)), year)
+            extra = calendar.parse_year(calendar.retry_transient(lambda: calendar.fetch_json(calendar.HOLIDAYS + str(year) + '0101')), year)
             years = {**self.calendar.data['years'], str(year):extra}
             self.calendar = calendar.TradingCalendar({'schemaVersion':1,'years':years})
         return self.calendar.is_open(value)
@@ -93,7 +93,9 @@ def bar(row):
     value = row.get('price')
     if not positive(value) and not (value == 0 and row.get('contract') == 'TXO'):
         raise ValueError('Missing official settlement price')
-    return {**result, 'settle': row['price']}
+    if traded and not (result['low'] <= result['open'] <= result['high']):
+        raise ValueError('Opening price outside the daily range')
+    return {**result, 'settle': row['price'], 'volume': row.get('volume')}
 
 
 def index_contracts(output, index, day, previous, cal):
@@ -107,17 +109,33 @@ def index_contracts(output, index, day, previous, cal):
     base = {'month': near, 'settlementDate': expiry_day, 'currency': 'TWD'}
     rows = [{**base, 'class':'stock_futures','contract':'TMF','key':'TMF:'+near,
              'name':'微型臺指期貨','shares':10,'initialAmount':35050,'maintenanceAmount':26900, **future_bar}]
-    for cp, label in [('C','臺指買權'),('P','臺指賣權')]:
-        prior = next((r for r in previous if r.get('month') == near and r.get('cp') == cp), None)
-        choices = [r for r in options if r['month'] == near and r['cp'] == cp]
-        if prior:
-            selected = next(r for r in choices if r['strike'] == prior['strike'])
-        else:
-            selected = min((r for r in choices if positive(r.get('open')) and positive(r.get('volume')) and positive(r.get('price'))),
-                           key=lambda r: (abs(r['strike'] - future['price']), -r['volume'], r['strike']))
-        strike = selected['strike']
-        rows.append({**base,'class':'stock_options','contract':'TXO','cp':cp,'strike':strike,'shares':50,
-                     'key':f'TXO:{near}:{strike:g}:{cp}','name':f'{label} {strike:,.0f}', **bar(selected)})
+    # Keep existing strikes until settlement. Add a bounded pair of monthly ladders
+    # only from verified regular-session rows, without changing past snapshots.
+    prior = [r for r in previous if r.get('contract') == 'TXO' and r.get('settlementDate','') > day]
+    months = sorted({r['month'] for r in options if r['month'] >= near})[:2]
+    for month in sorted(set(months) | {r['month'] for r in prior}):
+        old_month = [r for r in prior if r['month'] == month]
+        if month != near and not old_month and int(month[:4]) not in cal.calendar.years:
+            continue
+        expiry_day = expiry(cal, month)
+        if expiry_day <= day:
+            continue
+        for cp, label in [('C','臺指買權'),('P','臺指賣權')]:
+            existing = [r['strike'] for r in old_month if r['cp']==cp]
+            quotes = [r for r in options if r['month']==month and r['cp']==cp]
+            by_strike = {r['strike']:r for r in quotes}
+            if len(by_strike)!=len(quotes) or not set(existing).issubset(by_strike):
+                raise ValueError('Missing or ambiguous option contract for settlement')
+            ranked = sorted((r for r in quotes if positive(r.get('open')) and positive(r.get('volume')) and positive(r.get('price'))),
+                            key=lambda r:(abs(r['strike']-future['price']),-r['volume'],r['strike']))
+            new = [r['strike'] for r in ranked if r['strike'] not in existing][:max(0,4-len(existing))]
+            if month == near and not existing and not new:
+                raise ValueError('No tradable near-month option')
+            for strike in existing+new:
+                selected = by_strike[strike]
+                rows.append({**base,'month':month,'settlementDate':expiry_day,
+                             'class':'stock_options','contract':'TXO','cp':cp,'strike':strike,'shares':50,
+                             'key':f'TXO:{month}:{strike:g}:{cp}','name':f'{label} {strike:,.0f}', **bar(selected)})
     expired = [r for r in previous if r.get('settlementDate') == day]
     if expired:
         settlements = history.read(output/'market-completion/references.json')['settlements']
@@ -163,12 +181,23 @@ def listed_warrant(day, previous, listed, series, get_month):
     return {**row, **quote}
 
 
+def align_calendar(data, cal, status):
+    sessions = data['sessions']
+    latest = sessions[-1]
+    if not cal.is_open(date.fromisoformat(latest['date'])):
+        raise ValueError('Latest session conflicts with the trading calendar')
+    latest['nextSession'] = next_session(cal, latest['date'])
+    data['calendar'] = {**cal.calendar.data, 'version': cal.calendar.version,
+                        'status': status, 'timeZone': 'Asia/Taipei'}
+
+
 def update(output, get_month=warrant_month):
     paper_warrants.prepare_otc(output)
     index = history.read(output/'market-history.json')
     series = history.read(output/'warrant-history/2330.json')
     listed = history.read(output/'warrants-by-underlying/2330.json')['rows']
     cal = SessionCalendar(output)
+    status = history.read(output/'manifest.json', {}).get('calendarStatus', {}).get('status','retained')
     target = output/'paper-market.json'
     data = history.read(target, {'schemaVersion':1, 'sessions':[]})
     sessions = data['sessions']
@@ -198,6 +227,7 @@ def update(output, get_month=warrant_month):
         if day >= paper_warrants.FIRST_DAY:
             session['warrantBook'] = paper_warrants.publish(output, session, sessions[-1] if sessions else None,get=get)
         sessions.append(session)
+        align_calendar(data, cal, status)
         history.save(target, data)
         cursor, day = day, sessions[-1]['nextSession']
     for i in retry:
@@ -206,6 +236,8 @@ def update(output, get_month=warrant_month):
         if repaired != session['warrantBook']:
             session['warrantBook'] = repaired
             history.save(target, data)
+    align_calendar(data, cal, status)
+    history.save(target, data)
     print('Paper trading data through', sessions[-1]['date'])
 
 

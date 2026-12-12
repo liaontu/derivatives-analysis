@@ -1,5 +1,7 @@
 """Repair an unpublished HEAD even when the collector produced no new commit."""
 import json
+from concurrent.futures import ThreadPoolExecutor
+import gzip
 import os
 import subprocess
 import argparse
@@ -33,6 +35,24 @@ def ensure(repository, head, api, now):
         api(f'repos/{repository}/pages/builds', 'POST')
         return f'Pages build requested for {head}; includes recovery after a prior failed or interrupted deployment.'
     return f'Pages already built or building {head}; no duplicate build requested.'
+
+
+def ensure_workflow(repository, head, api=None):
+    api = api or gh_api
+    path = f'repos/{repository}/actions/workflows/insight-pages.yml'
+    runs = api(path + '/runs?head_sha=' + head + '&per_page=6', 'GET') or {}
+    for run in runs.get('workflow_runs', []):
+        if run.get('head_sha') == head and run.get('head_branch') == 'main':
+            if run.get('status') in ('queued','in_progress','pending','waiting','requested'):
+                return f'Publication in progress for {head}.'
+            if run.get('conclusion') == 'success' and successful_deployment(repository,head,api):
+                return f'Already published {head}.'
+            break
+    if api is gh_api:
+        subprocess.run(['gh','workflow','run','insight-pages.yml','--repo',repository,'--ref','main'], check=True)
+    else:
+        api(path+'/dispatches','POST')
+    return f'Requested verified Pages workflow for {head}.'
 
 
 def successful_deployment(repository, head, api):
@@ -120,7 +140,7 @@ def expected_series(root):
     return {p: hashlib.sha256((root / p).read_bytes()).hexdigest() for p in paths}
 
 
-def verify_series(root, repository, head, api=gh_api, fetch=None, attempts=20, sleep=time.sleep):
+def verify_series(root, repository, head, api=gh_api, fetch=None, attempts=20, sleep=time.sleep, workflow=False):
     path = root / 'data/derivatives/check-series-reports.json'
     receipt = json.loads(path.read_text(encoding='utf8')) if path.exists() else {}
     proof = {'commit': head, 'status': 'failure', 'verifiedFiles': [], 'expected': {}}
@@ -136,17 +156,31 @@ def verify_series(root, repository, head, api=gh_api, fetch=None, attempts=20, s
         fetch = fetch or download
         last_error = 'Pages build has not completed for the target commit'
         for attempt in range(attempts):
-            build = api(f'repos/{repository}/pages/builds/latest', 'GET') or {}
+            build = (successful_deployment(repository,head,api) if workflow else
+                     api(f'repos/{repository}/pages/builds/latest', 'GET')) or {}
             if build.get('status') == 'errored' and build.get('commit') == head:
                 build = successful_deployment(repository, head, api) or build
             if build.get('status') == 'built' and build.get('commit') == head:
                 verified = []
                 try:
-                    for file, digest in expected.items():
-                        actual = hashlib.sha256(fetch(base+file+'?revision='+head)).hexdigest()
-                        if actual != digest:
+                    packed = set()
+                    if workflow:
+                        import re
+                        page = fetch(base+'index.html?revision='+head).decode()
+                        release = json.loads(re.search(r'id="release-data">([^<]+)</script>',page)[1])
+                        if release['commit'] != head:
+                            raise ValueError('Waiting for the new edition')
+                        packed = set(release['packed'])
+                    def verify_path(file):
+                        compressed = file.endswith('.json') and file.split('/')[2] in packed
+                        raw = fetch(base+file+('.gz' if compressed else '')+'?revision='+head)
+                        if compressed and raw.startswith(b'\x1f\x8b'):
+                            raw = gzip.decompress(raw)
+                        if hashlib.sha256(raw).hexdigest() != expected[file]:
                             raise ValueError('Published SHA-256 mismatch: '+file)
-                        verified.append(file)
+                        return file
+                    with ThreadPoolExecutor(max_workers=5) as pool:
+                        verified = list(pool.map(verify_path, expected))
                     proof.update(status='verified', verifiedFiles=verified, buildCommit=build['commit'],
                                  verificationBasis=build.get('basis','Pages build API'), deploymentId=build.get('id'))
                     break
@@ -170,14 +204,15 @@ def verify_series(root, repository, head, api=gh_api, fetch=None, attempts=20, s
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
+    parser.add_argument('--workflow', action='store_true')
     parser.add_argument('--verify-series', action='store_true')
     args = parser.parse_args()
     repository = os.environ['GITHUB_REPOSITORY']
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-    message = ensure(repository, head, gh_api, datetime.now(timezone.utc))
+    message = ensure_workflow(repository, head) if args.workflow else ensure(repository, head, gh_api, datetime.now(timezone.utc))
     print(message)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
             summary.write(message + '\n')
     if args.verify_series:
-        raise SystemExit(0 if verify_series(Path('.'), repository, head) else 1)
+        raise SystemExit(0 if verify_series(Path('.'), repository, head, attempts=36, workflow=args.workflow) else 1)

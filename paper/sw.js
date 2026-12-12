@@ -1,5 +1,5 @@
 const prefix = 'paper-replay-' + self.registration.scope + '-';
-const cacheName = prefix + 'v5-independent-account';
+const cacheName = prefix + 'v7-monthly-contracts';
 const assets = ['index.html', 'paper.css', 'app.mjs', 'account.mjs', 'daily.mjs','cloud.mjs','warrants.mjs','history.json', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', ...['engine', 'rules', 'money', 'combinations', 'positions', 'accounting'].map(name => 'engine/' + name + '.js')];
 const urls = new Set(assets.map(path => new URL(path, self.registration.scope).href));

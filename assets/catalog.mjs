@@ -1,6 +1,6 @@
 import {warrantUnderlyings} from './model.mjs';
 
-export async function loadWarrants(load, {underlying = '', code = '', all = false, preview = false, onProgress = () => {}} = {}) {
+export async function loadWarrants(load, {underlying = '', code = '', all = false, preview = false, current = () => true, onProgress = () => {}} = {}) {
   const index = await load('warrant-catalog').catch(() => null);
   if (!Array.isArray(index?.items)) {
     if (preview) return {...await load('warrants-preview'), choices: [], underlying: '', preview: true};
@@ -16,6 +16,7 @@ export async function loadWarrants(load, {underlying = '', code = '', all = fals
     onProgress(0,choices.length);
     await Promise.all(Array.from({length:24},async()=>{
       while(next<choices.length) {
+        if(!current())throw Error("已切換頁面");
         const n=next++, item=choices[n];
         if(!/^[A-Za-z0-9_-]{1,24}$/.test(item.code)) throw Error('Invalid warrant shard');
         const part=await load(`warrants-by-underlying/${item.code}`);

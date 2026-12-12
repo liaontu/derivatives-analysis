@@ -504,7 +504,9 @@ def findings(report):
     result.append({'topic': '個股選擇權價差資料', 'fact': f"{s['date'] or '無資料日'} 收錄 {s['stocks']} 檔標的、{s['pairs']} 組配對；{s['priced']} 組可算收盤價差，{s['quoted']} 組有單向三邊盤末報價。",
                    'reading': '收盤價差是待查線索；缺同步報價、可成交量與完整成本，不能確認可執行套利。'})
     sample = report['events']['followup']
-    result.append({'topic': '先前訊號後續觀察', 'fact': f"本期到觀察終點的先前訊號 {sample['signals']} 筆，可評估 {sample['evaluated']} 筆；報酬中位數 {number(sample['median'], True)}%。",
+    rate = f"{sample['coveragePct']:.2f}%" if sample.get('coveragePct') is not None else '無到期樣本'
+    caution = ' · 樣本不足' if sample['evaluated'] < RULES['minEvaluated'] or sample['distinctSignalDates'] < RULES['minSignalDates'] else ''
+    result.append({'topic': '先前訊號後續觀察', 'fact': f"本期到觀察終點可評估 {sample['evaluated']}／{sample['signals']} 筆，{rate}{caution}。",
                    'reading': '不同規則可能重疊，不相加當作實際交易；缺價不算零報酬。每月才檢討規則，樣本不足維持觀察。'})
     u = panels['us-options']
     rows = {r['contract']: r for r in u['rows']}
@@ -564,6 +566,10 @@ def html_document(report):
         [[r['shortName'],c['category'],number(c['net']),number(c['netChange'])] for r in report['panels']['us-cot-financial']['rows'] for c in r['categories'] if c['category'] in ['assetManager','leveraged']]))
     parts.append(table(['CFE 契約','到期日','結算價','同契約變化'],
         [[r['symbol'],r['expiry'],number(r['price']),number(r['changes']['price'])] for r in report['panels']['us-futures']['rows']]))
+    sample = report['events']['followup']
+    parts.append('<h2>到觀察終點的有效樣本</h2>'+table(['可評估／到期','可評估率%','缺進場','缺退出或到期','僅有效樣本中位數%'],
+        [[f"{sample['evaluated']}/{sample['signals']}", number(sample.get('coveragePct')), sample['counts'].get('missing-entry',0),
+          sample['counts'].get('missing-exit',0), number(sample['median'])]]))
     for key, label in [('period','固定訊號檢查'),('review','近 90 日策略檢討')]:
         if report['events'][key]:
             parts.append('<h2>'+label+'</h2>'+table(['規則','權別','可評估／觸發','有效日期','中位數%','正報酬%','平均%','平均減1點','平均減3點','缺漏／未到期'],

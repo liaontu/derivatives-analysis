@@ -1,14 +1,24 @@
+import {pairedReport} from './evidence.mjs';
+import {build} from './release.mjs';
 import {esc,fmt,finite,toCSV} from './model.mjs';
 const signed=v=>finite(v)?`${v>0?'+':''}${fmt(v,2)}`:'—';
 const pct=v=>finite(v)?signed(v)+'%':'—';
 export const flowStreak=v=>!finite(v)?'—':v===0?'持平／中斷':`${v>0?'連買':'連賣'}${Math.abs(v)===5?'≥':''}${Math.abs(v)}日`;
 export function researchRows(data,market,horizon,phase){return (data?.rows||[]).filter(r=>r.market===market&&r.horizon===Number(horizon)&&r.phase===phase);}
 export function createStockInstitutional({load,table,tr,select,metric}) {
-  const state={date:'',market:'TWSE',query:'',page:0,horizon:'5',phase:'all'};let shown=[];
+  const state={date:'',market:'TWSE',query:'',page:0,horizon:'5',phase:'all'};let shown=[],pairExport;
   async function researchPage(){
     const data=await load('stock-institutional-research').catch(()=>null);
     if(!data?.rules)return '<p class="notice warning">法人歷史研究尚未完成；沒有以零或示範結果代替。</p>';
     const rows=researchRows(data,state.market,state.horizon,state.phase);
+    let common='';
+    pairExport=null;
+    try {
+      const doc=await load(build?'paired-events':'stock-institutional-research/outcomes');
+      if(doc.asOf!==data.asOf)throw Error('事件日期不一致');
+      const pairs=pairedReport(doc,rows,state,table,tr);
+      common=pairs.html;pairExport=pairs.save;
+    }catch(e){common='<p class="notice warning">共同樣本未通過核對。'+esc(e.message)+'</p>'}
     const labels=Object.fromEntries(data.strategies.map(r=>[r.id,r.name]));
     const details=data.recentEvents.filter(e=>e.market===state.market).slice(0,20).map(e=>{const o=e.outcomes[state.horizon];return tr([esc(e.date),esc(e.code+' '+e.name),esc(labels[e.rule]),esc(e.warrant?.code||'未選到對應放量權證'),`${esc(o.entryDate)} → ${esc(o.exitDate)}`,pct(o.stockPct),pct(o.warrantPct),esc(e.inputRevised?'來源修訂，排除統計':o.status)]);});
     return `<section class="panel"><h2>法人連買賣與權證放量：歷史事件回測</h2><p>訊號期間 ${esc(data.start)}～${esc(data.asOf)} · ${data.analysisDays} 個分析資料日 · 分段界線 ${esc(data.splitDate)}</p><p><a href="#stock-institutional">返回法人每日觀察 →</a> · <a href="#series-report">日報、週報、月報 →</a></p>
@@ -16,6 +26,7 @@ export function createStockInstitutional({load,table,tr,select,metric}) {
       ${data.missingVolumeDates?.length?`<p class="notice warning">這些日期缺權證量價日報，無法建立放量確認訊號：${esc(data.missingVolumeDates.join('、'))}。單純法人連買仍可觀察現股。</p>`:''}
       <div class="filters">${select('si-market','市場',['TWSE','TPEX'],state.market,v=>v==='TWSE'?'上市':'上櫃')}${select('si-horizon','基準後觀察期',['1','3','5'],state.horizon,v=>v+' 個交易日')}${select('si-phase','歷史區段',['all','early','later'],state.phase,v=>({all:'全期間',early:'前段（歷史）',later:'後段（歷史）'}[v]))}</div>
       <div class="metrics">${metric('已保存事件',fmt(data.events),'全市場、四個固定規則；同股同規則七交易日去重')}${metric('分析資料日',fmt(data.analysisDays),`另含基準日，共 ${data.days} 個資料日`)}${metric('來源變動排除',fmt(data.revisedEvents),'原事件保留，修訂者不混入主統計')}</div>
+      ${common}
       ${table(['固定規則','候選／訊號日','股／證／配對有效','現股價格變動中位數','權證價格變動中位數','現股符合方向比例','等待／缺價／跨界','樣本狀態'],rows.map(r=>tr([esc(r.label),`${r.events}／${r.signalDates}`,`${r.stockSamples}／${r.warrantSamples}／${r.pairedSamples}`,pct(r.stockMedianPct),pct(r.warrantMedianPct),pct(r.stockDirectionShare),`${r.statuses.pending||0}／${r.statuses['missing-prices']||0}／${r.statuses['boundary-excluded']||0}`,esc(r.sampleStatus)])))}
       <details><summary>逐項缺漏：各規則原始狀態計數</summary>${table(['規則','狀態／筆數'],rows.map(r=>tr([esc(r.label),Object.entries(r.statuses).map(([k,v])=>esc(k)+': '+fmt(v)).join('；')])))}<p>stock-only／warrant-only 代表只有一側價格可用；paired 為兩側皆有價格。候選含等待或排除，分段統計另列跨界數。</p></details>
       <h3>最近事件核對（本市場最多 20 筆，未套用分段篩選）</h3>${table(['訊號日','標的','規則','權證','基準 → 觀察日','現股變化','權證變化','狀態'],details)}
@@ -50,6 +61,7 @@ export function createStockInstitutional({load,table,tr,select,metric}) {
        <details><summary>來源、涵蓋與缺漏</summary><p>未收錄標的 ${data.coverage.missingStocks.length} 檔：${esc(data.coverage.missingStocks.join('、')||'無')}；前期 ${esc(prev?.date||'尚無')}。前日比較須對齊交易日；五日累計缺一日即留空，連續買賣最多回看五日。</p><p>首次保存 ${esc(data.firstRecordedAt||'舊版未保存')}；${esc(data.acquisitionMode||'舊版')}，名錄日期 ${esc(data.membership?.date||'舊版未保存')}。<a href="data/derivatives/stock-institutional-backfill.json">補抓逐日涵蓋</a></p><ul>${data.limitations.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${data.sources.map(s=>`<p><a href="${esc(s.url)}">${esc(s.market)} 官方日報</a> · ${s.rows} 檔 · SHA-256 <code>${esc(s.sha256)}</code></p>`).join('')}</details></section>`;
     },
     bind(render){
+      document.getElementById('export-pairs')?.addEventListener('click',pairExport);
       for(const [id,key] of [['si-day','date'],['si-market','market'],['si-horizon','horizon'],['si-phase','phase']])document.getElementById(id)?.addEventListener('change',e=>{state[key]=e.target.value;state.page=0;render();});
       document.getElementById('si-search')?.addEventListener('click',()=>{state.query=document.getElementById('si-query').value;state.page=0;render();});
       for(const [id,step] of [['si-prev',-1],['si-next',1]])document.getElementById(id)?.addEventListener('click',()=>{state.page+=step;render();});

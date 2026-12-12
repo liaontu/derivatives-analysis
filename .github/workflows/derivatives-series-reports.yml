@@ -13,8 +13,9 @@ on:
         description: 'Run as if on this Taipei date (YYYY-MM-DD); blank = today'
         default: ''
 permissions:
+  actions: write
   contents: write
-  pages: write
+  pages: read
   deployments: read
 concurrency:
   group: derivatives-daily
@@ -24,7 +25,7 @@ jobs:
   reports:
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,7 +70,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python automation/derivatives/ensure_pages.py --verify-series
+        run: python automation/derivatives/ensure_pages.py --workflow --verify-series
       - name: Publish verification evidence
         run: |
           git add data/derivatives/check-series-reports.json
@@ -81,7 +82,7 @@ jobs:
       - name: Publish verification receipt
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python automation/derivatives/ensure_pages.py
+        run: python automation/derivatives/ensure_pages.py --workflow
       - name: Fail explicitly when generation or publication failed
         if: steps.derivative_series.outcome == 'failure' || steps.series.outcome == 'failure' || steps.publication.outcome == 'failure'
         run: exit 1

@@ -32,10 +32,24 @@ export function renderPeriod(analysis,{table,tr}){
     (methods?`<p class="period-methods">判讀口徑與公司行動依據：${methods}</p>`:'')+
     analysis.sections.map(s=>`<section class="panel period-analysis"><h2>${esc(s.title)}</h2><p>${esc(s.note)}</p>${table(s.headers,s.rows.map(r=>tr(r.map(esc))))}</section>`).join('');
 }
+export function followupPanel(s,rules={}) {
+  if(!s) return '';
+  const fraction=s.signals?(100*s.evaluated/s.signals).toFixed(2)+'%':'無到期樣本';
+  const min=rules.minEvaluated||30, days=rules.minSignalDates||20;
+  const limited=!(s.evaluated>=min && s.distinctSignalDates>=days);
+  const reasons={'missing-entry':'缺進場價','missing-exit':'缺退出價或到期','pending':'未到觀察日'};
+  const exclusions=Object.entries(s.counts||{}).filter(([k])=>k!=='evaluated')
+    .map(([k,v])=>esc(reasons[k]||k)+' '+n(v)+' 筆').join(' · ');
+  return '<div class="notice '+(limited?'warning':'')+'"><strong>到觀察終點可評估 '+n(s.evaluated)+'／'+n(s.signals)+' · '+fraction+
+    (limited?' · 樣本不足，僅供觀察':' · 僅供歷史檢驗')+'</strong><br>排除 '+n(s.signals-s.evaluated)+' 筆　'+exclusions+
+    '<details><summary>查看有效樣本的報酬與限制</summary>有效訊號日 '+n(s.distinctSignalDates)+' 天，僅 '+n(s.evaluated)+' 筆的報酬中位數為 '+pct(s.median)+
+    '。月度規則檢討分組門檻為 '+min+' 筆及 '+days+' 個訊號日，不把合併樣本當作策略排名或前瞻績效。</details></div>';
+}
+
 export function renderDerivativeReport(r,{table,tr,metric}){
   const panels=r.panels||{}, panel=name=>panels[name]||{rows:[]};
   const period=r.kind==='daily'?r.periodEnd:r.periodStart+'～'+r.periodEnd;
-  const notes=r.findings.map(f=>`<article class="derivative-finding"><h3>${esc(f.topic)}</h3><p>${esc(f.fact)}</p><p class="muted">${esc(f.reading)}</p></article>`).join('');
+  const notes=r.findings.filter(f=>f.topic!=="先前訊號後續觀察").map(f=>`<article class="derivative-finding"><h3>${esc(f.topic)}</h3><p>${esc(f.fact)}</p><p class="muted">${esc(f.reading)}</p></article>`).join('');
   const inst=['futures-institutional','options-institutional'].flatMap(name=>panel(name).rows.map(x=>tr([
     (name==='futures-institutional'?'大台':'臺指選擇權 '+cp(x.cp))+'<small>'+esc(x.investor)+'</small>',
     esc(panel(name).date||'—'),n(x.longOi),n(x.shortOi),signed(x.netOi),signed(x.changes?.netOi)+'<small>基準 '+esc(panel(name).baseDate||'缺資料')+'</small>'])));
@@ -52,9 +66,9 @@ export function renderDerivativeReport(r,{table,tr,metric}){
   const warning=coverage.length?`<p class="notice warning">${coverage.length} 項來源缺少本期資料、日期未齊或本次收集異常；下方逐項列出。數值不代表全期間完整。</p>`:'';
   return `<section class="panel derivative-summary"><div class="panel-head"><h2>${esc(r.title)}</h2><span class="tag">${esc(statuses[r.status]||r.status)}</span></div>
     <p class="coverage">報告期間 ${esc(period)} · 第 ${n(r.revision)} 版 · 保存時間 ${esc(taipeiTime(r.generatedAt))}（台北）</p>${warning}
-    <div class="derivative-findings">${notes}</div>
+    ${completed?"":followupPanel(e.followup,r.rules)}<div class="derivative-findings">${notes}</div>
     <div class="metrics mobile-secondary" data-mobile-label="資料範圍與有效樣本">${summaryMetrics}</div>
-    <p class="report-actions"><a class="text-link" href="data/derivatives/derivative-reports/${esc(r.id)}.html" target="_blank" rel="noopener">開啟完整報告／列印</a> · <a href="data/derivatives/derivative-reports/${esc(r.id)}.html" download>下載 HTML</a> · <a href="data/derivatives/derivative-reports/${esc(r.id)}.json" download>下載 JSON</a></p></section>
+    <p class="report-actions"><button id="dr-print">列印本頁與樣本限制</button> <a class="text-link"  href="data/derivatives/derivative-reports/${esc(r.id)}.html" target="_blank" rel="noopener">原版報告</a> · <a href="data/derivatives/derivative-reports/${esc(r.id)}.html" download>下載原版 HTML</a> · <a href="data/derivatives/derivative-reports/${esc(r.id)}.json" download>下載原版 JSON</a><small>封存原版保留當時的摘要格式，解讀時請搭配本頁的可評估率。</small></p></section>
     ${renderFcmMonthly(r.fcmMonthly,{table,tr})}
     ${renderPeriod(r.periodAnalysis,{table,tr})}
     ${(r.supplementSections||[]).map(s=>`<section class="panel"><h2>${esc(s.title)}</h2><p>${esc(s.note)}</p>${table(s.headers,s.rows.map(row=>tr(row.map(v=>v===null?'—':esc(v)))))}</section>`).join('')}
@@ -99,12 +113,26 @@ export function createDerivativeReports(deps){
     const requested=query.get('report')||'',choices=reportChoices(index,kind,requested,state.archived);
     const check=index.checks?.[kind];
     const error=requested&&!choices.items.some(i=>i.id===requested)?'<p class="notice warning">指定報告不存在或格式不符，以下顯示可用版本。</p>':'';
-    const controls=`<section class="panel"><div class="filters">${deps.select('dr-kind','報告週期',Object.keys(kinds),kind,k=>kinds[k])}${deps.select('dr-report','報告期間與版本',choices.items.map(i=>i.id),choices.chosen,id=>{const i=choices.items.find(x=>x.id===id);return i.periodStart+'～'+i.periodEnd+' · 第 '+i.revision+' 版'+(i.archiveState==='superseded'?'（封存）':'');})}<label><input type="checkbox" id="dr-archived" ${state.archived?'checked':''}>顯示修訂前版本</label></div><details><summary>更新排程與修訂規則</summary><p>${esc(index.schedule)}</p></details><p>最後檢查 ${esc(taipeiTime(check?.checkedAt))}（台北）；${check?.status==='retained'?'產生失敗，保留先前版本':'報告依實際資料日保存'}。</p>${check?.error?'<p class="notice warning">'+esc(check.error)+'</p>':''}${error}</section>`;
+    const latest=index.items.find(i=>i.id===index.latest?.[kind]);
+    const daily=index.items.find(i=>i.id===index.latest?.daily);
+    const newer=kind==='weekly'&&daily?.periodEnd>latest?.periodEnd;
+    const periodNote=newer?'<p class="notice">最新週報截至 '+esc(latest.periodEnd)+'，日報已至 '+esc(daily.periodEnd)+'。尚未見後續週報，請以週報實際涵蓋期間為準。</p>':'';
+    const controls=periodNote+`<section class="panel"><div class="filters">${deps.select('dr-kind','報告週期',Object.keys(kinds),kind,k=>kinds[k])}${deps.select('dr-report','報告期間與版本',choices.items.map(i=>i.id),choices.chosen,id=>{const i=choices.items.find(x=>x.id===id);return i.periodStart+'～'+i.periodEnd+' · 第 '+i.revision+' 版'+(i.archiveState==='superseded'?'（封存）':'');})}<label><input type="checkbox" id="dr-archived" ${state.archived?'checked':''}>顯示修訂前版本</label></div><details><summary>更新排程與修訂規則</summary><p>${esc(index.schedule)}</p></details><p>最後檢查 ${esc(taipeiTime(check?.checkedAt))}（台北）；${check?.status==='retained'?'產生失敗，保留先前版本':'報告依實際資料日保存'}。</p>${check?.error?'<p class="notice warning">'+esc(check.error)+'</p>':''}${error}</section>`;
     if(!choices.chosen)return controls+'<p class="notice warning">本週期尚無可用報告。</p>';
     const report=await deps.load('derivative-reports/'+choices.chosen);
-    return controls+renderDerivativeReport(report,deps);
+    const prior=index.items.filter(i=>i.kind===kind && i.periodEnd===report.periodEnd && i.revision<report.revision && validDerivativeReportId(i.id)).sort((a,b)=>b.revision-a.revision)[0];
+    let diff='';
+    if(prior) {
+      const old=await deps.load('derivative-reports/'+prior.id).catch(()=>null);
+      if(old){
+        const changed=report.sources.filter(s=>{const other=old.sources.find(o=>o.id===s.id);return !other||['status','date','sha256','missingDates'].some(k=>JSON.stringify(other[k])!==JSON.stringify(s[k]));});
+        diff='<details class="panel"><summary>與第 '+prior.revision+' 版比較</summary><p>變更來源（日期、缺日、狀態或雜湊）　'+(changed.map(s=>esc(s.label)).join('、')||'未見差異')+'</p><p>有效樣本 '+n(old.events?.followup?.evaluated)+' → '+n(report.events?.followup?.evaluated)+' 筆。'+esc(report.revisionReason)+'</p><a href="#derivative-report?kind='+kind+'&report='+prior.id+'">查看前版</a></details>';
+      }
+    }
+    return controls+diff+renderDerivativeReport(report,deps);
   }
   function bind(rerender){
+    document.getElementById('dr-print')?.addEventListener('click',()=>window.print());
     document.getElementById('dr-kind')?.addEventListener('change',e=>{location.hash='derivative-report?kind='+encodeURIComponent(e.target.value);});
     document.getElementById('dr-report')?.addEventListener('change',e=>{
       const item=lastIndex?.items.find(i=>i.id===e.target.value);

@@ -121,11 +121,37 @@ def decode(raw):
     return [{ALIASES.get(k, k): v for k, v in row.items()} for row in rows]
 
 
+class _Arriving:
+    """Source for gzip.GzipFile that never waits for a full block of compressed bytes.
+
+    GzipFile asks for 128 KiB at a time and HTTPResponse.read() blocks until
+    that much is in, so a slow compressed stream ran far past the deadline
+    before read_response looked at the clock again. This hands over what one
+    network read delivered and checks the deadline before each of them.
+    """
+    def __init__(self, response, deadline):
+        self.response, self.deadline = response, deadline
+
+    def read(self, size=-1):
+        size = 65536 if size is None or size < 0 else size
+        data = b''
+        # gzip parses its header and trailer from reads of a few bytes, which
+        # must come back whole; a block request returns once 64 bytes are in.
+        while len(data) < min(size, 64):
+            if time.monotonic() >= self.deadline:
+                raise TimeoutError('Public source total download deadline exceeded')
+            piece = self.response.read1(size - len(data))
+            if not piece:
+                break
+            data += piece
+        return data
+
+
 def read_response(response, max_bytes, deadline):
     encoding = response.headers.get('Content-Encoding', 'identity').lower().strip()
     if encoding not in ('gzip', 'identity', ''):
         raise ValueError('Unsupported response encoding')
-    reader = gzip.GzipFile(fileobj=response) if encoding == 'gzip' else response
+    reader = gzip.GzipFile(fileobj=_Arriving(response, deadline)) if encoding == 'gzip' else response
     parts, size = [], 0
     while True:
         if time.monotonic() >= deadline:

@@ -5,9 +5,9 @@ on:
     - cron: '23 0,3,8,10,12,14 * * *'
   workflow_dispatch:
 permissions:
-  actions: read
+  actions: write
   contents: write
-  pages: write
+  pages: read
   deployments: read
 concurrency:
   group: derivatives-daily
@@ -158,7 +158,7 @@ jobs:
       - name: Ensure GitHub Pages is published
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python automation/derivatives/ensure_pages.py
+        run: python automation/derivatives/ensure_pages.py --workflow
       - name: Report incomplete mobile trading prices
         if: steps.paper_daily.outcome == 'failure'
         run: exit 1

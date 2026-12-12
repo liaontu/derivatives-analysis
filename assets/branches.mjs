@@ -79,7 +79,10 @@ export function createWarrantBranches({ load, table, tr, select, dateTag, signed
     $('wb-branch').addEventListener('keydown', e => { if (e.key === 'Enter') filter(); });
     $('wb-export').addEventListener('click', () => {
       const fields = [['code', '權證代碼'], ['name', '權證名稱'], ['date', '資料日'], ['branchCode', '分點代碼'], ['branchName', '分點名稱'], ['side', '排行方向'], ['rank', '名次'], ['buy', '買進'], ['sell', '賣出'], ['net', '買賣超'], ['unit', '單位'], ['completeBranchCoverage', '是否全部分點'], ['source', '來源']];
-      const url = URL.createObjectURL(new Blob([toCSV(exportRows, fields)], { type: 'text/csv;charset=utf-8' }));
+      const scope=JSON.parse(document.getElementById('content').dataset.scope||'{}');
+      fields.push(['scopeDate','覆蓋統計日'],['all','全追蹤核對'],['stocks','個股追蹤有排行'],['marketScope','全市場個股有排行'],['volumeScope','已知成交量涵蓋']);
+      const exported=exportRows.map(r=>({...r,scopeDate:scope.date,all:scope.all,stocks:scope.stocks,marketScope:scope.market,volumeScope:scope.volume}));
+      const url = URL.createObjectURL(new Blob([toCSV(exported, fields)], { type: 'text/csv;charset=utf-8' }));
       const a = document.createElement('a'); a.href = url; a.download = `warrant-ranking-${exportCode}-${exportDay}-partial.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
   }
