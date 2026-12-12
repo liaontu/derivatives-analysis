@@ -1,10 +1,11 @@
+import {matchesName} from './model.mjs';
 import { taiwanFreshnessMessage, esc, fmt, finite, warrantCp, daysUntil, toCSV } from './model.mjs';
 import {loadWarrants} from './catalog.mjs';
 
 export const branchSourceUrl = code => /^\d{5}[0-9A-Z]$/.test(code) ? `https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco_${code}_1.djhtm` : null;
 export function filterRankings(rows, query = '', side = '') {
   const q = query.trim().toLowerCase();
-  return rows.filter(r => (!side || r.side === side) && (!q || `${r.branchCode} ${r.branchName}`.toLowerCase().includes(q)));
+  return rows.filter(r => (!side || r.side === side) && (!q || matchesName(r.branchName,q) || `${r.branchCode} ${r.branchName}`.toLowerCase().includes(q)));
 }
 export function comparisonLabel(day) {
   if (day?.rankingState === 'no_trade') return '同日官方成交量為 0 張，來源明示查無分點明細；記錄為當日無成交。未建立任何分點零值，歷史排行仍保留。';
@@ -33,7 +34,7 @@ export function createWarrantBranches({ load, table, tr, select, dateTag, signed
     const code = requested === null ? (index.items.find(i => i.code === '081105')?.code || index.items[0]?.code) : invalid ? null : requested;
     const selected = index.items.find(i => i.code === code);
     const query = state.query.trim().toLowerCase();
-    const items = index.items.filter(i => !query || `${i.code} ${i.name} ${i.underlying} ${i.underlyingName}`.toLowerCase().includes(query));
+    const items = index.items.filter(i => !query || matchesName(i.name,query) || matchesName(i.underlyingName,query) || `${i.code} ${i.name} ${i.underlying} ${i.underlyingName}`.toLowerCase().includes(query));
     state.page = Math.max(0, Math.min(state.page, Math.ceil(items.length / 15) - 1));
     let detail = invalid ? empty('權證代碼格式錯誤：' + (requested || '（空白）') + '。請輸入六碼權證代號，未載入其他權證。') : '';
     exportRows = [];

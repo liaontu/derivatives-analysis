@@ -1,0 +1,70 @@
+/* Language controls are available at every breakpoint and independent of menus. */
+button[data-language-switch]{
+ display:inline-flex;align-items:center;justify-content:center;gap:.36rem;
+ border:1px solid #b3cfca;background:#f5fcf9;color:#125c58;border-radius:8px;
+ min-height:40px;line-height:1.3;padding:7px 12px;font:600 14px/1.4 system-ui,sans-serif;cursor:pointer;white-space:nowrap
+}
+button[data-language-switch]::before{
+ content:"";width:16px;height:16px;flex:none;
+ background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23125c58' stroke-width='1.6'%3E%3Ccircle cx='10' cy='10' r='8.5'/%3E%3Cellipse cx='10' cy='10' rx='3.6' ry='8.5'/%3E%3Cpath d='M1 10h18'/%3E%3C/svg%3E")
+}
+button[data-language-switch]:hover{background:#dcf4ef}
+:where(button,a,summary,select,input,[tabindex]):focus-visible{outline:3px solid #1073b5;outline-offset:3px}
+.mast{flex-wrap:wrap;gap:8px}
+.mast [data-language-switch]{margin-left:auto}
+main>nav [data-language-switch]{margin-inline-end:12px}
+html:lang(en) :is(h1,h2,h3,.brand,.page-heading,.eyebrow,summary){letter-spacing:normal;line-height:1.28}
+html:lang(en) :is(.card,.metric,.filters label,.page-heading>*,.panel,article){min-width:0}
+html:lang(en) :is(h1,h2,h3,summary,button,label,article p,dd,.coverage,.note,details,figcaption){overflow-wrap:anywhere}
+html:lang(en) .brand small{display:none}
+html:lang(en) .sidebar .brand{font-size:17px;gap:8px}
+html:lang(en) .sidebar a[data-nav],html:lang(en) .nav-group summary{height:auto;white-space:normal;line-height:1.4}
+html:lang(en) .sidebar a[data-nav]{padding-block:9px}
+html:lang(en) .page-heading h1{font-size:clamp(25px,2.5vw,36px)}
+html:lang(en) :is(button,select,input){max-width:100%}
+html:lang(en) .tools{flex-shrink:0}
+html:lang(en) .tools .tag{white-space:nowrap}
+html:lang(en) table :is(td,th){line-height:1.45}
+html:lang(en) table th{white-space:normal;min-width:6rem}
+html:lang(en) table th:first-child{min-width:7.5rem}
+html:lang(en) .mast .brand{font-size:16px}
+@media(max-width:1250px){
+ .topbar>span{display:none}
+ .topbar{justify-content:space-between}
+}
+@media(max-width:720px){
+ .topbar,.tools{gap:6px}
+ .topbar .tools a.tag{display:none}
+ .topbar button[data-language-switch],.topbar #terms-open,.topbar #search-open{padding:7px 9px;min-height:42px}
+ html:lang(en) .mast .brand{max-width:calc(100% - 100px);flex-wrap:wrap}
+ html:lang(en) .mast .slash{display:none}
+ html:lang(en) table :is(th,td):first-child{max-width:36vw;white-space:normal;overflow-wrap:anywhere}
+ html:lang(en) table th:first-child{min-width:6rem}
+}
+@media(max-width:470px){
+ .topbar{padding-inline:10px}
+ .topbar button[data-language-switch]::before,.topbar #search-open kbd{display:none}
+ .topbar #search-open{line-height:1.25;gap:6px;min-width:0}
+ html:lang(en) .topbar #search-open svg{display:none}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*::before,*::after{transition-duration:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+@media print{button[data-language-switch]{display:none}}
+
+html:lang(en) .filters label{grid-template-columns:minmax(0,1fr);min-width:min(175px,100%);max-width:100%}
+html:lang(en) .filters label.check,html:lang(en) .filters label:has(input[type=checkbox]){
+ display:flex;white-space:normal;align-items:center;gap:7px;min-width:min(185px,100%);flex:1 1 200px
+}
+html:lang(en) .filters input[type=checkbox]{width:18px;flex:none}
+html:lang(en) .panel-head{flex-wrap:wrap}
+html:lang(en) #content :is(.filters,.panel-head,.panel-head>*):not(.table-wrap){min-width:0;max-width:100%}
+html:lang(en) #content .panel-head .tag{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+html:lang(en) .filters label.search{min-width:min(215px,100%)}
+html:lang(en) .coverage a{margin-inline-start:.35em}
+html:lang(en) :is(.mobile-disclosure,.mobile-disclosure>summary,.panel,form){min-width:0;max-width:100%;white-space:normal}
+html:lang(en) .filters :is(select,input:not([type=checkbox])){min-width:0;width:100%}
+@media (max-width:600px){
+ html:lang(en) #content .filters label{flex:1 1 100%;min-width:0;max-width:100%}
+ html:lang(en) .filters{width:100%;min-width:0;flex-wrap:wrap}
+ html:lang(en) .filters button{white-space:normal;line-height:1.4}
+ html:lang(en) #content .tag{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+}

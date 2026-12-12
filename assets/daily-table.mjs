@@ -1,3 +1,4 @@
+import {matchesName} from './model.mjs';
 import { taiwanFreshnessMessage, esc, fmt, finite, tradePrice, priceStatus, warrantUnderlyings, resolveWarrantUnderlying, warrantCp, warrantStyle, daysUntil, taipeiToday, toCSV } from './model.mjs';
 import {loadWarrants} from './catalog.mjs';
 import { change } from './watch.mjs';
@@ -77,7 +78,7 @@ export function filterObservations(rows, filters) {
   const query = (filters.search || '').trim().toLowerCase();
   const sort = Object.hasOwn(observationSorts, filters.sort) ? filters.sort : 'volume';
   const key = sort.replace('-asc', ''), asc = ['days', 'strike', 'pricePct-asc'].includes(sort);
-  return rows.filter(r => (!filters.active || !r.stopped) && (!filters.cp || r.cp === filters.cp) && (!filters.paired || r.peer) && (!query || `${r.code} ${r.name}`.toLowerCase().includes(query))).sort((a, b) => {
+  return rows.filter(r => (!filters.active || !r.stopped) && (!filters.cp || r.cp === filters.cp) && (!filters.paired || r.peer) && (!query || matchesName(r.name,query) || `${r.code} ${r.name}`.toLowerCase().includes(query))).sort((a, b) => {
     const av = key === 'spread' && finite(a.spread) ? Math.abs(a.spread) : a[key], bv = key === 'spread' && finite(b.spread) ? Math.abs(b.spread) : b[key];
     if (!finite(av)) return !finite(bv) ? a.code.localeCompare(b.code) : 1;
     if (!finite(bv)) return -1;

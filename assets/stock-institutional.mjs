@@ -1,3 +1,4 @@
+import {matchesName} from './model.mjs';
 import {pairedReport} from './evidence.mjs';
 import {build} from './release.mjs';
 import {esc,fmt,finite,toCSV} from './model.mjs';
@@ -42,7 +43,7 @@ export function createStockInstitutional({load,table,tr,select,metric}) {
       const data=await load('stock-institutional/'+day),before=new Map((prev?.rows||[]).map(r=>[r.market+':'+r.code,r]));
       const trends=await load('stock-institutional-trends/'+day).catch(()=>null);
       const query=state.query.trim();
-      shown=data.rows.filter(r=>r.market===state.market&&(!query||(r.code+' '+r.name).includes(query))).map(r=>({...r,...trends?.rows?.[r.market+':'+r.code]})).sort((a,b)=>Math.abs(b.total)-Math.abs(a.total));
+      shown=data.rows.filter(r=>r.market===state.market&&(!query||matchesName(r.name,query)||r.code.includes(query))).map(r=>({...r,...trends?.rows?.[r.market+':'+r.code]})).sort((a,b)=>Math.abs(b.total)-Math.abs(a.total));
       const paired=shown.filter(r=>finite(r.stockPct)&&finite(r.volumeEligible)&&r.volumeEligible>0);
       const selected=shown.slice(state.page*30,(state.page+1)*30);
       const rows=selected.map(r=>tr([`<a href="#warrants?underlying=${encodeURIComponent(r.code)}">${esc(r.code)} ${esc(r.name)}</a>`,pct(r.stockPct),

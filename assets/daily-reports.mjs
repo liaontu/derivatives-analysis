@@ -1,3 +1,4 @@
+import {matchesName} from './model.mjs';
 import {esc, finite, fmt, toCSV} from './model.mjs';
 
 const delta = (a,b) => finite(a) && finite(b) ? a-b : null;
@@ -140,7 +141,7 @@ export function createReports({load,table,tr,select,metric}) {
     const stocks = report.stocks;
     const eligible = stocks.reduce((n,s)=>n+s.eligible,0), total = stocks.reduce((n,s)=>n+s.total,0);
     const call = stocks.reduce((n,s)=>n+s.call,0), put = stocks.reduce((n,s)=>n+s.put,0);
-    const ranked = stocks.filter(s=>s.eligible>=Number(state.min) && (s.code.includes(state.query) || s.name.includes(state.query)))
+    const ranked = stocks.filter(s=>s.eligible>=Number(state.min) && (s.code.includes(state.query) || matchesName(s.name,state.query)))
       .sort((a,b)=>(state.sort==='rate' ? (rowRate(b) ?? -1)-(rowRate(a) ?? -1) : hits(b)-hits(a)) || hits(b)-hits(a) || a.code.localeCompare(b.code));
     const selected = ranked.find(s=>s.code===state.stock) || ranked[0];
     const size=25;

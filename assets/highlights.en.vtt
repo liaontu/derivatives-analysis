@@ -1,0 +1,76 @@
+WEBVTT
+
+1
+00:00:00.006 --> 00:00:04.671
+Breaking those cumulative moves into 24
+daily observations,
+
+2
+00:00:04.671 --> 00:00:08.671
+we see stocks and futures moved in the
+same direction on 22 days.
+
+3
+00:00:08.671 --> 00:00:13.461
+That suggests a high degree of
+synchronization in daily moves.
+
+4
+00:00:13.461 --> 00:00:19.556
+It cannot tell us who got the news first
+or whether today's futures
+
+5
+00:00:19.556 --> 00:00:26.064
+predict tomorrow's stocks. We'll measure that
+next-day relationship separately.
+
+6
+00:00:33.331 --> 00:00:40.696
+Here, daily changes in TAIEX futures and stocks
+had a correlation of 0.987, close to one.
+
+7
+00:00:40.696 --> 00:00:45.716
+When we compare today's futures move with
+the next session's stock move,
+
+8
+00:00:45.716 --> 00:00:50.646
+the correlation is just 0.024. The two
+calculations
+
+9
+00:00:50.646 --> 00:00:56.024
+measure same-day and next-day
+relationships respectively.
+
+10
+00:00:56.674 --> 00:01:01.794
+This result has clear limits. We have
+only 23 next-day observations,
+
+11
+00:01:01.794 --> 00:01:05.246
+all from the same market environment. A
+near-zero correlation
+
+12
+00:01:05.246 --> 00:01:10.020
+shows little evidence of a linear next-
+day relationship in this sample.
+
+13
+00:01:10.020 --> 00:01:15.384
+It cannot rule out every futures
+strategy. To test predictive power,
+
+14
+00:01:15.384 --> 00:01:18.664
+we need a longer period, rules fixed in
+advance
+
+15
+00:01:18.664 --> 00:01:21.533
+and fresh data that played no part in
+designing the test.

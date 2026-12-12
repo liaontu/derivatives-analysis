@@ -1,9 +1,10 @@
+import {matchesName} from './model.mjs';
 import { esc, fmt, finite, warrantCp, daysUntil, toCSV, taipeiToday, taiwanFreshnessMessage } from './model.mjs';
 
 export const focusLabels = { all: '全部觀察項目', both: '價差異常＋量增', 'spread-anomaly': '價差異常（Z 值）', 'volume-surge': '成交量明顯增加', 'wide-spread': '價差較大（未達異常判定）' };
 export function filterFocus(rows, kind = 'all', search = '') {
   const query = search.trim().toLowerCase();
-  return rows.filter(r => (kind === 'all' || (kind === 'both' ? r.tags.includes('spread-anomaly') && r.tags.includes('volume-surge') : r.tags.includes(kind))) && (!query || [r.code, r.name, r.underlying, r.underlyingName].join(' ').toLowerCase().includes(query)));
+  return rows.filter(r => (kind === 'all' || (kind === 'both' ? r.tags.includes('spread-anomaly') && r.tags.includes('volume-surge') : r.tags.includes(kind))) && (!query || matchesName(r.name,query) || matchesName(r.underlyingName,query) || [r.code, r.name, r.underlying, r.underlyingName].join(' ').toLowerCase().includes(query)));
 }
 const number = (n, unit = '', digits = 2) => finite(n) ? `${fmt(n, digits)}${unit}` : '—';
 const signed = n => finite(n) ? `<span class="${n > 0 ? 'positive' : n < 0 ? 'negative' : ''}">${n > 0 ? '+' : ''}${fmt(n, 2)}%</span>` : '—';

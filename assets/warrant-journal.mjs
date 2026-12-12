@@ -1,3 +1,4 @@
+import {matchesName} from './model.mjs';
 import {esc, finite, fmt, taipeiTime, toCSV} from './model.mjs';
 
 export const signalLabels = {volume:'成交量放大',spread:'Z 值異常',buy:'分點持續買超',sell:'分點持續賣超','to-buy':'分點賣超轉買超','to-sell':'分點買超轉賣超'};
@@ -9,7 +10,7 @@ const labels = tags => (tags||[]).map(t=>signalLabels[t]||t).join('、');
 export function filterJournal(rows, query='', tag='all', cp='all') {
   const q=query.trim().toLocaleLowerCase();
   return rows.filter(r=>(cp==='all'||r.cp===cp) && (tag==='all'||r.tags?.includes(tag)) &&
-    (!q || [r.code,r.name,r.underlying,r.underlyingName,r.branchCode,r.branchName].some(v=>String(v||'').toLocaleLowerCase().includes(q))));
+    (!q || [r.code,r.name,r.underlying,r.underlyingName,r.branchCode,r.branchName].some(v=>matchesName(v,q))));
 }
 export function heatRanking(stocks) {
   return stocks.filter(s=>s.eligible>=10 && s.call+s.put>0)

@@ -467,6 +467,6 @@ async function render() {
 }
 installSearch(load);
 $('.skip').addEventListener('click', event => { event.preventDefault(); $('#main').focus(); $('#main').scrollIntoView(); });
-window.addEventListener('hashchange', () => { state.quotePage = 0; window.scrollTo(0, 0); render(); });
+window.addEventListener('hashchange', () => { state.quotePage = 0; window.scrollTo(0, 0); render(); document.getElementById("main")?.focus({preventScroll:true}); });
 $('#refresh').addEventListener('click', async () => { if(build){location.reload();return;} $('#refresh').disabled = true; cache.clear(); manifest = null; state.futuresDate = undefined; state.optionsDate = undefined; delete state['cot-futuresDate']; delete state['cot-combinedDate']; await render(); $('#refresh').disabled = false; });
 render();

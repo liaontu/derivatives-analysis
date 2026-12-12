@@ -1,3 +1,4 @@
+import {matchesName} from './model.mjs';
 import { taiwanFreshnessMessage, esc, fmt, finite, priceStatus, tradePrice, resolveWarrantUnderlying, warrantCp, warrantStyle, toCSV, chartFrames, chartGutter } from './model.mjs';
 import {loadWarrants} from './catalog.mjs';
 
@@ -85,7 +86,7 @@ export function createDailyWatch({ load, table, tr, select, metric, dateTag, emp
     state.branchDay = branchDays.some(d => d.date === state.branchDay) ? state.branchDay : branchDays[0]?.date || '';
     const dayIndex = branchDays.findIndex(d => d.date === state.branchDay);
     const day = branchDays[dayIndex], prev = dayIndex >= 0 ? branchDays[dayIndex + 1] : null;
-    const comparisons = compareBranches(day, prev).filter(r => !state.branch || `${r.code} ${r.name}`.toLowerCase().includes(state.branch.toLowerCase()));
+    const comparisons = compareBranches(day, prev).filter(r => !state.branch || matchesName(r.name,state.branch) || `${r.code} ${r.name}`.toLowerCase().includes(state.branch.toLowerCase()));
     const limit = Number(state.limit);
     csv = rows.filter(r => r[0] <= state.day).slice(-limit).map(r => {
       const movement = quoteComparison(rows, r[0]);

@@ -1,3 +1,4 @@
+import {matchesName} from './model.mjs';
 import { esc, fmt, finite } from './model.mjs';
 import {dailyPanel, evidencePanel, reportTime} from './report-evidence.mjs';
 
@@ -29,10 +30,10 @@ export function resolveStock(underlyings, query) {
   const q = String(query || '').trim();
   if (!q) return { error: '' };
   const upper = q.toUpperCase();
-  const exact = underlyings.find(u => u.code.toUpperCase() === upper) || underlyings.find(u => u.name === q);
+  const exact = underlyings.find(u => u.code.toUpperCase() === upper) || underlyings.find(u => matchesName(u.name,q,true));
   if (exact) return { stock: exact };
   const prefix = underlyings.filter(u => u.code.toUpperCase().startsWith(upper) || u.name.startsWith(q));
-  const matches = prefix.length ? prefix : underlyings.filter(u => u.code.toUpperCase().includes(upper) || u.name.includes(q));
+  const matches = prefix.length ? prefix : underlyings.filter(u => u.code.toUpperCase().includes(upper) || matchesName(u.name,q));
   if (matches.length === 1) return { stock: matches[0] };
   if (!matches.length) return { error: `本期報告裡沒有「${q}」；可能該標的在期間內沒有掛牌權證。` };
   return { error: `「${q}」符合 ${matches.length} 個標的（${matches.slice(0, 5).map(u => `${u.code} ${u.name}`).join('、')}${matches.length > 5 ? '…' : ''}），請輸入完整代號。` };

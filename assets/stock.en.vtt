@@ -1,0 +1,454 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.255
+TSMC fell 4.69% in a day as foreign
+investors continued to sell.
+
+2
+00:00:04.255 --> 00:00:08.775
+Yet two call warrants closed higher. What
+does this mean?
+
+3
+00:00:08.775 --> 00:00:14.461
+It is too soon to call a turnaround.
+Using data from that day,
+
+4
+00:00:14.461 --> 00:00:19.775
+we'll look at the stock, institutions,
+warrants and past signals.
+
+5
+00:00:20.389 --> 00:00:27.048
+We used closing data from November 6,
+2026. Produced November 8.
+
+6
+00:00:27.048 --> 00:00:33.003
+These are closing observations. We
+aligned the institutional,
+
+7
+00:00:33.003 --> 00:00:37.933
+stock and warrant data to the same
+trading day. This week
+
+8
+00:00:37.933 --> 00:00:42.281
+means the five trading days from November
+2 through 6.
+
+9
+00:00:42.895 --> 00:00:47.387
+The underlying shares are TSMC stock.
+Institutional flows
+
+10
+00:00:47.387 --> 00:00:50.795
+show net trading by foreign investors,
+investment trusts and dealers.
+
+11
+00:00:50.795 --> 00:00:55.310
+Warrants are linked to the stock and have
+an expiry date.
+
+12
+00:00:55.310 --> 00:01:00.709
+We can view all three datasets together.
+Each answers a different question.
+
+13
+00:01:00.709 --> 00:01:05.241
+Prices show outcomes. Institutional flows
+and volume give us clues to follow.
+
+14
+00:01:05.855 --> 00:01:10.356
+First, the stock. TSMC fell from the
+previous close of NT$2,240
+
+15
+00:01:10.356 --> 00:01:16.642
+to NT$2,135, a drop of NT$105 or 4.69%.
+
+16
+00:01:16.642 --> 00:01:22.852
+Each point marks a close. We compare it
+with the previous trading day.
+
+17
+00:01:22.852 --> 00:01:25.179
+If data are missing, we never skip over
+that day.
+
+18
+00:01:25.793 --> 00:01:32.074
+TSMC closed lower each day for all five
+sessions that week.
+
+19
+00:01:32.074 --> 00:01:35.526
+From the previous Friday's NT$2,370
+close,
+
+20
+00:01:35.526 --> 00:01:40.943
+the stock lost about 9.92% by Friday.
+This helps us see
+
+21
+00:01:40.943 --> 00:01:47.383
+whether November 6 continued a trend or
+was a sudden one-day move.
+
+22
+00:01:47.997 --> 00:01:52.280
+On November 6, foreign investors sold a
+net 22.84 million shares.
+
+23
+00:01:52.280 --> 00:01:57.763
+Investment trusts bought a net 4.67 million.
+Net buying means buys exceed sales.
+
+24
+00:01:57.763 --> 00:02:03.766
+Net selling means the reverse. These
+figures count shares, not dollars.
+
+25
+00:02:03.766 --> 00:02:07.320
+Separating the two groups shows their
+trades went in opposite directions.
+
+26
+00:02:07.934 --> 00:02:12.237
+Investment trusts were net buyers every
+day that week,
+
+27
+00:02:12.237 --> 00:02:18.839
+buying a net 17.15 million shares.
+Foreigners sold for five straight days,
+
+28
+00:02:18.839 --> 00:02:23.212
+with net sales of about 81.41 million
+shares. Their views may differ.
+
+29
+00:02:23.212 --> 00:02:28.543
+The figures cannot tell us who is right. We
+can track whether the gap persists.
+
+30
+00:02:29.157 --> 00:02:34.540
+Dealers report proprietary trades and hedges
+separately. Hedges manage risk.
+
+31
+00:02:34.540 --> 00:02:41.487
+They need not imply a directional view. One
+branch may serve many clients.
+
+32
+00:02:41.487 --> 00:02:48.102
+A category or branch name cannot identify
+a particular large investor.
+
+33
+00:02:48.716 --> 00:02:54.941
+Calls usually provide upside exposure. Puts
+can provide downside exposure.
+
+34
+00:02:54.941 --> 00:03:00.079
+Time to expiry, terms, volatility and
+quotes also affect warrant prices.
+
+35
+00:03:00.079 --> 00:03:02.084
+Even if the stock moves as expected,
+
+36
+00:03:02.084 --> 00:03:07.209
+the warrant may behave differently. Stock
+direction alone is insufficient.
+
+37
+00:03:07.823 --> 00:03:12.087
+We recorded 1,273 warrants linked to TSMC
+that day.
+
+38
+00:03:12.087 --> 00:03:15.265
+Of those, 607 had enough history for
+volume comparisons.
+
+39
+00:03:15.265 --> 00:03:19.969
+184 calls and 16 puts met the volume
+spike threshold.
+
+40
+00:03:19.969 --> 00:03:24.879
+For warrants with missing data, we cannot
+rule out a volume spike.
+
+41
+00:03:25.493 --> 00:03:29.219
+We require at least 100 lots traded that
+day
+
+42
+00:03:29.219 --> 00:03:35.047
+and twice the average of the five
+previous sessions, excluding today.
+
+43
+00:03:35.047 --> 00:03:40.983
+Higher volume means more activity. Every
+trade has a buyer and a seller.
+
+44
+00:03:40.983 --> 00:03:44.363
+Volume alone cannot establish a shared
+bullish view.
+
+45
+00:03:44.977 --> 00:03:50.961
+We chose two calls traded that day with
+the same issuer and expiry.
+
+46
+00:03:50.961 --> 00:03:55.778
+We'll call them A and B. Codes are on
+screen. A closed at NT$0.51
+
+47
+00:03:55.778 --> 00:04:01.721
+and B at NT$0.16. B's lower price alone
+does not make it a better value.
+
+48
+00:04:02.335 --> 00:04:08.772
+A rose from NT$0.36 to NT$0.51, up about
+41.67%.
+
+49
+00:04:08.772 --> 00:04:15.960
+B rose from NT$0.13 to NT$0.16, up about
+23.08%.
+
+50
+00:04:15.960 --> 00:04:19.322
+We checked these figures against the TWSE
+daily trading report.
+
+51
+00:04:19.322 --> 00:04:24.152
+Divergence warrants a closer look. It
+does not establish arbitrage.
+
+52
+00:04:24.766 --> 00:04:30.141
+The strike is the price set by the
+contract. A's was NT$2,510.
+
+53
+00:04:30.141 --> 00:04:36.294
+B's was NT$3,765. TSMC closed at
+NT$2,135.
+
+54
+00:04:36.294 --> 00:04:39.534
+B's strike was farther from the stock
+price. With different terms,
+
+55
+00:04:39.534 --> 00:04:44.844
+we cannot directly compare NT$0.16 and
+NT$0.51.
+
+56
+00:04:45.458 --> 00:04:50.601
+The exercise ratios also differ. A's was
+0.003 and B's was 0.03.
+
+57
+00:04:50.601 --> 00:04:54.119
+That affects how many underlying shares
+each warrant represents.
+
+58
+00:04:54.119 --> 00:05:00.674
+Even TSMC warrants from the same issuer
+can have very different terms.
+
+59
+00:05:00.674 --> 00:05:03.119
+Consider both the strike and exercise
+ratio when comparing prices.
+
+60
+00:05:03.733 --> 00:05:08.961
+Both are American-style warrants expiring
+April 7, 2027.
+
+61
+00:05:08.961 --> 00:05:14.307
+Trading ends April 1. American-style warrants
+allow exercise during a set period.
+
+62
+00:05:14.307 --> 00:05:19.035
+European-style warrants follow the expiry
+terms. Exercise and settlement
+
+63
+00:05:19.035 --> 00:05:23.431
+depend on the issue documents. Check more
+than the warrant name.
+
+64
+00:05:24.045 --> 00:05:28.555
+A's final published bid and ask were
+NT$0.48 and NT$0.51.
+
+65
+00:05:28.555 --> 00:05:34.322
+B's were NT$0.16 and NT$0.17. The spread
+can add to trading costs.
+
+66
+00:05:34.322 --> 00:05:38.407
+This closing snapshot cannot guarantee
+the next execution price.
+
+67
+00:05:38.407 --> 00:05:41.473
+A rise in the closing price is no
+assurance of realized profit.
+
+68
+00:05:42.087 --> 00:05:47.995
+The stock fell, institutions diverged and
+both warrants rose on higher volume.
+
+69
+00:05:47.995 --> 00:05:53.733
+To explain why, we need intraday quotes,
+trade times and volatility data.
+
+70
+00:05:53.733 --> 00:05:59.212
+Leave the cause open. Record questions and
+revisit them with fresh data.
+
+71
+00:05:59.826 --> 00:06:05.295
+For a historical example, take three days of net
+foreign buying and a call volume spike.
+
+72
+00:06:05.295 --> 00:06:11.439
+This sample covers qualifying TWSE stocks. It
+is separate from today's TSMC case.
+
+73
+00:06:11.439 --> 00:06:17.865
+Set the rule first, then examine prices to
+avoid cherry-picking outcomes.
+
+74
+00:06:18.479 --> 00:06:25.803
+Use the next session's close as the baseline
+and look five sessions beyond it.
+
+75
+00:06:25.803 --> 00:06:31.636
+Leave missing prices blank. Count the same
+stock and rule once in seven sessions.
+
+76
+00:06:31.636 --> 00:06:38.557
+This price study excludes intraday
+executions and full trading costs.
+
+77
+00:06:39.171 --> 00:06:43.582
+We recorded 413 events, with 325 usable
+stock observations
+
+78
+00:06:43.582 --> 00:06:48.658
+and 185 usable warrant observations. 88
+had yet to reach the end date.
+
+79
+00:06:48.658 --> 00:06:53.645
+The median is the middle of a sorted list.
+The stock median was about −2.95%.
+
+80
+00:06:53.645 --> 00:06:58.635
+The warrant median was about −14.74%.
+Prices can still fall after a signal.
+
+81
+00:06:59.249 --> 00:07:05.181
+The sample sizes differ. Comparing medians
+alone cannot rank performance.
+
+82
+00:07:05.181 --> 00:07:11.514
+The window spans about a month. Stocks share
+market effects. Prices are unadjusted.
+
+83
+00:07:11.514 --> 00:07:16.221
+Consider possible survivorship bias and
+gaps alongside these results.
+
+84
+00:07:16.835 --> 00:07:22.979
+Next session, will foreigners keep
+selling while trusts buy?
+
+85
+00:07:22.979 --> 00:07:26.635
+Will TSMC's close change its recent
+trend?
+
+86
+00:07:26.635 --> 00:07:30.852
+Will the two warrants' prices, volume and
+quotes continue to diverge?
+
+87
+00:07:30.852 --> 00:07:33.740
+Write down the questions first, then
+answer them with new data.
+
+88
+00:07:34.354 --> 00:07:39.214
+We saw different signals on the same day.
+Start by aligning dates.
+
+89
+00:07:39.214 --> 00:07:44.862
+Separate prices, volume and institutional flows.
+Check terms and historical samples.
+
+90
+00:07:44.862 --> 00:07:49.896
+See the article and website for data,
+sources and coverage gaps.
+
+91
+00:07:49.896 --> 00:07:53.300
+Save this study and compare it with the
+next update.

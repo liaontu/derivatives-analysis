@@ -1,3 +1,4 @@
+import {matchesName} from './model.mjs';
 import {build} from './release.mjs';
 import {downloadRows} from './evidence.mjs';
 import {esc,finite,fmt,taipeiTime,toCSV} from './model.mjs';
@@ -8,7 +9,7 @@ const rate=(n,d)=>d?fmt(n/d*100,1)+'%':'—';
 export function filterSignals(items,{mode='research',group='all',scope='representative',query=''}={}) {
   const q=query.trim().toLocaleLowerCase();
   return items.filter(e=>e.mode===mode&&(group==='all'||e.group===group)&&(scope==='all'||e.representative)&&
-    (!q||[e.underlying,e.underlyingName,e.hint.branchCode,e.hint.branchName,...e.legs.flatMap(l=>[l.code,l.name])].some(v=>String(v||'').toLocaleLowerCase().includes(q))));
+    (!q||[e.underlying,e.underlyingName,e.hint.branchCode,e.hint.branchName,...e.legs.flatMap(l=>[l.code,l.name])].some(v=>matchesName(v,q))));
 }
 export const horizonResult=(event,horizon)=>event.results.find(r=>r.horizon===Number(horizon));
 const roleName=(group,key)=>key==='stock'?'現股':group==='both'?(key==='a'?'認購腿':'認售腿'):group.startsWith('roll-')?(key==='a'?'賣超舊權證':'買超新權證'):'買超權證';

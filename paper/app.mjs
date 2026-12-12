@@ -1,3 +1,4 @@
+const confirmAction = message => window.confirm(globalThis.insightLanguage?.text(message) ?? message);
 import {practiceMarket, openLedger} from './account.mjs';
 import {fetchDaily,replayJournal} from './daily.mjs';
 import {cloudRequest, exportJournal} from './cloud.mjs';
@@ -184,7 +185,7 @@ function products() {
 function showWarrants() {
   const term = $('warrant-query').value.trim().toUpperCase(), venue = $('warrant-venue').value;
   const matches = warrantItems.filter(([code,name,market,underlying,label]) => (!venue || market === venue) &&
-    (!term || [code,name,underlying,label].some(v => String(v || '').toUpperCase().includes(term))));
+    (!term || [code,name,underlying,label,globalThis.insightLanguage?.alias(name),globalThis.insightLanguage?.alias(label)].some(v => String(v || '').toUpperCase().includes(term))));
   const size = 12, offset = pageIndex * size;
   $('warrant-count').textContent = matches.length ? '共 ' + fmt(matches.length) + ' 檔，顯示第 ' + (offset + 1) + ' 至 ' + Math.min(matches.length,offset + size) + ' 檔' : '找不到符合的權證。';
   $('warrant-prev').disabled = pageIndex === 0;
@@ -380,7 +381,7 @@ $('import-file').addEventListener('change', async event => {
         const next=await fetchDaily(rules,{journal});
         if(!next.online || !next.market.calendarOK)throw Error('行情或日曆未核實，無法還原。');
         const restored=replayJournal(journal,next.feed,rules);
-        if(!confirm('已重算 '+journal.commands.length+' 筆操作至 '+restored.lastProcessed+'，淨值 NT$'+fmt(summary(restored).equity)+'。要還原至空白本機帳戶嗎？')){
+        if(!confirmAction('已重算 '+journal.commands.length+' 筆操作至 '+restored.lastProcessed+'，淨值 NT$'+fmt(summary(restored).equity)+'。要還原至空白本機帳戶嗎？')){
           notify('已取消還原。');return;
         }
         record=await ledger(version,()=>restored);
@@ -390,7 +391,7 @@ $('import-file').addEventListener('change', async event => {
       }finally{busy=false;render();}
       return;
     }
-    if (confirm('將 ' + journal.commands.length + ' 筆操作匯入目前的私人雲端帳戶？')) await change(null, false, {action:'import', journal});
+    if (confirmAction('將 ' + journal.commands.length + ' 筆操作匯入目前的私人雲端帳戶？')) await change(null, false, {action:'import', journal});
   } catch (error) { notify(error.message, true); }
 });
 $('advance').addEventListener('click', () => daily ? refreshDaily().then(ok => { if (ok) notify('已核對每日行情至 ' + market.latest + '。'); }) : change(a => {
@@ -402,7 +403,7 @@ $('advance').addEventListener('click', () => daily ? refreshDaily().then(ok => {
   }).join('、') + '。' : '本日無成交。');
 }));
 $('restart').addEventListener('click', () => {
-  if (confirm('重新開始會清除這個模擬帳戶的委託、持倉與損益，並恢復 100 萬元。確定重新開始？')) change(() => '已重新開始練習。', true);
+  if (confirmAction('重新開始會清除這個模擬帳戶的委託、持倉與損益，並恢復 100 萬元。確定重新開始？')) change(() => '已重新開始練習。', true);
 });
 addEventListener('hashchange', navigate);
 navigate();

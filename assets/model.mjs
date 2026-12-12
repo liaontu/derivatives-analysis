@@ -22,7 +22,7 @@ export function warrantUnderlyings(rows) {
 export function resolveWarrantUnderlying(choices, query) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return null;
-  const matches = choices.filter(r => [r.code, r.name, r.label].some(v => v.toLowerCase() === q));
+  const matches = choices.filter(r => [r.code, r.name, r.label, globalThis.insightLanguage?.alias(r.name)||'', globalThis.insightLanguage?.text(r.label)||''].some(v => v.toLowerCase() === q));
   return matches.length === 1 ? matches[0].code : null;
 }
 export function filterUSMarkets(rows, query = '') {
@@ -52,7 +52,7 @@ export function filterWarrants(rows, filters, today = taipeiToday()) {
     const days = daysUntil(r.expiry, today), last = daysUntil(r.lastTrade, today);
     if (filters.active !== false && ((days !== null && days < 0) || (last !== null && last < 0))) return false;
     if (filters.underlying && String(r.underlying) !== filters.underlying) return false;
-    if (query && ![r.code, r.name, r.underlying, r.underlyingName].join(' ').toLowerCase().includes(query)) return false;
+    if (query && ![r.code, r.name, r.underlying, r.underlyingName, globalThis.insightLanguage?.alias(r.name), globalThis.insightLanguage?.alias(r.underlyingName)].join(' ').toLowerCase().includes(query)) return false;
     if (filters.market && r.market !== filters.market || filters.cp && r.cp !== filters.cp) return false;
     if (filters.style && warrantStyle(r.style) !== (filters.style === 'unknown' ? '未提供／未識別' : filters.style)) return false;
     if (Number(filters.minVolume) > 0 && (!finite(r.volume) || r.volume < Number(filters.minVolume))) return false;
@@ -86,7 +86,7 @@ export function previousOi(history, current, row) {
   return { date: prev?.date, change: finite(row.netOi) && finite(item?.netOi) ? row.netOi - item.netOi : null };
 }
 export function toCSV(rows, fields) {
-  const cell = v => '"' + String(v ?? '').replace(/^[=+@\t\r]/, c => "'" + c).replace(/"/g, '""') + '"';
+  const cell = v => '"' + String(globalThis.insightLanguage?.text(v) ?? v ?? '').replace(/^[=+@\t\r]/, c => "'" + c).replace(/"/g, '""') + '"';
   return '\uFEFF' + [fields.map(f => cell(f[1])).join(','), ...rows.map(r => fields.map(f => cell(r[f[0]])).join(','))].join('\r\n');
 }
 // Each chart is drawn at three widths and the stylesheet shows whichever fits its container, so axis labels stay readable on phones and in two-column layouts.
@@ -94,3 +94,11 @@ export const chartSizes = [{ cls: 'chart-l', width: 700, font: 11 }, { cls: 'cha
 // Room for right-aligned axis labels: about 0.6em per character plus padding.
 export const chartGutter = (labels, font, floor = 30) => Math.max(floor, Math.ceil(Math.max(0, ...labels.map(s => String(s).length)) * font * .6 + 10));
 export const chartFrames = draw => `<div class="chart">${chartSizes.map(draw).join('')}</div>`;
+
+// Preserve the original identifiers in data and orders while accepting the displayed name.
+export function matchesName(value,query,exact=false) {
+  const needle=String(query??'').trim().toLowerCase();
+  if(!needle)return !exact;
+  const includes=word=>exact?word.toLowerCase()===needle:word.toLowerCase().includes(needle);
+  return includes(String(value??'')) || includes(globalThis.insightLanguage?.alias(value)||'');
+}

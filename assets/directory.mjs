@@ -1,3 +1,4 @@
+import {matchesName} from './model.mjs';
 import {esc,fmt,finite,toCSV} from './model.mjs';
 import {branchSourceUrl} from './branches.mjs';
 import {matchedSpot, costPanel, bindCostPanel} from './warrant-costs.mjs';
@@ -59,7 +60,7 @@ export function createDirectory({load,table,tr,empty}){
     const el=id=>document.getElementById(id);
     const find=async()=>{
       const q=el('wi-input').value.trim(),ix=await load('stock-warrant-directory');
-      const hits=ix.items.filter(g=>g.code===q||g.name===q);
+      const hits=ix.items.filter(g=>g.code===q||matchesName(g.name,q,true));
       if(hits.length===1){location.hash=href(hits[0].code);return}
       if(idOK(q)){const key=(await load('warrant-code-index')).codes?.[q];if(ix.items.some(g=>g.code===key)){location.hash=href(key,q);return}}
       el('wi-error').textContent='不在本次個股權證名錄，請輸入完整代碼或公司名稱。';

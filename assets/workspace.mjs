@@ -103,10 +103,10 @@ export function installSearch(load) {
             link('#daily-watch?code='+q,'每日量價與籌碼 → '+q),link('#warrant-branches?code='+q,'分點排行 → '+q));
         }
       }
-      for (const r of items.filter(r=>r.label.toUpperCase().includes(q)).slice(0,6)) {
+      for (const r of items.filter(r=>r.label.toUpperCase().includes(q)||globalThis.insightLanguage?.alias(r.name).toUpperCase().includes(q)).slice(0,6)) {
         if (!safe(r.code)) continue;
         results.push(link('#warrants?underlying='+r.code,r.label+'　'+fmt(r.count)+' 檔權證'));
-        if (r.code===q || r.name===q) results.push(link('#warrant-daily?underlying='+r.code,'個股觀察表 → '+r.code),link('#warrant-directory?underlying='+r.code,'發行與分點 → '+r.code),link('#warrant-spreads?underlying='+r.code,'價差觀察 → '+r.code));
+        if (r.code===q || r.name===q || globalThis.insightLanguage?.alias(r.name).toUpperCase()===q) results.push(link('#warrant-daily?underlying='+r.code,'個股觀察表 → '+r.code),link('#warrant-directory?underlying='+r.code,'發行與分點 → '+r.code),link('#warrant-spreads?underlying='+r.code,'價差觀察 → '+r.code));
       }
       if(id===serial)matches.innerHTML=[...results,...pageResults].join('')||'<p>沒有相符的標的、代碼或功能。權證名稱可用全市場篩選查詢。</p>'+link('#warrants?all=full','查看全市場');
     } catch {if(id===serial)matches.innerHTML=pageResults.join('')+'<p>暫時無法讀取名錄，請稍後重試。</p>';}

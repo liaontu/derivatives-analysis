@@ -8,6 +8,7 @@ import os
 import re
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 
 # Only analysis shards read by the site loader. Keep direct APIs, HTML, media,
@@ -147,6 +148,9 @@ def media_html(path):
     html = path.read_text(encoding='utf-8')
     icon = '../../paper/icon-192.png' if path.parent.name!='media' else '../paper/icon-192.png'
     html = html.replace('<meta charset="utf-8">', f'<meta charset="utf-8"><link rel="icon" href="{icon}">', 1)
+    prefix = '../' if path.parent.name=='media' else '../../'
+    html = html.replace('<meta charset="utf-8">', f'<meta charset="utf-8"><link rel="stylesheet" href="{prefix}assets/language.css"><script type="module" src="{prefix}assets/i18n.mjs"></script>', 1)
+    html = html.replace('<main><nav aria-label="返回導覽">','<main><nav aria-label="返回導覽"><button type="button" lang="en" data-language-switch>English</button>',1)
     if '<video' not in html:
         return html
     def subtitles(match):
@@ -160,7 +164,8 @@ def media_html(path):
                 'vertical-highlights.mp4':'highlights-captions.vtt'}.get(source[1])
         if not name or not (path.parent/name).is_file():
             return block
-        return block.replace('</video>', f'<track kind="captions" src="{name}" srclang="zh-Hant" label="繁體中文" default></video>')
+        clip = 'highlights' if source[1]=='vertical-highlights.mp4' else 'cross' if source[1]=='full-video.mp4' else 'stock'
+        return block.replace('</video>', f'<track kind="captions" src="{name}" srclang="zh-Hant" label="繁體中文" default><track kind="captions" src="{prefix}assets/{clip}.en.vtt" srclang="en" label="English (translated)"></video>')
     html = re.sub(r'<video[^>]*>.*?</video>', subtitles, html, flags=re.S)
     return html.replace('</h1>', '</h1><p>衍生視界收錄的 FlowScope 市場研究專題。圖卡與影片依製作時的行情整理，最新資料請回分析站核對。</p>', 1)
 
@@ -211,6 +216,7 @@ def build(source, target):
                         report['packedFiles'] += 1
                         continue
                 shutil.copyfile(path, dest)
+        subprocess.run(['node', str(source/'scripts/english_reports.mjs'), str(out/'data/derivatives')], check=True)
         for key, value in extra_views(data):
             raw = encode(value)
             (out/'data/derivatives'/(key+'.json')).write_bytes(raw)
@@ -223,7 +229,8 @@ def build(source, target):
             groups[group] = digest(raw)
             (out/'checks'/(group+'.json')).write_bytes(raw)
         revision = digest(encode(groups))[:16]
-        critical = ['assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs',
+        critical = ['assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
+                    'assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs',
                     'paper/index.html','paper/daily.mjs','paper/app.mjs']
         manifest = dict(revision=revision, packed=sorted(PACK), groups=groups, commit=os.environ.get('GITHUB_SHA'),
                         entrypoints={p:digest((out/p).read_bytes()) for p in critical})

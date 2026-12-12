@@ -1,0 +1,750 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:06.090
+Stocks fell. Foreign futures shorts grew,
+yet call open interest rose.
+
+2
+00:00:06.090 --> 00:00:11.790
+Together, these numbers can suggest
+conflicting conclusions.
+
+3
+00:00:11.790 --> 00:00:17.305
+We compare prices, volume and positions
+over the same period
+
+4
+00:00:17.305 --> 00:00:22.219
+to separate what we know from what needs
+further study.
+
+5
+00:00:22.869 --> 00:00:29.639
+Our study runs from October 1 to November 6,
+using September 30 as the baseline.
+
+6
+00:00:29.639 --> 00:00:36.034
+Across these 24 trading days, we use the
+November TAIEX futures contract.
+
+7
+00:00:36.034 --> 00:00:42.099
+We avoid splicing contract months. Stocks and
+futures close at different times,
+
+8
+00:00:42.099 --> 00:00:48.847
+so daily relationships cannot establish an
+executable arbitrage opportunity.
+
+9
+00:00:49.497 --> 00:00:55.602
+First, prices. The TAIEX fell 17.18% over
+the period.
+
+10
+00:00:55.602 --> 00:01:00.087
+November TAIEX futures lost 17.96%.
+
+11
+00:01:00.087 --> 00:01:04.402
+Both lines show cumulative percentage
+changes from the same baseline
+
+12
+00:01:04.402 --> 00:01:09.377
+so different starting prices won't distort the
+comparison. The lines move together.
+
+13
+00:01:09.377 --> 00:01:15.956
+Both cash and futures markets reflected
+broad weakness over this period.
+
+14
+00:01:16.606 --> 00:01:21.271
+Breaking those cumulative moves into 24
+daily observations,
+
+15
+00:01:21.271 --> 00:01:25.271
+we see stocks and futures moved in the
+same direction on 22 days.
+
+16
+00:01:25.271 --> 00:01:30.061
+That suggests a high degree of
+synchronization in daily moves.
+
+17
+00:01:30.061 --> 00:01:36.156
+It cannot tell us who got the news first
+or whether today's futures
+
+18
+00:01:36.156 --> 00:01:42.664
+predict tomorrow's stocks. We'll measure that
+next-day relationship separately.
+
+19
+00:01:43.314 --> 00:01:48.629
+Grouping observations by calendar week
+reveals gains in early October,
+
+20
+00:01:48.629 --> 00:01:53.079
+followed by several weaker weeks. From
+November 2 through 6,
+
+21
+00:01:53.079 --> 00:01:59.574
+the TAIEX fell 12.19% and TAIEX futures
+fell 12.17%.
+
+22
+00:01:59.574 --> 00:02:02.469
+The number of trading days can vary from
+week to week.
+
+23
+00:02:02.469 --> 00:02:09.613
+Weekly returns start at the previous week's last
+trading day, regardless of session count.
+
+24
+00:02:10.263 --> 00:02:16.553
+Now consider drawdown. The highest close
+in the period came on October 6.
+
+25
+00:02:16.553 --> 00:02:18.368
+By November 6,
+
+26
+00:02:18.368 --> 00:02:23.698
+the TAIEX was 20.31% below that closing
+high.
+
+27
+00:02:23.698 --> 00:02:28.568
+This measures a different loss from the
+decline since late September.
+
+28
+00:02:28.568 --> 00:02:35.432
+We know the peak only in hindsight. It
+was no advance signal to sell.
+
+29
+00:02:36.082 --> 00:02:41.262
+Was the decline concentrated in a few
+large companies?
+
+30
+00:02:41.262 --> 00:02:46.826
+We excluded stocks with corporate actions
+or missing start or end prices.
+
+31
+00:02:46.826 --> 00:02:53.036
+Most remaining stocks on both TWSE and
+TPEx fell.
+
+32
+00:02:53.036 --> 00:02:57.632
+Weakness was evident in the TAIEX
+
+33
+00:02:57.632 --> 00:03:01.419
+and across most common stocks eligible
+for comparison.
+
+34
+00:03:02.069 --> 00:03:07.694
+The median price change among TWSE stocks
+was −10.40%.
+
+35
+00:03:07.694 --> 00:03:12.161
+For TPEx stocks it was −11.81%. To find
+the median,
+
+36
+00:03:12.161 --> 00:03:16.949
+we rank the changes for all stocks and
+take the middle value.
+
+37
+00:03:16.949 --> 00:03:22.414
+Large companies carry no extra weight
+here, unlike in a market-cap index.
+
+38
+00:03:22.414 --> 00:03:28.447
+These measures complement each other. The
+median is no portfolio return.
+
+39
+00:03:29.097 --> 00:03:33.562
+As losses accelerated in the final week,
+trading also picked up.
+
+40
+00:03:33.562 --> 00:03:39.392
+Average daily stock turnover rose 11.27%
+week on week.
+
+41
+00:03:39.392 --> 00:03:45.927
+Average daily volume in November TAIEX
+futures rose 66.82%.
+
+42
+00:03:45.927 --> 00:03:52.557
+The weeks had different session counts,
+so we compare daily averages.
+
+43
+00:03:52.557 --> 00:03:58.036
+Stock turnover and futures contract
+counts remain separate.
+
+44
+00:03:58.686 --> 00:04:06.680
+A sell-off on high volume may reflect stop-
+loss orders, hedges or new positions.
+
+45
+00:04:06.680 --> 00:04:14.521
+Volume cannot distinguish these motives.
+Every trade has two sides.
+
+46
+00:04:14.521 --> 00:04:21.486
+Volume alone cannot tell us whether large
+investors sold to retail buyers.
+
+47
+00:04:21.486 --> 00:04:29.065
+To study new exposure, examine open interest
+and positions by investor group.
+
+48
+00:04:29.715 --> 00:04:37.095
+Foreign net shorts in TAIEX futures grew
+from about 78,200 contracts
+
+49
+00:04:37.095 --> 00:04:41.185
+to nearly 100,000. Over the same period,
+
+50
+00:04:41.185 --> 00:04:47.380
+net longs held by investment trusts rose
+from about 73,800 to 90,400.
+
+51
+00:04:47.380 --> 00:04:52.090
+The two groups' positions diverged.
+
+52
+00:04:52.090 --> 00:04:56.493
+The chart gives exact counts using the
+same TAIEX futures product.
+
+53
+00:04:57.143 --> 00:05:03.268
+Foreign investors and investment trusts
+each represent many accounts.
+
+54
+00:05:03.268 --> 00:05:08.318
+We cannot fully match these totals to their
+stocks, other futures and options.
+
+55
+00:05:08.318 --> 00:05:11.848
+An increase in foreign net shorts tells
+us about aggregate positioning.
+
+56
+00:05:11.848 --> 00:05:17.248
+It cannot prove every foreign investor was
+bearish or that a particular short
+
+57
+00:05:17.248 --> 00:05:19.990
+was hedging a long position in a specific
+stock.
+
+58
+00:05:20.640 --> 00:05:25.785
+The cash market presents a similar
+caution. Among TWSE stocks,
+
+59
+00:05:25.785 --> 00:05:33.355
+501 of the 578 with complete data and net
+foreign buying still fell.
+
+60
+00:05:33.355 --> 00:05:38.715
+The median price change in that group was
+−8.37%.
+
+61
+00:05:38.715 --> 00:05:45.735
+We can compare net buying with prices. It
+cannot guarantee price support.
+
+62
+00:05:45.735 --> 00:05:49.418
+We must include the stocks that fell as
+well as those that rose.
+
+63
+00:05:50.068 --> 00:05:56.003
+We identified this net-buying group only
+after adding up the entire period.
+
+64
+00:05:56.003 --> 00:06:01.023
+In early October, we did not know which
+stocks would qualify.
+
+65
+00:06:01.023 --> 00:06:07.913
+This comparison describes how stocks with
+net foreign buying performed.
+
+66
+00:06:07.913 --> 00:06:12.138
+It does not test whether investors could
+have traded the list at the time
+
+67
+00:06:12.138 --> 00:06:16.356
+or establish that institutional buying
+caused better performance.
+
+68
+00:06:17.006 --> 00:06:21.886
+Now for open interest. Volume counts
+contracts traded during the day.
+
+69
+00:06:21.886 --> 00:06:28.691
+Open interest counts outstanding
+contracts. Every open contract
+
+70
+00:06:28.691 --> 00:06:35.326
+has a long and a short, so a rise cannot mean
+there are more longs than shorts.
+
+71
+00:06:35.326 --> 00:06:39.946
+Look at the contract month, investor
+category
+
+72
+00:06:39.946 --> 00:06:44.904
+and whether positions are rolling into
+the next month.
+
+73
+00:06:45.554 --> 00:06:51.570
+For example, November TAIEX futures open
+interest climbed from over 1,600
+
+74
+00:06:51.570 --> 00:06:57.254
+to more than 125,000 contracts, a
+striking increase.
+
+75
+00:06:57.254 --> 00:07:03.924
+Across all unexpired TAIEX futures
+months, it rose from over 108,000
+
+76
+00:07:03.924 --> 00:07:10.974
+to more than 132,000. As the November
+contract became the front month,
+
+77
+00:07:10.974 --> 00:07:17.201
+it absorbed rolled positions. Some of that
+increase came from existing exposure.
+
+78
+00:07:17.851 --> 00:07:21.282
+Options present a further pitfall.
+
+79
+00:07:21.282 --> 00:07:26.126
+Raw reports may retain open interest for
+contracts that expired that day.
+
+80
+00:07:26.126 --> 00:07:32.821
+We use official settlement dates to exclude
+expired contracts from forward positions
+
+81
+00:07:32.821 --> 00:07:39.841
+while keeping their trading volume. Across
+all 25 dates including the baseline,
+
+82
+00:07:39.841 --> 00:07:44.150
+adjusted call and put counts match the
+official ratio table.
+
+83
+00:07:44.800 --> 00:07:49.790
+Excluding expired contracts, put open
+interest divided by call open interest,
+
+84
+00:07:49.790 --> 00:07:57.085
+often called the put/call ratio, fell
+from 80.57% to 39.73%.
+
+85
+00:07:57.085 --> 00:07:58.630
+Let's look at its two components.
+
+86
+00:07:58.630 --> 00:08:04.145
+Call open interest rose from over 51,000
+to over 106,000 contracts.
+
+87
+00:08:04.145 --> 00:08:09.265
+Put open interest stayed just above
+40,000. The ratio declined
+
+88
+00:08:09.265 --> 00:08:12.139
+as outstanding call positions grew.
+
+89
+00:08:12.789 --> 00:08:16.164
+Looking only at contracts with the same
+November expiry,
+
+90
+00:08:16.164 --> 00:08:23.249
+the put/call ratio also fell, from
+114.62% to 58.72%.
+
+91
+00:08:23.249 --> 00:08:30.819
+Changes in the mix of expiries cannot
+explain the entire move.
+
+92
+00:08:30.819 --> 00:08:38.189
+The ratio cannot tell us who initiated
+purchases or sales of calls.
+
+93
+00:08:38.189 --> 00:08:41.807
+Those two trades have different risk
+exposures.
+
+94
+00:08:42.457 --> 00:08:49.477
+Every call has a buyer and a seller. It
+could be one leg of a spread
+
+95
+00:08:49.477 --> 00:08:55.817
+or a hedge for another position. Without
+linked account-level data,
+
+96
+00:08:55.817 --> 00:09:02.162
+we cannot reconstruct the full strategy. We
+can say call open interest rose.
+
+97
+00:09:02.162 --> 00:09:05.382
+We cannot conclude that everyone was
+bullish
+
+98
+00:09:05.382 --> 00:09:10.436
+or use the low put/call ratio alone to
+predict a rebound.
+
+99
+00:09:11.086 --> 00:09:17.731
+Back to our original question. Do futures
+lead the stock market?
+
+100
+00:09:17.731 --> 00:09:25.096
+Here, daily changes in TAIEX futures and stocks
+had a correlation of 0.987, close to one.
+
+101
+00:09:25.096 --> 00:09:30.116
+When we compare today's futures move with
+the next session's stock move,
+
+102
+00:09:30.116 --> 00:09:35.046
+the correlation is just 0.024. The two
+calculations
+
+103
+00:09:35.046 --> 00:09:40.424
+measure same-day and next-day
+relationships respectively.
+
+104
+00:09:41.074 --> 00:09:46.194
+This result has clear limits. We have
+only 23 next-day observations,
+
+105
+00:09:46.194 --> 00:09:49.646
+all from the same market environment. A
+near-zero correlation
+
+106
+00:09:49.646 --> 00:09:54.420
+shows little evidence of a linear next-
+day relationship in this sample.
+
+107
+00:09:54.420 --> 00:09:59.784
+It cannot rule out every futures
+strategy. To test predictive power,
+
+108
+00:09:59.784 --> 00:10:03.064
+we need a longer period, rules fixed in
+advance
+
+109
+00:10:03.064 --> 00:10:05.933
+and fresh data that played no part in
+designing the test.
+
+110
+00:10:06.583 --> 00:10:13.223
+Now consider individual stocks. TSMC
+shares fell 13.91% over the period.
+
+111
+00:10:13.223 --> 00:10:18.373
+Standard single-stock futures for the
+same contract month fell 15.11%.
+
+112
+00:10:18.373 --> 00:10:25.023
+We can compare prices, bearing in mind
+futures expiry and carrying costs.
+
+113
+00:10:25.023 --> 00:10:32.183
+If closing prices differ, check quote
+times, bid-ask spreads and costs
+
+114
+00:10:32.183 --> 00:10:35.282
+before deciding whether the difference
+could be traded.
+
+115
+00:10:35.932 --> 00:10:40.982
+MediaTek shares and fixed-month stock
+futures both fell about 31%.
+
+116
+00:10:40.982 --> 00:10:46.717
+Unimicron shares and stock futures both lost
+nearly 40%. These examples show
+
+117
+00:10:46.717 --> 00:10:49.127
+that moves in the same direction can
+differ in size.
+
+118
+00:10:49.127 --> 00:10:53.862
+Index futures cannot stand in for every
+individual stock.
+
+119
+00:10:53.862 --> 00:10:58.747
+We chose these examples to illustrate
+comparisons across three markets.
+
+120
+00:10:58.747 --> 00:11:01.989
+They carry no recommendation to buy or
+sell short.
+
+121
+00:11:02.639 --> 00:11:07.924
+Stock options require another check. Of
+26 underlying stocks,
+
+122
+00:11:07.924 --> 00:11:14.789
+16 saw options trades during the period.
+Only seven did on November 6.
+
+123
+00:11:14.789 --> 00:11:22.479
+Unimicron had listed options but no
+regular-session trades in this period.
+
+124
+00:11:22.479 --> 00:11:25.869
+When there is no trade, an old price
+cannot serve as fresh information.
+
+125
+00:11:25.869 --> 00:11:30.449
+A blank record also reveals nothing about
+large investors' plans.
+
+126
+00:11:31.099 --> 00:11:35.224
+We can extend this approach to warrants
+
+127
+00:11:35.224 --> 00:11:42.389
+by matching strikes, exercise ratios,
+time to expiry and actual trades.
+
+128
+00:11:42.389 --> 00:11:48.616
+Branch rankings show trading through brokers.
+They cannot identify every investor.
+
+129
+00:11:48.616 --> 00:11:56.134
+Issuer market making needs separate labels.
+We added no new warrant totals here
+
+130
+00:11:56.134 --> 00:12:01.238
+to avoid combining datasets with
+different coverage.
+
+131
+00:12:01.888 --> 00:12:06.908
+The evidence supports three findings.
+First,
+
+132
+00:12:06.908 --> 00:12:13.593
+stocks and fixed-month TAIEX futures fell
+together. Losses accelerated in the final week.
+
+133
+00:12:13.593 --> 00:12:21.483
+Second, most comparable TWSE and TPEx stocks fell.
+Third, institutional futures positions diverged
+
+134
+00:12:21.483 --> 00:12:27.568
+and call open interest grew. These findings
+give a fuller picture of the period,
+
+135
+00:12:27.568 --> 00:12:32.574
+though they cannot establish any
+individual investor's strategy.
+
+136
+00:12:33.224 --> 00:12:34.629
+On each trading day ahead,
+
+137
+00:12:34.629 --> 00:12:39.672
+we'll check whether prices recover, more
+stocks advance,
+
+138
+00:12:39.672 --> 00:12:43.939
+volume subsides on down days and foreign
+net shorts shrink.
+
+139
+00:12:43.939 --> 00:12:48.769
+For options, we'll track matched expiries and
+positions after excluding expired contracts.
+
+140
+00:12:48.769 --> 00:12:53.939
+If one measure improves, record the
+divergence. If several improve together,
+
+141
+00:12:53.939 --> 00:12:57.202
+gather further evidence before calling a
+turning point.
+
+142
+00:12:57.852 --> 00:13:04.567
+Finally, the limitations. Our current stock
+directory introduces survivorship bias.
+
+143
+00:13:04.567 --> 00:13:11.532
+Price changes exclude dividends. Stocks with
+corporate actions or missing endpoint prices
+
+144
+00:13:11.532 --> 00:13:18.032
+are excluded from breadth comparisons. Missing
+institutional rows remain unknown.
+
+145
+00:13:18.032 --> 00:13:23.827
+We used a fixed, archived report for the
+video. If sources revise their figures,
+
+146
+00:13:23.827 --> 00:13:26.551
+we can still verify the calculations as
+they stood at the time.
+
+147
+00:13:27.201 --> 00:13:28.771
+The main point of this study
+
+148
+00:13:28.771 --> 00:13:34.851
+is to separate price trends, trading
+activity and position structure.
+
+149
+00:13:34.851 --> 00:13:38.021
+The data show that markets weakened
+together
+
+150
+00:13:38.021 --> 00:13:43.866
+while institutional positions and options
+activity diverged. At the next update,
+
+151
+00:13:43.866 --> 00:13:48.926
+we'll compare them on the same basis.
+Save this study
+
+152
+00:13:48.926 --> 00:13:54.939
+and revisit it as new data confirm or
+challenge our interpretations.

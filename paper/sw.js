@@ -1,7 +1,9 @@
 const prefix = 'paper-replay-' + self.registration.scope + '-';
-const cacheName = prefix + 'v7-monthly-contracts';
+const cacheName = prefix + 'v8-bilingual';
 const assets = ['index.html', 'paper.css', 'app.mjs', 'account.mjs', 'daily.mjs','cloud.mjs','warrants.mjs','history.json', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', ...['engine', 'rules', 'money', 'combinations', 'positions', 'accounting'].map(name => 'engine/' + name + '.js')];
+if (new URL(self.location.href).searchParams.get('account') !== 'standalone')
+  assets.push(...['language.css','i18n.mjs','en-copy.mjs','en-catalog.mjs','en-text.mjs'].map(file=>'../assets/'+file));
 const urls = new Set(assets.map(path => new URL(path, self.registration.scope).href));
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets.map(path => new Request(path, {cache: 'reload'})))));

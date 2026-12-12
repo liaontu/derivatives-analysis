@@ -1,3 +1,4 @@
+import {matchesName} from './model.mjs';
 import {esc,finite,fmt,toCSV,chartFrames,chartGutter} from './model.mjs';
 
 const pct=v=>finite(v)?(v>0?'+':'')+fmt(v,2)+'%':'—';
@@ -65,7 +66,7 @@ export function createWarrantRelationship({load,table,tr,select,metric}) {
     const unavailable=index.dates.filter(d=>d.status==='missing'),open=index.dates.filter(d=>d.status==='available');
     const substantial=facts.hints.filter(h=>Math.abs(h.aNet)>=Number(state.minNet)&&(!h.b||Math.abs(h.bNet)>=Number(state.minNet)));
     const summaryHints=Object.entries(hintText).map(([key,v])=>[v[0],substantial.filter(h=>h.kind===key).length,v[1]]);
-    const hints=substantial.filter(h=>!state.branch||[h.branchCode,h.branchName,h.a,h.b].some(v=>String(v||'').includes(state.branch))).reverse();
+    const hints=substantial.filter(h=>!state.branch||[h.branchCode,h.branchName,h.a,h.b].some(v=>matchesName(v,state.branch))).reverse();
     state.page=Math.min(state.page,Math.max(0,Math.ceil(hints.length/10)-1));
     const stockReturn=facts.first&&facts.last?(facts.last.spot/facts.first.spot-1)*100:null;
     exportData=days.map(d=>({date:d.date,spot:d.spot,spotPct:d.spotPct,callVolume:volumeValue(d,'C'),putVolume:volumeValue(d,'P'),callMatchedPct:d.sides.C.matchedVolumePct,putMatchedPct:d.sides.P.matchedVolumePct,branchWarrants:d.branchWarrants,warrants:d.count,callTermsVolume:d.sides.C.knownTermVolume,putTermsVolume:d.sides.P.knownTermVolume,callMarketNet:marketNet(d,'C'),putMarketNet:marketNet(d,'P')}));
@@ -99,7 +100,7 @@ export function createWarrantRelationship({load,table,tr,select,metric}) {
   }
   function bind(rerender){
     document.getElementById('relationship-print')?.addEventListener('click',()=>window.print());
-    document.getElementById('relationship-search')?.addEventListener('submit',async e=>{e.preventDefault();const q=e.target.elements.stock.value.trim();const index=await load('warrant-relationship/index');const match=index.items.filter(s=>s.code===q||s.name===q);if(match.length!==1){document.getElementById('relationship-error').textContent='請輸入完整個股代碼或名稱。';return;}state.page=0;state.branch='';location.hash='warrant-relationship?underlying='+match[0].code;});
+    document.getElementById('relationship-search')?.addEventListener('submit',async e=>{e.preventDefault();const q=e.target.elements.stock.value.trim();const index=await load('warrant-relationship/index');const match=index.items.filter(s=>s.code===q||matchesName(s.name,q,true));if(match.length!==1){document.getElementById('relationship-error').textContent='請輸入完整個股代碼或名稱。';return;}state.page=0;state.branch='';location.hash='warrant-relationship?underlying='+match[0].code;});
     document.getElementById('relationship-date')?.addEventListener('change',e=>{location.hash=`warrant-relationship?underlying=${stockData.code}&date=${e.target.value}`;});
     document.getElementById('relationship-min')?.addEventListener('change',e=>{state.minNet=e.target.value;state.page=0;rerender();});
     document.getElementById('relationship-branch')?.addEventListener('submit',e=>{e.preventDefault();state.branch=e.target.elements.branch.value.trim();state.page=0;rerender();});
