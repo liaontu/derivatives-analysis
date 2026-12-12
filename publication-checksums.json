@@ -707,14 +707,19 @@
       "sha256": "92e0378760439f14ff98ebfa3e4a05b32eeda852cc2a17578f41ed870694ee24"
     },
     {
+      "path": "scripts/insight_testdata/focus_20261211.json",
+      "bytes": 1057446,
+      "sha256": "dda78e380427fb124e3f322624f5dc369989ad6e98668b0d7aba2ed815ce856d"
+    },
+    {
       "path": "scripts/insight_testdata/prior_20261209.json",
       "bytes": 160704,
       "sha256": "93219d4d7713bc450d5a35f9a2b0a8f0a0abea9ed401d4f774cb11717aced8a9"
     },
     {
       "path": "scripts/verify_insight_day.py",
-      "bytes": 2937,
-      "sha256": "b5172cd09e75059933b671caae2d758400f36903e899fbd084762d76090cb136"
+      "bytes": 3269,
+      "sha256": "61cffd1c5822b6e4db586bfc3be7856046469860bf2f79795e03fdab9d8a9f59"
     },
     {
       "path": "scripts/verify_release.py",

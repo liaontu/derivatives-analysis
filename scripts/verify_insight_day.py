@@ -35,7 +35,10 @@ def verify():
             'Use the pinned checkout with the original 2026-12-11 data')
     prices = sorted(warrant_journal.read(DATA/'warrants.json')['rows'], key=lambda row:row['code'])
     calendar = warrant_lab.load_calendar(DATA)
-    args = (prices, {r['id']:r for r in reference['sources']}, load('warrant-focus'), entry['at'], date.fromisoformat(DAY), calendar)
+    # Archive the original TWSE observations separately from later corrections to the same daily report.
+    original = (ROOT/'scripts/insight_testdata/focus_20261211.json').read_bytes()
+    require(sha256(original).hexdigest()=='dda78e380427fb124e3f322624f5dc369989ad6e98668b0d7aba2ed815ce856d', 'Original focus evidence mismatch')
+    args = (prices, {r['id']:r for r in reference['sources']}, json.loads(original), entry['at'], date.fromisoformat(DAY), calendar)
     result = warrant_lab.build_lab(previous, *args)
     require(result['accounts']==reference['accounts'] and result['stateSha256']==reference['stateSha256'], 'Account mismatch')
     require(result['journal'][-1]['inputSha256']==entry['inputSha256'], 'Input mismatch')
