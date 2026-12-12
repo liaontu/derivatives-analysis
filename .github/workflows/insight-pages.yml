@@ -23,6 +23,7 @@ jobs:
       - name: Build isolated release and verify data
         run: |
           set -eo pipefail
+          for source in assets/*.mjs paper/*.mjs; do node --check "$source"; done
           python scripts/build_insight_release.py . "$RUNNER_TEMP/site" | tee -a "$GITHUB_STEP_SUMMARY"
           python scripts/check_insight.py "$RUNNER_TEMP/site"
       - uses: actions/upload-pages-artifact@v4

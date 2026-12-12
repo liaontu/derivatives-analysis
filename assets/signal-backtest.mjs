@@ -1,3 +1,5 @@
+import {build} from './release.mjs';
+import {downloadRows} from './evidence.mjs';
 import {esc,finite,fmt,taipeiTime,toCSV} from './model.mjs';
 
 export const statusLabels={ok:'可比較',pending:'待觀察',calendar:'交易日曆未驗證',identity:'權證身分未核對',expired:'超過最後交易／到期日','missing-base':'缺基準日資料','missing-target':'缺觀察日資料',duplicate:'日期重複，已排除',adjusted:'履約條件改變，已排除','no-trade-base':'基準日無成交／有效價','no-trade-target':'觀察日無成交／有效價','missing-stock':'缺現股價格'};
@@ -25,7 +27,7 @@ export function exportSignals(items,horizon,groups,modes) {
 }
 
 export function createSignalBacktest({load,table,tr,select,metric}) {
-  const state={version:'current',mode:'research',group:'all',scope:'representative',query:'',horizon:'5',page:0};let data,exported=[];
+  const state={version:'current',mode:'research',group:'all',scope:'representative',query:'',horizon:'5',page:0};let data,exported=[],bench=[];
   function statRows(summary){
     return Object.entries(summary.metrics).map(([key,s])=>tr([roleName(summary.group,key),`${s.n}／${summary.mature}`,
       `${signed(s.median)}<small>平均 ${signed(s.mean)}</small>`,`${signed(s.p25)} ～ ${signed(s.p75)}`,
@@ -52,6 +54,27 @@ export function createSignalBacktest({load,table,tr,select,metric}) {
     data=await load(prefix+'outcomes');
     if(!data.rules)return `<p class="notice warning">線索回測尚未完成：${esc(data.error||'等待來源資料')}。</p>`;
     const rows=filterSignals(data.items,state).slice().sort((a,b)=>b.signalDate.localeCompare(a.signalDate)||a.id.localeCompare(b.id));
+    let compare='';
+    bench=[];
+    if(!archive&&build){
+      try {
+        const doc=await load('ranked-controls');
+        if(doc.asOf!==data.asOf||doc.sourceVersion!==data.rules.version)throw Error('對照版本或日期不同');
+        const selected=new Set(rows.filter(r=>r.representative).map(r=>r.id));
+        bench=doc.items.filter(r=>selected.has(r.id)&&r.horizon===Number(state.horizon));
+        const reasons=new Map();
+        for(const r of bench)reasons.set(r.status,(reasons.get(r.status)||0)+1);
+        const ready=bench.filter(r=>r.status==='共同有效');
+        const matched=bench.filter(r=>r.control);
+        const mean=ready.length?fmt(ready.reduce((s,v)=>s+v.difference,0)/ready.length,2)+' 個百分點':'無有效配對';
+        compare='<details id="control-report"><summary>同日同標的對照 · '+fmt(ready.length)+'／'+fmt(bench.length)+' 個權證部位共同有效</summary>'+
+          '<p>代表事件逐腿比對同日有排行、同市場同標的、同權別且未出現在當日已收錄線索的權證。天期差至多 '+fmt(doc.rules.maxExpiryGap)+' 日，量比不超過 '+fmt(doc.rules.maxVolumeRatio)+' 倍，依天期差、量比和代碼依序選取，再核對後續價格。對照標的可重複使用。</p>'+
+          '<p>無對照 '+fmt(bench.length-matched.length)+' 筆，已配對但缺有效結果 '+fmt(matched.length-ready.length)+' 筆。兩邊各扣 '+fmt(doc.rules.costPct)+' 個百分點後，訊號減對照的平均差為 '+mean+'。</p>'+
+          '<p class="notice">這是事後依收錄資料重建的比較，排行僅含部分分點，未入選不保證沒有訊號。對照權證沿用歷史檔的到期日，缺少完整歷史條款調整。固定成本只作情境試算，樣本不足以認定超額效果。</p>'+
+          table(['結果','部位數'],[...reasons].map(([reason,n])=>tr([esc(reason),fmt(n)])))+
+          '<button id="download-controls" '+(bench.length?'':'disabled')+'>下載配對、費後差額與排除原因</button></details>';
+      }catch(err){compare='<p class="notice warning">無法核對對照樣本。'+esc(err.message)+'</p>'}
+    }
     const summaries=data.summary.filter(s=>s.mode===state.mode&&s.horizon===Number(state.horizon)&&(state.group==='all'||s.group===state.group)&&s.raw>0);
     const modeItems=data.items.filter(e=>e.mode===state.mode),reps=modeItems.filter(e=>e.representative);
     const mature=reps.filter(e=>{const r=horizonResult(e,state.horizon);return r.date&&r.date<=data.asOf;});
@@ -61,6 +84,7 @@ export function createSignalBacktest({load,table,tr,select,metric}) {
       <div class="filters">${select('signal-version','研究版本',['current',...versions.archived.map(v=>v.version)],state.version,v=>v==='current'?'目前版本 · '+(versions.active||data.rules.version):'已封存 · '+v)}</div>
       ${archive?`<p class="notice warning">${esc(archive.reason)} 封存日期 ${esc(taipeiTime(archive.archivedAt))}，${fmt(archive.events)} 筆原始線索；不再更新此版本。</p>`:data.status!=='ok'?`<p class="notice warning">最近計算未完成：${esc(data.error)}。顯示上次保存的結果。</p>`:''}
       ${!archive?'<p>本版排除發行商總公司分點的線索（依名稱比對推定為造市通路）；同券商其他分點仍另行標示。這不是已確認的造市帳戶身分。</p>':''}
+      ${compare}
       ${data.sourceCoverage?.excludedRecords?`<p class="notice warning">${fmt(data.sourceCoverage.excludedRecords)} 筆個股日紀錄、${fmt(data.sourceCoverage.excludedHints)} 筆線索未符合本版來源規則，已排除。等待同版歷史重建或後續更新。</p>`:''}
       <div class="filters">${select('signal-mode','樣本來源',Object.keys(data.modes),state.mode,v=>data.modes[v])}${select('signal-horizon','基準日後交易日',['1','3','5','10'],state.horizon,v=>v+' 日')}${select('signal-group','訊號分類',['all',...Object.keys(data.groups)],state.group,v=>v==='all'?'所有訊號':data.groups[v])}</div>
       <p class="notice">${esc(data.rules.baseline)} 例如訊號日後第1個交易日是基準；「其後5日」的觀察日是訊號後第6個交易日。</p>
@@ -81,6 +105,8 @@ export function createSignalBacktest({load,table,tr,select,metric}) {
       <details class="panel"><summary>研究規則、資料缺口與原始紀錄</summary><p>研究版本 ${esc(data.rules.version)}；來源線索版本 ${esc(data.signalRules.version)}。</p><p>${esc(data.rules.sampling)}</p>${data.limits.map(s=>'<p>'+esc(s)+'</p>').join('')}<p>保存價格修訂 ${fmt(data.priceRevisionCount)} 筆；同一事件首次訊號證據不覆寫，後續價格可依來源修訂重算。資料不足比例以上述已到觀察日樣本為分母。</p><p><a href="data/derivatives/${esc(prefix)}cohort.json" download>首次封存線索與分點證據 JSON</a> · <a href="data/derivatives/${esc(prefix)}prices.json" download>日期價格與修訂紀錄 JSON</a> · <a href="data/derivatives/${esc(prefix)}outcomes.json" download>完整研究結果 JSON</a></p>${archive?`<p><a href="data/derivatives/${esc(prefix)}manifest.json">封存原因與 SHA-256 校驗碼</a></p>`:''}<p><a href="https://investoredu.twse.com.tw/pages/TWSE_InvestmentQA.aspx?ID=10&Page=2" target="_blank" rel="noopener noreferrer">證交所：權證價格也受波動率、時間、行使比例與流動性影響</a></p></details></div>`;
   }
   function bind(rerender){
+    document.getElementById('download-controls')?.addEventListener('click',()=>downloadRows('controls-'+data.asOf+'-'+state.horizon+'.csv',bench,[
+      ['version','版本'],['id','事件 ID'],['mode','來源'],['group','線索'],['signal','訊號日'],['stock','標的'],['issue','訊號權證'],['control','對照權證'],['expiryGap','天期差'],['volumeRatio','量比'],['horizon','觀察期'],['entry','基準日'],['end','觀察日'],['status','核對狀態'],['costPct','雙方各扣百分點'],['signalNet','訊號費後%'],['controlNet','對照費後%'],['difference','差額百分點']]));
     document.getElementById('signal-print')?.addEventListener('click',()=>window.print());
     for(const [id,key] of [['signal-version','version'],['signal-mode','mode'],['signal-horizon','horizon'],['signal-group','group'],['signal-scope','scope']])document.getElementById(id)?.addEventListener('change',e=>{state[key]=e.target.value;state.page=0;rerender();});
     document.getElementById('signal-search')?.addEventListener('submit',e=>{e.preventDefault();state.query=e.target.elements.query.value;state.page=0;rerender();});

@@ -13,9 +13,15 @@ export async function pipelineHealth({load,table,tr}) {
   names.warrant_liquidity='權證官方報價品質';names.extra_history='上市權證歷史價量補漏';
   names.stock_history_repair='現股歷史收盤補漏';
   const issues=Object.values(rows).filter(r=>r.outcome!=='success'||['partial','retained','unavailable','failure','failed','error'].includes(r.status));
+  const incidentRows=Object.entries(rows).filter(([,r])=>r.incident).map(([key,r])=>{
+    const i=r.incident;
+    return tr([esc(names[key]||key),i.state==='open'?'待查':'已恢復',esc(taipeiTime(i.firstAt)),esc(i.attempts),
+      i.recoveredAt?esc(taipeiTime(i.recoveredAt)):'—',esc(i.dataDate||r.dataDate||'待核對')]);
+  });
   const publication=receipts[2]?.publication;
   if(publication && publication.status!=='verified') issues.push({status:publication.status});
   return `<section class="panel pipeline-health"><h2>分析模組實際更新結果</h2><p class="${issues.length?'notice warning':'muted'}">${Object.keys(rows).length?issues.length?`${issues.length} 個步驟未確認成功，已保留既有資料；請查看原因。`:'最近記錄的分析步驟已完成；資料日仍以各報告為準。':'新版逐項檢查紀錄尚未產生，不能據此宣稱全部分析已更新。'}</p>
+  ${incidentRows.length?'<details><summary>排程異常及恢復紀錄</summary>'+table(['模組','狀態','首次失敗','連續失敗','恢復時間','資料截至'],incidentRows)+'</details>':''}
   <details ${issues.length?'open':''}><summary>逐項查看資料日、檢查時間與失敗證據</summary>${table(['模組','資料日','檢查時間（台北）','結果／原因'],Object.entries(rows).map(([key,r])=>tr([esc(names[key]||key),esc(r.dataDate||'見報告'),esc(taipeiTime(r.checkedAt)),`${esc(r.outcome)}／${esc(r.status)}${r.reason?'<small>'+esc(r.reason)+'</small>':''}${r.evidence?'<small><a href="data/derivatives/'+esc(r.evidence)+'">失敗快照</a></small>':''}<small>上次成功：${esc(taipeiTime(r.lastSuccessAt))}</small><a href="https://github.com/liaontu/derivatives-analysis/actions/runs/${esc(r.runId)}" target="_blank" rel="noopener">執行紀錄 ↗</a>`])))}</details>
   ${publication?`<p>週月報線上內容驗證：${esc(publication.status)}；${esc(taipeiTime(publication.checkedAt))}。${esc(publication.error||'')}<small>目標提交 <code>${esc(publication.commit)}</code> · 已驗證 ${publication.verifiedFiles?.length||publication.fileCount||0} 個檔案</small></p>`:''}</section>`;
 }

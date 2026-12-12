@@ -85,6 +85,17 @@ def record(output, kind, outcomes, run_id, now=None):
                         'dataDate': data_date,
                         'artifacts': artifacts, 'reason': str(reason)[:500] if reason else None,
                         'evidence': data.get('failureEvidence') or data.get('evidencePath') or (data.get('roster') or {}).get('failureEvidence')}
+        prior = previous.get('incident') or {}
+        if not good:
+            same = prior.get('state') == 'open'
+            start = prior['firstAt'] if same else now
+            count = prior.get('attempts', 1) + int(old.get('runId') != str(run_id)) if same else 1
+            modules[key]['incident'] = {'id':kind+'/'+key+'/'+start,'state':'open','firstAt':start,
+                                       'attempts':count,'lastAt':now}
+        elif prior.get('state') == 'open':
+            modules[key]['incident'] = {**prior,'state':'recovered','recoveredAt':now,'dataDate':data_date}
+        elif prior:
+            modules[key]['incident'] = prior
     failed = any(r['outcome'] != 'success' or r['status'] in BAD for r in modules.values())
     payload = {'schemaVersion': 2, 'checkedAt': now, 'outcome': 'failure' if failed else 'success',
                'runId': str(run_id), 'modules': modules}

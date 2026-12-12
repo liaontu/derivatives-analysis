@@ -60,14 +60,15 @@ export function coverageBox(stats) {
     '<a href="data/derivatives/stock-warrant-coverage.json" download>下載各市場與歷史分母</a></section>';
 }
 
-export async function healthSummary(load,manifest) {
+export async function healthSummary(load,manifest,historyStatus) {
   const [quality,market,branches,series,liquidity] = await Promise.all(['data-quality','check-market','check-branches','check-series-reports','check-liquidity'].map(k=>load(k).catch(()=>null)));
   const receipts = [market,branches,series,liquidity], modules = latestModules(receipts);
   const issues = Object.entries(modules).filter(([,r])=>r.outcome!=='success'||['partial','retained','unavailable','failure','failed','error'].includes(r.status));
   const cal = manifest.calendarStatus || {};
+  const history = historyStatus || modules.market_history?.status;
   const parts = [
     ['來源校驗', quality?.counts ? fmt(quality.counts.checked||0)+'／'+fmt(quality.sources?.length)+' 通過' : '尚未核對', '#quality',quality?.counts?.checked!==manifest.sources.length],
-    ['期權歷史', modules.market_history?.status==='ok'?'日期已齊':modules.market_history?.status==='partial'?'部分缺日':'待核對','#market-history',modules.market_history?.status!=='ok'],
+    ['期權歷史', history==='ok'?'日期已齊':history==='partial'?'部分缺日':'待核對','#market-history',history!=='ok'],
     ['排程結果',receipts.some(r=>!r)?'紀錄未齊':issues.length+' 個步驟待查','#sources',issues.length>0||receipts.some(r=>!r)],
     ['交易日曆',cal.status==='verified'?'已核實':cal.status==='retained'?'沿用核實版':'待核實','#sources',cal.status!=='verified']
   ];

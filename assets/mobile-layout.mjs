@@ -27,7 +27,7 @@ export function compactMobile(root,route) {
     fold(node,'資料範圍、補抓來源與有效樣本明細');
   });
   root.querySelectorAll('p').forEach(node=>{
-    if(!node.classList.contains('notice') && node.textContent.length>60 && !/資料日|資料至|資料日期|啟用時間/.test(node.textContent))fold(node,'閱讀說明與計算條件');
+    if(!node.classList.contains('notice') && node.textContent.length>60 && !/資料日|資料至|資料日期|啟用時間/.test(node.textContent))fold(node,node.dataset.mobileLabel||(/本期均量基準/.test(node.textContent)?'本期均量基準日期':/量增採當日/.test(node.textContent)?'放量與入榜率計算':/日報限個股名錄/.test(node.textContent)?'個股日報與重點觀察範圍':'閱讀說明與計算條件'));
   });
   root.querySelectorAll('ul,ol').forEach(node=>{
     if(node.textContent.length>150 && !node.closest('nav')) {

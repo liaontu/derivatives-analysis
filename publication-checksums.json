@@ -23,8 +23,8 @@
     },
     {
       "path": ".github/workflows/insight-pages.yml",
-      "bytes": 1920,
-      "sha256": "d7197e5e03a6d719ccd324dbfbe8ec1f5873c19ab5758bf68fbf02ee5d416385"
+      "bytes": 2002,
+      "sha256": "90b556f3c6ad4f30c6c4a60a069db1ab5ae44bde2a4e529bba1eeeac66ac60ce"
     },
     {
       "path": ".github/workflows/warrant-branches-batch.yml",
@@ -58,8 +58,8 @@
     },
     {
       "path": "assets/app.mjs",
-      "bytes": 60744,
-      "sha256": "0f8eb74c880afc2ba3525c7ad3389eb8cea939f7eb0baa417cad011bb7741a0c"
+      "bytes": 62292,
+      "sha256": "d169fe4d9e19b5baf5dab47ca0f9935af01afc3dd3cf392f0ef065f074cc0ac7"
     },
     {
       "path": "assets/branches.mjs",
@@ -128,8 +128,8 @@
     },
     {
       "path": "assets/mobile-layout.mjs",
-      "bytes": 2691,
-      "sha256": "7848adc12c6e8bc1161a1487eaf8f1be8f941ec60316c22e9cea419963dbbf64"
+      "bytes": 2941,
+      "sha256": "7d95bcd41c5c1640605d380ddc1c83f4ed7b39f04780d7ddf52052005b74309b"
     },
     {
       "path": "assets/model.mjs",
@@ -143,8 +143,8 @@
     },
     {
       "path": "assets/pipeline-health.mjs",
-      "bytes": 4996,
-      "sha256": "db8f0f4331a4dc5bbf029d2a850a39bd49f679306ece082ccde0f34ee12b8f89"
+      "bytes": 5530,
+      "sha256": "2651135ac23a5e96cec3b4741b66537ed549c279cd620acae3e77e33c913f689"
     },
     {
       "path": "assets/release.mjs",
@@ -163,8 +163,8 @@
     },
     {
       "path": "assets/signal-backtest.mjs",
-      "bytes": 16217,
-      "sha256": "388292dfcbdc3d999220f3820269ee3b61d07aa1b2cf22cabb1b4b1414359feb"
+      "bytes": 19080,
+      "sha256": "1bfb3214d04e7763d9329bd387723f34bf208942a7247d3b28fd825087167410"
     },
     {
       "path": "assets/spreads.mjs",
@@ -223,8 +223,8 @@
     },
     {
       "path": "assets/workspace.mjs",
-      "bytes": 15341,
-      "sha256": "1aa37e1e49f8ef895797af9793a4decfd61d532d52356b509e07d84b74d60f36"
+      "bytes": 15353,
+      "sha256": "309fd46295d201fe5f1c5c28f5a272aa44d5e919e85d382b51aaabf1110433e2"
     },
     {
       "path": "automation/derivatives/backfill_volume_reports.py",
@@ -243,8 +243,8 @@
     },
     {
       "path": "automation/derivatives/check_status.py",
-      "bytes": 6673,
-      "sha256": "28ca70f1189f0bdc85f7bec9db688144bd26a298e306395734a19a0b9191bd2f"
+      "bytes": 7328,
+      "sha256": "530f8da6ccf87f4e6ab60d203ea9e3013151730ce1c96ed8dff6e3d3a1bd3c5c"
     },
     {
       "path": "automation/derivatives/cloud_recovery.py",
@@ -623,13 +623,18 @@
     },
     {
       "path": "scripts/build_insight_release.py",
-      "bytes": 12504,
-      "sha256": "d764fbcd3441a8eaff69001f2feac6535dea2061c89d11611d8be29c965a4060"
+      "bytes": 12792,
+      "sha256": "aa37d8587bb84571afa35ed720af8136241baec039135e06ff49aa7b02cd81fc"
     },
     {
       "path": "scripts/check_insight.py",
       "bytes": 3264,
       "sha256": "a78af5b56470dc1cf160671d1c417adf44f026d44119086de72bfbb748e7421a"
+    },
+    {
+      "path": "scripts/insight_research.py",
+      "bytes": 5959,
+      "sha256": "92e0378760439f14ff98ebfa3e4a05b32eeda852cc2a17578f41ed870694ee24"
     }
   ]
 }

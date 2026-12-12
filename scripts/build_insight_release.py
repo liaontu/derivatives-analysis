@@ -52,6 +52,12 @@ def extra_views(data):
     def read(key):
         return json.loads((data/(key+'.json')).read_bytes())
 
+    if __package__:
+        from .insight_research import controls, register
+    else:
+        from insight_research import controls, register
+    yield 'ranked-controls', controls(data)
+    yield 'study-register', register(data)
     # Avoid transferring full contract history and thousands of individual
     # publication receipts before the first chart can be drawn.
     futures, inst = read('futures'), read('futures-institutional')
@@ -63,6 +69,7 @@ def extra_views(data):
     yield 'overview-data', {
         'futures': {'date':futures['date'],'rows':[r for r in futures['rows'] if r['contract'] in contracts and r['session']=='一般' and '/' not in r['month']]},
         'institutional': {'date':inst['date'],'rows':[r for r in inst['rows'] if r['contract']=='臺股期貨']},
+        'historyStatus':read('market-history')['status'],
         'receipt':receipt,
     }
     research = read('stock-institutional-research/outcomes')

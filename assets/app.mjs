@@ -389,7 +389,7 @@ async function render() {
     const homeLoad=(name)=>route==='overview'&&build&&name==='check-series-reports'?load('overview-data').then(o=>o.receipt):load(name);
     const [health,summary,stats]=await Promise.all([
       showHealth ? pipelineHealth({load:homeLoad,table,tr}) : '',
-      showHealth ? healthSummary(homeLoad,manifest) : '',
+      showHealth ? load(build?'overview-data':'market-history').then(v=>healthSummary(homeLoad,manifest,v.historyStatus||v.status)).catch(()=>healthSummary(homeLoad,manifest)) : '',
       showScope ? Promise.all(['warrant-branches','stock-warrant-coverage'].map(k=>load(k).catch(()=>null))).then(r=>coverageStats(...r)) : null
     ]);
     if (token !== generation) return;
@@ -403,7 +403,18 @@ async function render() {
     const rights=route==='sources'&&build?rightsPanel(await load('source-register'),table,tr):'';
     if(token!==generation)return;
     const review=catalog?catalogReview(catalog,table,tr):'';
-    $('#content').innerHTML=summary+rights+reportMenu(route)+scopeInfo+html+review+extra;
+    let study='';
+    if(route==='quality'&&build){
+      const reg=await load('study-register');
+      if(token!==generation)return;
+      const aligned=reg.dates.filter(row=>row.asOf).length;
+      study='<section class="panel"><h2>歷史樣本與試驗參數</h2><p>法人研究的 '+fmt(reg.dates.length)+' 個交易日中，'+fmt(aligned)+' 日有同日標的名錄雜湊。未核實日期可能含存活偏差，不能據此還原當日全部上市、下市與停牌狀態。</p>'+
+        '<details><summary>逐日核對名錄日期及來源</summary>'+table(['交易日','名錄日','已收錄列','同日證據','名錄雜湊'],reg.dates.map(r=>tr([esc(r.date),esc(r.sourceDate||'—'),fmt(r.rows),r.asOf?'日期一致':'當日名錄未核實',esc(r.hash||'—')])))+'</details>'+
+        '<h3>公開試驗候選 · '+esc(reg.version)+'</h3><p>啟用 '+esc(reg.activated||'尚未記錄')+' · 候選 '+fmt(reg.rules.strategies.length)+' 組 · 已記錄評審 '+fmt(reg.reviewCount)+' 次。這份清冊僅涵蓋現有版本，無法證明過往試驗均已登錄或保留未查看測試期。</p>'+
+        table(['候選','規則代號','使用狀態'],reg.rules.strategies.map(s=>tr([esc(s.name),esc(s.id),s.id===reg.current?'目前採用':'平行觀察'])))+
+        '<p><a href="data/derivatives/study-register.json" download>下載規則、雜湊、評審紀錄及名錄日期</a></p></section>';
+    }
+    $('#content').innerHTML=summary+rights+reportMenu(route)+scopeInfo+html+study+review+extra;
     if(route==='options'||route==='us-options') {
       const values=await load(route==='options'?'pcr':'us-options');
       if(token!==generation)return;
