@@ -45,6 +45,12 @@ def check(read, revision):
         raise ValueError('Invalid sample warrant shard')
     if not load('overview-data')['futures']['rows'] or not load('source-register')['sources']:
         raise ValueError('No overview or source data')
+    register = load('source-register')
+    scope = {'paid-data', 'resale', 'transfer', 'personalized-alerts', 'paid-research'}
+    if (register.get('mode') != 'free-public' or {r['service'] for r in register.get('services', [])} != scope
+            or any(r.get('enabled') is not False or r.get('allowedFields') != [] for r in register['services'])
+            or any(r.get('commercialAllowlist') != [] for r in register['sources'])):
+        raise ValueError('Unexpected service or commercial scope for public release')
     if load('catalog-review')['date'] != latest['date']:
         raise ValueError('Inconsistent paper catalogue')
     if not load('derivative-reports')['items'] or not load('market-history')['feeds']:

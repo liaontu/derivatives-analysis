@@ -41,6 +41,10 @@ export function createWarrantBranches({ load, table, tr, select, dateTag, signed
     if (selected) {
       const payload = await load(`warrant-branches/${code}`);
       const dates = (payload.history || []).map(d => d.date);
+      if(state.route!==location.hash){
+        state.route=location.hash;
+        state.day=new URLSearchParams(location.hash.split('?')[1]).get('date')||'';
+      }
       const chosen = dates.includes(state.day) ? state.day : dates[0];
       const day = payload.history?.find(d => d.date === chosen);
       const rows = filterRankings(day?.rows || [], state.branch);

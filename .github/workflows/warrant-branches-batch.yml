@@ -92,6 +92,8 @@ jobs:
           git add data/derivatives/warrant-branches*
           if [ -d data/derivatives/warrant-signal-backtest ]; then git add data/derivatives/warrant-signal-backtest/; fi
           if [ -d data/derivatives/warrant-relationship ]; then git add data/derivatives/warrant-relationship/; fi
+          if [ -f data/derivatives/observed-rosters.json ]; then git add data/derivatives/observed-rosters.json; fi
+          if [ -d data/derivatives/observed-terms ]; then git add data/derivatives/observed-terms/; fi
           if [ -d data/derivatives/daily-reports/warrant-journal ]; then git add data/derivatives/daily-reports/warrant-journal/; fi
           if [ -f data/derivatives/warrant-series-reports.json ]; then git add data/derivatives/warrant-series-reports.json data/derivatives/warrant-series-reports/; fi
           if [ -f data/derivatives/check-branches.json ]; then git add data/derivatives/check-branches.json; fi

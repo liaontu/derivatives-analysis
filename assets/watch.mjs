@@ -77,6 +77,10 @@ export function createDailyWatch({ load, table, tr, select, metric, dateTag, emp
     ]);
     const rows = (history?.quotes?.[code]?.rows || []).map(([d, p, v]) => [d, tradePrice(p, v), v]);
     const dates = rows.map(r => r[0]).sort().reverse();
+    if(state.route!==location.hash){
+      state.route=location.hash;
+      if(params.get('date'))state.day=params.get('date');
+    }
     state.day = dates.includes(state.day) ? state.day : dates[0] || '';
     const q = quoteComparison(rows, state.day);
     const prices = history?.underlyingPrices || [];

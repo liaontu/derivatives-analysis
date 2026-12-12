@@ -100,9 +100,9 @@ export function installSearch(load) {
         if (safe(code)) {
           const row=(await load('warrants-by-underlying/'+code)).rows.find(r=>r.code===q);
           if (row) results.push(link('#warrants?underlying='+code+'&code='+q,q+' · '+row.name+'　'+row.date),
-            link('#daily-watch?code='+q,'每日量價與籌碼 → '+q),link('#warrant-branches?code='+q,'分點排行 → '+q),
-            link('#stock-institutional?underlying='+code+'&date='+row.date,'現股法人與權證觀察 → '+code),
-            link('#warrant-daily?underlying='+code,'個股權證觀察表 → '+code));
+            link('#daily-watch?code='+q+'&date='+row.date,'每日量價與籌碼 → '+q),link('#warrant-branches?code='+q+'&date='+row.date,'分點排行 → '+q),
+            link('#stock-institutional?underlying='+code+'&date='+row.date+'&warrant='+q,'現股法人與權證觀察 → '+code),
+            link('#warrant-daily?underlying='+code+'&code='+q+'&date='+row.date,'個股權證觀察表 → '+code));
         }
       }
       for (const r of items.filter(r=>r.label.toUpperCase().includes(q)||globalThis.insightLanguage?.alias(r.name).toUpperCase().includes(q)).slice(0,6)) {
@@ -133,6 +133,10 @@ export function syncNavigation(route) {
     const points=[...chart.querySelectorAll('circle.dot')];
     const output=document.createElement('output');
     output.className='chart-value';
+    output.setAttribute('role','status');output.setAttribute('aria-atomic','true');
+    output.id='chart-value-'+document.querySelectorAll('#content .chart-value').length;
+    chart.setAttribute('aria-describedby',output.id);
+    chart.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight Home End');
     chart.after(output);
     chart.setAttribute('tabindex','0');
     let index=points.length-1;
@@ -144,6 +148,7 @@ export function syncNavigation(route) {
     }
     chart.onfocus=()=>show(index);
     chart.onkeydown=e=>{
+      if(e.key==='Home'||e.key==='End'){e.preventDefault();show(e.key==='Home'?0:points.length-1);return;}
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();show(index+(e.key==='ArrowRight'?1:-1));}
     };
     chart.onpointerdown=e=>{

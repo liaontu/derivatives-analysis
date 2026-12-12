@@ -1,10 +1,13 @@
 import {fmt,esc,daysUntil,taipeiToday} from './model.mjs';
-import {coverage,cotWindow,volumeSeries,institutionalRows,positions,txTotal,optionPairs,gate,testRule,diffReports,alertQueue,safeCSV,costLedger,windowDates,percent} from './review-model.mjs';
+import {leadLag,timePartition,termRows,coverage,cotWindow,volumeSeries,institutionalRows,positions,txTotal,optionPairs,gate,testRule,diffReports,alertQueue,safeCSV,costLedger,windowDates,percent} from './review-model.mjs';
 import {build} from './release.mjs';
 
 const english=()=>globalThis.insightLanguage?.lang==='en';
 const t=(zh,en)=>english()?en:zh;
 const descriptions=new Map(Object.entries({
+ Gap:'觀測中斷',selected:'入選','underlying-cap':'標的限額','list-cap':'總額已滿',development:'前段',evaluation:'後段',purged:'跨界或未到期',
+ 'missing-price':'缺價','volume-cap':'超過量限','missing-quote':'缺當日行情','changed-terms':'條款改變','stale-terms':'條款日期不符',
+ 'zero-volume':'無成交','missing-volume':'缺成交量','past-last-trade':'已停止交易',expired:'已到期',
  Waiting:'等待發布',Overdue:'預定時間已過，請核對',
  'No stock close':'缺現股收盤價','No stock return':'缺現股漲跌幅','No volume baseline':'缺成交量基準','No eligible warrants':'無合格權證',
  Matched:'可比對',Missing:'未觀測',Changed:'已變更',Same:'相同',Baseline:'基準',Added:'新增',Removed:'移除',
@@ -33,12 +36,14 @@ function append(parent,html){
 }
 function table(parent,title,fields,rows,source,info={}){
  const columns=fields.map(([key,zh,en])=>[key,t(zh,en)]);
- const metadata={source,revision:revision(),timeZone:'Asia/Taipei',missing:'null / empty',...info};
+ const dates=rows.map(x=>x.date).filter(x=>/^\d{4}-\d\d-\d\d$/.test(x)).sort();
+ const metadata={source,revision:revision(),timeZone:'Asia/Taipei',missing:'null / empty',sampleSize:rows.length,
+   firstDate:dates[0]||null,lastDate:dates.at(-1)||null,view:title,...info};
  const stamp=source.replace(/[^\w-]/g,'-')+'-'+revision();
  const box=append(parent,`<section class="proof-table"><header><h3>${esc(title)} <small>${fmt(rows.length)}</small></h3>
- <div><button type="button">CSV</button> <button type="button">JSON</button></div></header><div class="proof-body"></div>
- <small>${esc(source)} · ${revision()} · Asia/Taipei · ${t('空值為缺資料','Blank means missing')}</small></section>`);
- const [csv,json]=box.querySelectorAll('button');
+ <div><button type="button">CSV</button> <button type="button">JSON</button> <button type="button">${t('列印表格','Print table')}</button></div></header><div class="proof-body"></div>
+ <small>${esc(source)} · ${esc(metadata.revision)} · ${dates.length?dates[0]+' – '+dates.at(-1)+' · ':''}Asia/Taipei · ${t('空值為缺資料','Blank means missing')}</small></section>`);
+ const [csv,json,printButton]=box.querySelectorAll('button');
  const page=box.querySelector('.proof-body');
  let pos=0;
  const draw=()=>{
@@ -49,7 +54,27 @@ function table(parent,title,fields,rows,source,info={}){
     (rows.length<=20?'':`<div class="proof-pager"><button ${pos===0?'disabled':''}>${t('上一頁','Previous')}</button><span aria-live="polite">${pos+1}–${pos+subset.length} / ${rows.length}</span><button ${pos+20>=rows.length?'disabled':''}>${t('下一頁','Next')}</button></div>`);
   page.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{pos+=(i?20:-20);draw();page.querySelector('.table-wrap')?.focus()});
  };
- csv.disabled=json.disabled=!rows.length;
+ printButton.disabled=csv.disabled=json.disabled=!rows.length;
+ printButton.onclick=()=>{
+  const win=window.open('','_blank');
+  if(!win)return;
+  win.opener=null;
+  const doc=win.document;
+  doc.documentElement.lang=english()?'en':'zh-Hant';
+  doc.title=title;
+  const style=doc.createElement('style');
+  style.textContent='@page{size:landscape;margin:11mm}body{font:10pt/1.35 system-ui;color:#102530}h1{font-size:15pt}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}td,th{font-size:8pt;overflow-wrap:anywhere;border:1px solid #a5b6bd;padding:3pt;text-align:left}tr{break-inside:avoid}p{overflow-wrap:anywhere}';
+  doc.head.append(style);
+  const head=doc.createElement('h1'),meta=doc.createElement('p');
+  head.textContent=title+' · '+rows.length;
+  meta.textContent=Object.entries(metadata).map(([key,v])=>key+' = '+(v??'—')).join(' · ');
+  doc.body.append(head,meta);
+  const grid=doc.createElement('table');
+  grid.createTHead().innerHTML='<tr>'+columns.map(c=>'<th scope="col">'+esc(c[1])+'</th>').join('')+'</tr>';
+  grid.createTBody().innerHTML=rows.map(r=>'<tr>'+columns.map(([k])=>'<td>'+val(r[k])+'</td>').join('')+'</tr>').join('');
+  doc.body.append(grid);
+  win.print();
+ };
  csv.onclick=()=>file(stamp+'.csv',safeCSV([...columns,...Object.keys(metadata).map(k=>['_'+k,k])],
   rows.map(r=>({...r,...Object.fromEntries(Object.entries(metadata).map(([k,v])=>['_'+k,v]))})),show),'text/csv;charset=utf-8');
  json.onclick=()=>file(stamp+'.json',JSON.stringify({metadata,columns,rows},(_,v)=>v===undefined?null:v,2));
@@ -63,6 +88,7 @@ function tools(parent,html,fn){
 }
 const draft=(p,msg)=>append(p,'<p role="status">'+esc(msg)+'</p>');
 const proofTitles={
+ 'warrant-report':['候選排名、納入與排除依據','Candidate ranks and selection rules'],
  overview:['自選摘要、條件試算與研究草稿','Watchlist digest, screens and drafts'],
  'warrant-focus':['儲存篩選實驗與來源摘要','Save a screening experiment and source notes'],
  'daily-watch':['成交日、前期量與五日均量','Trade dates and volume baselines'],
@@ -109,12 +135,17 @@ async function warrants(p,load,route){
    if(token!==count)return;
    const item=book.rows.find(r=>r.code===id);
    if(!item||!h.quotes[id])return draft(box,t('無此檔歷史。','No history for this warrant.'));
-   const rows=volumeSeries(h,id).reverse(),d=rows[0];
+   const rows=volumeSeries(h,id).reverse();
+   const wanted=first('#dw-day')||q.get('date');
+   const d=rows.find(x=>x.date===wanted)||rows[0];
+   await routeLinks(box,load,u,id,d?.date,route);
+   if(token!==count)return;
    append(box,`<h3>${id} · ${esc(item.name)} · ${esc(item.underlying)}</h3>`+
     note('成交價比上一個有效成交日，成交量比上一個行情日。五期均量不含當日。','Prices use the last trade. Volume uses the previous quote date. The five-session mean excludes today.')+
     `<p class="proof-fact">${esc(d?.date)}　${fmt(d?.volume)} ÷ ${fmt(d?.previousVolume)} − 1 = ${fmt(d?.dailyPct,1)}%　 · 　${fmt(d?.volume)} ÷ ${fmt(d?.average,2)} = ${fmt(d?.multiple,2)}×</p>`);
    table(box,t('到期與最後交易日（日曆天）','Expiry and last trade (calendar days)'),[code,date,['terms','條款日','Terms date'],['expiry','到期日','Expiry'],['toExpiry','距到期','To expiry'],['last','最後交易日','Last trade'],['toLast','距最後交易','To last trade']],
     [...new Set([item.date,today()])].map(dt=>({code:id,date:dt,terms:item.termsDate,expiry:item.expiry,toExpiry:daysUntil(item.expiry,dt),last:item.lastTrade,toLast:daysUntil(item.lastTrade,dt)})),'warrants-by-underlying/'+u);
+   termPanel(box,load,u,id);
    const link=append(box,'<button type="button">'+t('回查每日條款與報價','Review daily terms and quotes')+'</button>');
    link.firstChild.onclick=async e=>{
     const button=e.currentTarget;button.disabled=true;
@@ -147,19 +178,17 @@ async function warrants(p,load,route){
       button.remove();
     }catch{button.disabled=false;button.textContent=t('無法核對，請重試','Unable to verify. Retry')}
    };
-   if(/^\d{4}$/.test(u)){
-    const other='https://flowscope-market.pages.dev/?lang='+(english()?'en':'zh-Hant')+'&asof='+encodeURIComponent(item.date)+'#holders?code='+u;
-    append(box,'<p><a rel="noreferrer" target="_blank" class="text-link" href="'+esc(other)+'">FlowScope · '+esc(u)+' · '+esc(item.date)+' ↗</a> '+t('另開週資料，請比對兩站日期。','Compare dates with the weekly data in the new tab.')+'</p>');
-   }
    table(box,t('價量計算明細','Price and volume calculations'),[code,date,price,['previousTrade','前成交日','Prior trade'],['pricePct','權證變動 %','Warrant %'],['stockPct','股票變動 %','Stock %'],volume,['previousQuote','前行情日','Prior quote'],['previousVolume','前量（張）','Prior lots'],['dailyPct','量日增 %','Volume change %'],['average','五期均量（張）','Mean lots'],['multiple','量比','Multiple'],['baseline','均量日期','Baseline dates'],['aligned','共同起訖','Matched']],rows.filter(r=>!same||r.aligned),'warrant-history/'+u,{period:same?'matched':'all',code:id});
   }catch{if(token===count)draft(box,t('暫時無法核對，請按核對重試。','Unable to load. Select Review to retry.'))}
  }
  await refresh({id:form.elements.id.value});
 }
-async function branches(p,load){
+async function branches(p,load,route){
  const [track,index]=await Promise.all([load('warrant-branches'),load('warrant-relationship/index')]);
  const currentRows=track.items.map(r=>({code:r.code,stock:r.underlying,pool:r.fixed?t('固定追蹤','Fixed'):t('成交量排行','Volume ranking'),date:r.quoteDate,ranked:r.date,checked:r.fetchedAt,usable:r.status==='ok'&&r.date===r.quoteDate,volume:r.volume}));
  const pending=currentRows.filter(r=>!r.usable);
+ const target=currentRows.find(x=>x.code===current().get('code'));
+ if(target)await routeLinks(p,load,target.stock,target.code,first('#wb-day')||target.ranked,route);
  append(p,note('固定名單與成交量榜重疊時只列一次。未追蹤、未入榜、未核對均不等於零成交。','A fixed warrant also on the volume list is counted once. Missing ranks, gaps and untracked warrants do not imply zero volume.'));
  table(p,t('現行清單及待核對','Current list and pending checks')+' · '+pending.length,[code,['stock','標的','Underlying'],['pool','納入依據','Selection'],date,['ranked','最近排行','Last ranking'],['usable','同日有效','Same day'],volume,['checked','核對時間','Checked at']],currentRows.sort((a,b)=>Number(a.usable)-Number(b.usable)),'warrant-branches');
  const u=safe(current().get('reviewStock'))?current().get('reviewStock'):selectedStock(current());
@@ -180,6 +209,7 @@ async function branches(p,load){
    }));
    table(box,t('發行商推定前後','Issuer inference'),[date,['side','權別','Type'],['issuer','推定發行商淨張','Issuer net lots'],['removed','此側排除列','Side exclusions'],['total','全體列數','Total rows'],['kept','全體保留列','Rows retained'],['names','主要分點','Leading branches']],rows,src,{excludeIssuer:!!exclude});
    const info=await load('release-index');
+   await membershipPanel(box,load,stock);
    const allCodes=new Set([...Object.keys(info.branchDates),...currentRows.map(x=>x.code)]);
    const currentByCode=new Map(currentRows.map(r=>[r.code,r]));
    const mapping=(await load('warrant-code-index')).codes;
@@ -229,6 +259,8 @@ async function stocks(p,load){
  const ix=await load('stock-institutional');
  const day=[first('#si-date'),first('#si-day'),current().get('date')].find(x=>ix.dates.includes(x))||ix.latest;
  const rows=institutionalRows((await load('stock-institutional/'+day)).rows);
+ const stock=first('#si-query')?.trim()||current().get('underlying');
+ if(safe(stock)&&rows.some(r=>r.code===stock))await routeLinks(p,load,stock,current().get('warrant'),day,'stock-institutional');
  const form=tools(p,pick('市場','Market','market',[['TWSE','TWSE'],['TPEX','TPEx']],first('#si-market')||'TWSE')+
   '<label><input type="checkbox" name="failed" checked>'+t('只列排除','Only exclusions')+'</label> ',()=>{});
  const box=append(p,'');
@@ -315,16 +347,33 @@ async function lab(p,load){
    for(const j of doc.journal.filter(j=>j.marketDate>o.decisionDate)){
     const [,close,volume]=prices.get(j.marketDate)||[];
     const a=j.actions.find(x=>x.account===id&&x.code===o.code);
-    const reason=j.marketDate>o.expiry?'Expired':j.marketDate>pos?.lastTrade?'Trading ended':!finiteNumber(volume)?'Missing data':volume===0?'No volume':!(close>0)?'No price':Math.floor(volume*doc.rules.participation)<(pos?.lots||1)?'Volume limit':'Check saved action';
-    rows.push({date:j.marketDate,code:o.code,decision:o.decisionDate,entry:pos?.entryDate,days:pos?.periods,price:close,volume,limit:finiteNumber(volume)?Math.floor(volume*doc.rules.participation):null,reason,action:a?.type,hash:j.inputSha256});
+    const reason=a?.reasons?.length?a.reasons.map(k=>show(k)).join(', '):j.marketDate>o.expiry?'Expired':j.marketDate>pos?.lastTrade?'Trading ended':!finiteNumber(volume)?'Missing data':volume===0?'No volume':!(close>0)?'No price':Math.floor(volume*doc.rules.participation)<(pos?.lots||1)?'Volume limit':'Check saved action';
+    rows.push({date:j.marketDate,code:o.code,decision:o.decisionDate,entry:pos?.entryDate,days:pos?.periods,recorded:!!a?.reasons,price:a?.price??close,volume:a?.volume??volume,limit:finiteNumber(volume)?Math.floor(volume*doc.rules.participation):null,reason,action:a?.type,hash:j.inputSha256});
    }
   }
-  table(box,t('待退出部位逐日檢查','Daily checks for pending exits'),[code,date,['entry','進場日','Entry'],['decision','排定日','Scheduled'],['days','目前持有期','Current periods'],price,volume,['limit','量限（張）','Lot limit'],['reason','歷史行情回查','Reconstructed check'],['action','原始動作','Recorded action'],['hash','當日快照','Input hash']],rows.reverse(),'warrant-lab',{account:id,rule:doc.rules.version});
+  table(box,t('待退出部位逐日檢查','Daily checks for pending exits'),[code,date,['entry','進場日','Entry'],['decision','排定日','Scheduled'],['days','目前持有期','Current periods'],price,volume,['limit','量限（張）','Lot limit'],['recorded','當日有記錄原因','Reason recorded at the time'],['reason','未成交原因或回查結果','Reason or reconstructed check'],['action','原始動作','Recorded action'],['hash','當日快照','Input hash']],rows.reverse(),'warrant-lab',{account:id,rule:doc.rules.version});
  }
  f.onchange=refresh;await refresh();
 }
 const finiteNumber=Number.isFinite;
 async function events(p,load){
+ disclosure(p,'逐筆核對訊號與對照組','Inspect signal and control pairs',async area=>{
+  const data=await load('ranked-controls');
+  const rules=data.rules;
+  const reasons=new Map([['當日排行、規則或線索紀錄不足','Missing ranking, rule or signal record'],['未找到可比對象','No comparable warrant'],['觀察期未滿','Window still open'],['對照到期或基準、觀察價缺漏','Expired control or missing baseline or target price'],['共同有效','Both valid'],['訊號價格或條款不完整','Incomplete signal price or terms']]);
+  const form=tools(area,pick('基準後交易日','Sessions after baseline','horizon',['all',1,3,5,10].map(n=>[String(n),n==='all'?t('全部','All'):String(n)]),'all')+pick('樣本','Pairs','state',[['all',t('全部','All')],['valid',t('共同有效','Both valid')],['other',t('未能比較','Not comparable')]]),()=>{});
+  const results=append(area,'');
+  const update=()=>{
+   const {horizon,state}=Object.fromEntries(new FormData(form));
+   const group=data.items.filter(x=>horizon==='all'||x.horizon===Number(horizon));
+   const complete=x=>Number.isFinite(x.difference);
+   const rows=group.filter(x=>state==='all'||(state==='valid')===complete(x)).map(x=>({...x,date:x.signal,status:english()?reasons.get(x.status)||show(x.status):x.status}));
+   results.replaceChildren();
+   append(results,'<p class="proof-fact">'+t('共同有效','Comparable')+' '+group.filter(complete).length+'/'+group.length+' · '+t('成本假設','Cost assumption')+' '+rules.costPct+'% · '+t('到期差上限（天）','Expiry gap limit (days)')+' '+rules.maxExpiryGap+' · '+t('量比上限','Volume ratio limit')+' '+rules.maxVolumeRatio+'</p>'+note('一筆事件可有多個觀察期。未配對者不計入差值，無法據此判定超額效果。','An event may have several horizons. Unmatched observations have no difference. These comparisons cannot establish outperformance.'));
+   table(results,t('分點線索配對','Branch signal comparisons'),[dayField,stockField,['issue','訊號權證','Signal warrant'],['control','對照權證','Control'],['horizon','期距','Horizon'],['status','配對狀態','Status'],['signalNet','訊號淨值變動 %','Signal net %'],['controlNet','對照淨值變動 %','Control net %'],['difference','相差百分點','Gap (pp)'],['entry','基準','Baseline'],['end','觀察日','Target'],['expiryGap','到期差（天）','Expiry gap (days)'],['volumeRatio','量比','Volume ratio'],['mode','樣本','Sample'],['group','訊號組','Signal group'],['id','事件','Event']],rows,'ranked-controls',{...rules,horizon,state,asOf:data.asOf});
+  };
+  form.onchange=update;update();
+ });
  const d=await load('warrant-signal-backtest/outcomes');
  const f=tools(p,pick('訊號','Signal','group',[...new Set(d.items.map(r=>r.group))].map(v=>[v,v]))+pick('來源','Cohort','mode',[...new Set(d.items.map(r=>r.mode))].map(v=>[v,v]))+pick('基準後交易日','Sessions after baseline','n',['1','3','5','10'].map(v=>[v,v]),'5'),()=>{});
  const box=append(p,'');
@@ -365,6 +414,7 @@ async function reports(p,load,route){
  const report=await load(name+'/'+id);
  const info=await load('release-index');
  const daily=info.journal[selected.dataThrough];
+ if(report.periodAnalysis?.crossMarket?.daily?.length) periodPanel(p,report);
  if(daily){
    append(p,note('追蹤日報依訊號排序，最多 50 檔。股證日報另依量增與訊號挑選 20 檔，每標的最多 2 檔。原始清單各有用途。','The daily tracker ranks up to 50 signals. The stock and warrant report selects up to 20 by signal and volume growth, capped at two per underlying.'));
    append(p,'<p>'+esc(selected.dataThrough)+' · '+t('候選','Candidates')+' '+fmt(daily.candidates)+' · '+t('追蹤','Shortlist')+' '+fmt(daily.shortlist)+' · '+t('分點涵蓋','Rankings')+' '+daily.branchCovered+' / '+daily.branchRequested+'　<a href="#warrant-report">'+t('查閱追蹤報告','Open tracker')+'</a></p>');
@@ -393,7 +443,8 @@ async function reports(p,load,route){
  });
  const box=append(p,'');
 }
-function costs(p){
+async function costs(p,load,route){
+ if(route==='option-history')await splitPanel(p,load);
  const f=tools(p,field('毛損益（元）','Gross P&L (NT$)','gross',0,'-1000000000')+field('口數','Contracts','contracts',1,1)+field('乘數（元／點）','Multiplier (NT$/point)','multiplier',1,0.01)+field('每口來回手續費（元）','Commission per round trip','commission',0)+field('每口稅額（元）','Tax per contract','tax',0)+field('每口滑價（點）','Slippage (points)','slippage',0)+field('每口履約費（元）','Exercise per contract','exercise',0)+field('整筆資金成本（元）','Total funding cost','funding',0)+action('計算費後損益','Calculate net P&L'),run);
  const box=append(p,note('自行輸入新台幣試算值。預設零為假設，非券商費率。','Use your own NT dollar assumptions. Zero defaults are illustrative.'));
  function run(vals){
@@ -498,11 +549,19 @@ async function experiments(p,load){
 }
 async function quality(p,load){
  const info=await load('release-index');
+ await auditPanel(p,load);
+ disclosure(p,'資料用途與服務範圍','Data use and service availability',async box=>{
+  const register=await load('source-register');
+  const names={'paid-data':['付費資料','Paid data'],'resale':['轉售','Resale'],'transfer':['權利移轉','Transfer'],'personalized-alerts':['個人化通知','Personalized alerts'],'paid-research':['付費研究','Paid research']};
+  append(box,note('本站免費提供公開研究。來源連結只供查閱，轉用前請向各來源核實授權。服務若無審核紀錄與核准欄位，即維持停用。','This free public research site links to source materials. Verify reuse permissions with each provider. Services without a recorded review and approved fields remain disabled.'));
+  table(box,t('服務狀態','Service status'),[['service','服務','Service'],['state','狀態','Status'],['count','已核准欄位數','Approved fields'],['reviewedAt','審核時間','Reviewed at'],['evidence','核准文件','Approval record']],register.services.map(r=>({...r,service:t(...names[r.service]),count:r.allowedFields.length,state:t('停用','Disabled')})),'source-register',{mode:register.mode});
+ });
+
  append(p,note('每次建置先驗證索引與資料，再發布。來源修訂保留既有報告及其雜湊。','Published releases pass integrity checks before deployment. Revisions retain earlier report hashes.'));
  table(p,t('各月份報告封存','Report archive by month'),[['month','月份','Month'],['files','檔案數','Files'],['bytes','原始位元組','Source bytes'],['versions','不同版本','Distinct editions']],info.months,'release-index');
  table(p,t('摘要依賴與限制','Summary dependencies'),[['page','報告','Report'],['required','必要來源','Required'],['optional','選用來源','Optional'],['result','限制','Limitation']],info.dependencies,'release-index');
 }
-const actions={overview:experiments,'warrant-focus':experiments,'daily-watch':warrants,warrants,'warrant-daily':warrants,'warrant-directory':branches,'warrant-branches':branches,'warrant-relationship':branches,'warrant-spreads':spreadPanel,'stock-institutional':stocks,futures,'stock-options':options,options:ratios,'us-options':ratios,'us-futures':ratios,'warrant-lab':lab,'warrant-signal-backtest':events,'derivative-report':reports,'series-report':reports,'option-history':costs,'market-completion':costs,quality,sources:quality};
+const actions={'warrant-report':candidatePanel,overview:experiments,'warrant-focus':experiments,'daily-watch':warrants,warrants,'warrant-daily':warrants,'warrant-directory':branches,'warrant-branches':branches,'warrant-relationship':branches,'warrant-spreads':spreadPanel,'stock-institutional':stocks,futures,'stock-options':options,options:ratios,'us-options':ratios,'us-futures':ratios,'warrant-lab':lab,'warrant-signal-backtest':events,'derivative-report':reports,'series-report':reports,'option-history':costs,'market-completion':costs,quality,sources:quality};
 export function addReview(route,load){
  const container=document.getElementById('content');
  const previous=document.getElementById('review-desk');
@@ -529,3 +588,191 @@ export function addReview(route,load){
  draw();if(reopen||current().has('reviewStock'))shell.open=true;
 }
 if(typeof window!=='undefined')window.addEventListener('insight-language',()=>document.getElementById('review-desk')?.refreshLocale?.());
+
+function disclosure(parent,zh,en,draw){
+ const d=append(parent,`<details class="proof-fold"><summary>${t(zh,en)}</summary><div></div></details>`).firstChild;
+ const box=d.lastElementChild;
+ let done=false;
+ d.ontoggle=async()=>{
+  if(!d.open||done)return;
+  done=true;
+  const waiting=append(box,'<p role="status">'+t('核對中…','Checking…')+'</p>');
+  try{await draw(box)}catch{
+   box.replaceChildren();
+   const retry=append(box,'<button>'+t('無法讀取，重試','Unable to load. Retry')+'</button>').firstChild;
+   retry.onclick=()=>{box.replaceChildren();done=false;d.ontoggle()};
+  }finally{waiting.remove()}
+ };
+}
+const label=(key,z,e)=>[key,z,e];
+const dayField=label('date','資料日','Date');
+const sourceField=label('source','來源版本','Source revision');
+const stockField=label('stock','股票','Stock');
+
+async function candidatePanel(p,load){
+ let d=await load('journal-ranks');
+ const requested=current().get('date'),version=current().get('revision');
+ let source='journal-ranks';
+ if((requested&&requested!==d.date)||(version&&version!==d.revision)||d.state!=='matched-replay'){
+  const day=requested||d.date;
+  if(/^\d{4}-\d\d-\d\d$/.test(day)){
+   const ix=await load('daily-reports/warrant-journal/index');
+   const id=version||(await load('daily-reports/warrant-journal/'+day).catch(()=>null))?.revision;
+   if(/^[0-9a-f]{20}$/.test(id)&&ix.revisions?.[day]?.some(x=>x.id===id)&&ix.selections?.includes(day+'-'+id)){
+    source='daily-reports/warrant-journal/selections/'+day+'-'+id;
+    d=await load(source);
+   }
+  }
+ }
+ if(!['recorded','matched-replay'].includes(d.state)||(requested&&requested!==d.date)||(version&&version!==d.revision)){
+  return draft(p,t('此版的輸入未完整保存，無法核實全部排名。原始報告仍可查閱。','The full ranking cannot be verified for this edition. The saved report remains available.'));
+ }
+ append(p,`<p class="proof-fact">${d.date} · ${t('候選','Candidates')} ${fmt(d.rows.length)} · ${t('入選','Selected')} ${d.rows.filter(x=>x.reason==='selected').length} · ${t('每個標的上限','Cap per stock')} ${d.perStock}</p>`+
+ note('依訊號類別數、量比、成交量由高到低排列，同分依代碼。可依版本核對入選順序。達每股或全榜上限即停止納入。','Ranked by distinct signals, volume ratio and volume, then by code. Check the published order for this edition. Stock and list caps apply.'));
+ const filters=tools(p,field('股票或權證代碼','Stock or warrant','id','',0,'search')+pick('結果','Result','reason',[['all',t('全部','All')],['selected',t('入選','Selected')],['underlying-cap',t('標的限額','Stock cap')],['list-cap',t('全榜額滿','List cap')]],'all')+action('套用','Apply'),draw);
+ const area=append(p,'');
+ function draw({id='',reason='all'}={}){
+  area.replaceChildren();
+  const q=id.trim().toUpperCase();
+  const rows=d.rows.filter(x=>(!q||x.stock===q||x.code===q)&&(reason==='all'||x.reason===reason));
+  table(area,t('每日追蹤候選','Daily tracker candidates'),[dayField,['rank','排序','Rank'],stockField,code,['reason','選列結果','Decision'],['tagCount','訊號數','Signals'],['tags','類別','Types'],['multiple','量比','Volume ratio'],volume],rows,source,{date:d.date,rule:d.version,edition:d.revision,selection:reason,code:q});
+ }
+ filters.onchange=()=>draw(Object.fromEntries(new FormData(filters)));draw();
+}
+
+async function splitPanel(p,load){
+ const id=first('#oh-contract')||'TXO';
+ if(!safe(id)&&!/^[A-Z0-9]{3}$/.test(id))return;
+ const doc=await load('option-backtest/'+id);
+ const counts={development:0,purged:0,evaluation:0};
+ let errors=0;
+ for(const x of doc.events){
+  const computed=timePartition(x,doc.splitDate);
+  if(computed!==x.segment)errors++;
+  counts[computed]++;
+ }
+ append(p,`<p class="proof-fact">${esc(id)} · ${doc.splitDate} · ${t('前段','Development')} ${fmt(counts.development)} · ${t('跨界或未到期','Excluded')} ${fmt(counts.purged)} · ${t('後段','Evaluation')} ${fmt(counts.evaluation)} · ${t('重算差異','Mismatches')} ${errors}</p>`+
+ note('依交易日切分前 70% 與後 30%。前段訊號若於分界日或之後才結束，或缺少結束日，均不列入純測試組。本版是歷史重建，即時樣本為零。','Sessions are split 70/30. Earlier signals ending on or after the cutoff or with no end date are excluded. These are reconstructed observations. Live sample size is zero.'));
+ disclosure(p,'核對每筆事件的分組及版本','Check event cohorts and versions',box=>{
+  const f=tools(box,pick('分組','Cohort','segment',[['purged',t('跨界或未到期','Excluded')],['development',t('前段','Development')],['evaluation',t('後段','Evaluation')]],'purged'),()=>{});
+  const list=append(box,'');
+  const draw=()=>{
+   const segment=f.elements.segment.value;
+   list.replaceChildren();
+   table(list,t('事件分組','Event cohorts'),[date,['month','月份','Month'],['strike','履約價','Strike'],['cp','權別','Type'],['rule','規則','Rule'],['entryDate','進場日','Entry'],['exitDate','結束日','Exit'],['segment','分組','Cohort']],doc.events.filter(r=>r.segment===segment),'option-backtest/'+id,{rule:doc.version,cutoff:doc.splitDate,segment,liveOos:0});
+  };
+  f.onchange=draw;draw();
+ });
+}
+function periodPanel(p,report){
+ const analysis=report.periodAnalysis;
+ const fixed=analysis.futures?.find(v=>v.contract==='TX')?.month;
+ const {observations,same,lag}=leadLag(analysis.crossMarket.daily);
+ const stamp=x=>x.r==null?'—':x.r.toFixed(3);
+ append(p,`<p class="proof-fact">TX ${esc(fixed||'—')} · ${t('同日','Same day')} ${stamp(same)} (n=${same.n}) · ${t('下一交易日','Next session')} ${stamp(lag)} (n=${lag.n})</p>`+
+ note('使用該版固定到期契約，跨月不自動換約。下一交易日直接對齊下一列，缺值不順延。相關係數不代表因果關係。','A fixed expiry is used throughout this edition. There is no automatic roll. Each futures return is paired with the next session without skipping missing observations. Correlation does not establish causation.'));
+ const rows=observations.map(x=>({...x,month:fixed}));
+ disclosure(p,'逐日檢查契約與相關係數樣本','Inspect daily contracts and correlation pairs',box=>{
+  table(box,t('上市股價指數與固定契約','TAIEX and fixed contract'),[dayField,['month','固定到期月','Fixed expiry'],['tx','大台 %','TX %'],['spot','同日現股 %','Same day %'],['nextDay','下一交易日','Next session'],['next','次日現股 %','Next session %']],rows,'derivative-reports/'+report.id,{expiry:fixed,metric:'Pearson',sameDays:same.n,nextDays:lag.n});
+ });
+}
+function termPanel(p,load,stock,id){
+ disclosure(p,'已封存的條款變更與原始版本','Archived terms and source revisions',async box=>{
+  const index=await load('audit-rollup');
+  if(!index.termStocks?.includes(stock))return draft(box,t('尚無此標的的歷史條款檔。','No archived terms for this stock.'));
+  const doc=await load('observed-terms/'+stock),rows=termRows(doc,id);
+  if(!rows.length)return draft(box,t('此段期間沒有該權證的條款。','No terms were observed for this warrant in this period.'));
+  const changes=rows.filter(x=>x.status==='Changed');
+  append(box,`<p class="proof-fact">${esc(id)} · ${rows[0].date} – ${rows.at(-1).date} · ${t('變更','Changes')} ${changes.length}</p>`+
+   note('行情日與條款日分列。日期有落差時，請先核對條款版本。缺漏日無法推定條款未變。','Quote dates and terms dates are separate. Check versions when dates differ. Missing observations cannot confirm unchanged terms.'));
+  table(box,t('原始公告條件快照','Saved terms by observation'),[code,date,['terms','條款日','Terms date'],['sameDay','同日','Same day'],['status','與前筆比較','Change'],['strike','履約價','Strike'],['ratio','行使比例','Ratio'],['expiry','到期日','Expiry'],['last','最後交易日','Last trade'],sourceField],rows.reverse(),'observed-terms/'+stock,{code:id});
+ });
+}
+async function membershipPanel(p,load,stock){
+ disclosure(p,'查詢每個已保存的追蹤名單','Inspect saved tracking lists',async box=>{
+  const saved=await load('observed-rosters');
+  const map=(await load('warrant-code-index')).codes;
+  const listIndex=await load('audit-rollup');
+  const archive=listIndex.termStocks?.includes(stock)?await load('observed-terms/'+stock):null;
+  const ids=[...new Set(Object.values(saved.branches).flatMap(x=>x.codes).filter(x=>map[x]===stock||archive?.codes?.[x]))].sort();
+  if(!ids.length)return draft(box,t('沒有可核對的收錄紀錄。','No tracking records available.'));
+  const f=tools(box,pick('權證','Warrant','id',ids.map(x=>[x,x]),ids.includes(current().get('code'))?current().get('code'):ids[0]),()=>{});
+  const list=append(box,'');
+  const draw=()=>{
+   list.replaceChildren();
+   const id=f.elements.id.value;
+   const rows=Object.entries(saved.branches).sort(([a],[b])=>b.localeCompare(a)).map(([date,r])=>({date,code:id,tracked:r.codes.includes(id),fixed:r.fixed.includes(id),received:r.recorded,source:r.commit||r.sha256}));
+   table(list,t('追蹤名單快照','Tracking snapshots'),[date,code,['tracked','列入追蹤','Tracked'],['fixed','固定名單','Fixed'],['received','版本時間','Saved at'],sourceField],rows,'observed-rosters',{code:id,stock});
+  };
+  f.onchange=draw;draw();
+ });
+}
+
+async function auditPanel(p,load){
+ const [ops,reg]=await Promise.all([load('audit-rollup'),load('study-register')]);
+ const valid=reg.dates.filter(x=>x.asOf).length;
+ append(p,`<div class="proof-kpis"><div><b>${valid} / ${reg.dates.length}</b>${t('同日名錄','Same-day rosters')}</div><div><b>${ops.pending.length}</b>${t('分點待確認','Rankings pending')}</div><div><b>${ops.changes.length}</b>${t('版本比較','Revision pairs')}</div></div>`);
+ const feed=['feed','資料集','Dataset'],event=['id','來源','Source'],state=['state','狀態','Status'],seen=['first','首次觀測','First observed'];
+ disclosure(p,'分點待補明細及重試時間','Missing rankings and retry windows',box=>{
+  append(box,note('官方成交量與分點來源分列。即使官方成交量為零，異日空表仍無法證明分點狀態。','Official volume and ranking dates are independent. An empty table on another date cannot verify a ranking, even when official volume is zero.'));
+  table(box,t('未核對名單','Pending verification'),[code,date,volume,['last','上次排行','Previous rank date'],['reason','原因','Reason'],['attempts','嘗試','Attempts'],['retry','可再查時間','Retry after']],ops.pending,'warrant-branches');
+ });
+ disclosure(p,'時間差、缺日及排程紀錄','Coverage, missing dates and job history',box=>{
+  table(box,t('資料日缺口','Missing sessions'),[event,['verified','最近收錄日','Last observed'],['dates','收錄日數','Days'],['expected','預期日數','Expected'],['missing','缺日','Missing'],state],ops.coverage,'market-history');
+  table(box,t('來源首次核對時間，非發布時刻','First verified observation, not publication'),[event,date,['day','檢查日','Checked day'],seen,['last','當日最後檢查','Last check'],['checks','次數','Checks']],ops.observed,'update-health');
+  if(ops.notices?.length)table(box,t('近期失敗及恢復通知','Recent failure and recovery notices'),[['job','工作','Job'],['step','步驟','Step'],state,['at','事件時間','Event time'],['attempts','嘗試次數','Attempts'],['dataDate','資料日期','Data date'],['sourceFailures','失敗來源','Source failures'],['missingRankings','缺排行','Missing ranks'],['run','執行編號','Run']],ops.notices,'check-status');
+  table(box,t('檢查與恢復','Checks and recoveries'),[['job','工作','Job'],['step','步驟','Step'],state,seen,['checked','核對時間','Checked'],['count','連續次數','Attempts'],['restored','恢復時間','Recovered'],['lastGood','上次成功','Last success'],['run','執行編號','Run']],ops.logs,'check-status');
+ });
+ disclosure(p,'日夜盤交易日與重複列檢查','Session dates and duplicate checks',box=>{
+  append(box,note('沿用交易所歸屬日。以契約、月份、時段、履約價及權別去重，同日不同時段各計一列。列數並非口數。無逐筆時間時不推算自然日。','Uses exchange trading dates. Each contract, expiry, session, strike and option side is counted once. These are rows, not contracts traded. No trade timestamps are inferred.'));
+  table(box,t('各盤別列數','Rows per session'),[dayField,feed,['regular','日盤','Day'],['night','夜盤','Night'],['duplicate','重複','Duplicates'],['wrongDay','錯日','Wrong day'],['other','無法分類','Unknown'],['rows','原始列數','Source rows'],['sha','原始雜湊','Source SHA-256']],ops.sessions,'market-history',{unit:'rows'});
+ });
+ disclosure(p,'追溯資料修訂及受影響報告','Trace revisions and affected editions',box=>{
+  const f=tools(box,field('日期、版號或資料集','Date, ID or feed','key','',0,'search')+action('篩選','Filter'),draw);
+  const list=append(box,'');
+  append(box,note('按同一報告期間的相鄰版本比較。期權列觀察清單筆數，權證系列列商品數。欄位空白表示沒有可核對的計數。','Compares consecutive editions of the same period. Derivatives counts refer to watch events. Warrant reports count instruments. Blank counts are unavailable.'));
+  function draw({key=''}={}){
+   list.replaceChildren();
+   const rows=ops.changes.filter(x=>!key||[x.date,x.new,x.old,x.source].some(v=>v?.includes(key.trim())));
+   table(list,t('報告變動','Report changes'),[date,['family','報告','Report'],['kind','期間','Frequency'],['first','首次報告時間','First edition'],['at','修訂時間','Revised'],['old','原版','Before'],['new','修訂版','After'],['source','變動來源','Changed inputs'],['before','原筆數','Prior count'],['after','新筆數','New count'],['delta','相差','Difference']],rows,'audit-rollup',{filter:key});
+   const links=rows.slice(0,5).map(x=>`<a href="#${x.family==='derivative-reports'?'derivative-report':'series-report'}?kind=${encodeURIComponent(x.kind)}&report=${encodeURIComponent(x.new)}">${esc(x.new)}</a>`);
+   if(links.length)append(list,'<p class="proof-links">'+links.join(' ')+'</p>');
+  }
+  f.onchange=()=>draw({key:f.elements.key.value});draw();
+ });
+ disclosure(p,'歷史名錄與策略評審紀錄','Historical membership and strategy reviews',box=>{
+  append(box,note('僅在當天查核、當天存檔且整份代碼雜湊一致時，才將找回的名錄列為同日證據。名錄缺漏仍可能造成存活偏差。','Recovered lists count only when checked and archived the same day with an exact membership hash. Gaps can still cause survivorship bias.'));
+  table(box,t('歷史名錄核對','Membership verification'),[date,['sourceDate','原記錄日期','Original date'],['archivedDate','封存名錄日','Archived as of'],['recorded','封存時間','Recorded'],['asOf','同日證據','Same day'],['archiveMatches','封存符合','Archive match'],['rosterSize','名錄檔數','Roster size'],['commit','公開版本','Public commit'],['hash','名錄雜湊','Roster hash']],[...reg.dates].reverse(),'study-register');
+  const decisions=reg.decisions.flatMap(x=>Object.entries(x.decisions||{}).map(([rule,reasons])=>({date:x.date,rule,reasons:reasons.join(', '),at:x.recordedAt,hash:x.rulesHash,chosen:x.to,count:x.candidateCount})));
+  if(decisions.length)table(box,t('評審明細','Review decisions'),[date,['rule','候選','Candidate'],['count','候選總數','Candidates'],['reasons','原因','Reasons'],['chosen','採用','Selected'],['at','決策時間','Recorded'],['hash','規則雜湊','Rules hash']],decisions,'warrant-lab');
+  else append(box,note('尚無附逐項原因的評審紀錄。已保存參數與評審條件，未達門檻不提前選用。','No review has recorded individual decisions yet. Parameters and review criteria are saved. No early promotion is assumed.'));
+ });
+}
+
+async function routeLinks(p,load,stock,id,at,route){
+ if(!safe(stock)||!/^\d{4}-\d\d-\d\d$/.test(at||''))return;
+ const query=current();
+ const pin=query.get('date');
+ const requested=/^\d{4}-\d\d-\d\d$/.test(pin||'')?pin:at;
+ const dates=await load('market-dates').catch(()=>({}));
+ const args={underlying:stock,date:requested,edition:revision()};
+ const links=[];
+ const add=(key,params,text)=>{if(route!==key)links.push(`<a href="#${key}?${esc(new URLSearchParams(params).toString())}">${text}</a>`)};
+ const code=safe(id)?id:'';
+ add('stock-institutional',{...args,warrant:code},t('法人','Institutional'));
+ add('warrant-daily',{...args,code},t('股證觀察表','Daily monitor'));
+ add('warrants',{...args,code},t('權證篩選','Screener'));
+ if(code){
+  add('daily-watch',{...args,code},t('逐日量價','Price history'));
+  add('warrant-branches',{...args,code},t('分點','Branches'));
+ }
+ const lang=english()?'en':'zh-Hant';
+ const url='https://flowscope-market.pages.dev/?lang='+lang+'&asof='+requested+'#holders?code='+stock;
+ const missing=requested!==at||(query.has('edition')&&query.get('edition')!==revision());
+ const different=Object.values(dates).some(d=>d!==requested);
+ const box=append(p,`<div class="proof-context"><strong>${stock} ${code} · ${at}</strong>
+ <nav aria-label="${t('同標的查詢','Related views')}" class="proof-links">${links.join(' ')}</nav>
+ <a href="${esc(url)}" rel="noreferrer">FlowScope · ${stock} ↗</a> · ${t('發布時行情','Market at publication')} ${esc(dates.market||'—')} · TDCC ${esc(dates.TDCC||'—')}
+ <small>${different?t('兩站資料日不同。','Dates differ across sources.'):''} ${t('以瀏覽器返回可回到此頁。','Use Back to return to this page.')}</small></div>`);
+ if(missing)box.firstChild.prepend(append(document.createElement('div'),`<p role="status">${t('查詢日或版本與可用資料不同，請核對頁面日期。','The requested date or version differs from the available record. Check the displayed dates.')} ${requested}</p>`));
+}

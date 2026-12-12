@@ -13,7 +13,7 @@ import tempfile
 
 # Only analysis shards read by the site loader. Keep direct APIs, HTML, media,
 # external paper clients and existing .gz archives at their original paths.
-PACK = {'warrant-history', 'option-history', 'warrant-liquidity',
+PACK = {'observed-terms', 'warrant-history', 'option-history', 'warrant-liquidity',
         'stock-institutional', 'stock-warrant-directory', 'market-completion',
         'market-supplement', 'warrants-by-underlying', 'warrant-branches',
         'stock-institutional-trends', 'option-settlement-study', 'warrant-spreads',
@@ -102,15 +102,20 @@ def extra_views(data):
 
     if __package__:
         from .insight_research import controls, register
+        from .insight_evidence import study_dates, operational, ranks, linked_dates
     else:
         from insight_research import controls, register
+        from insight_evidence import study_dates, operational, ranks, linked_dates
     if __package__:
         from .verify_release import release_index
     else:
         from verify_release import release_index
     yield 'release-index', release_index(data)
     yield 'ranked-controls', controls(data)
-    yield 'study-register', register(data)
+    yield 'study-register', study_dates(data,register(data))
+    yield 'audit-rollup', operational(data)
+    yield 'journal-ranks', ranks(data)
+    yield 'market-dates', linked_dates()
     # Avoid transferring full contract history and thousands of individual
     # publication receipts before the first chart can be drawn.
     futures, inst = read('futures'), read('futures-institutional')
@@ -168,7 +173,11 @@ def extra_views(data):
         row['terms']=next((v for k,v in terms.items() if host==k or host.endswith('.'+k)),row['terms'])
         row['commercialAllowlist']=[]
         row['evidence']='Reference only, no commercial approval inferred'
-    yield 'source-register', {'sources':sources}
+    # This deployment serves public research only. A missing decision never enables another use.
+    scopes = ['paid-data', 'resale', 'transfer', 'personalized-alerts', 'paid-research']
+    yield 'source-register', {'sources':sources,'mode':'free-public',
+        'services':[dict(service=s, enabled=False, allowedFields=[], evidence=None, reviewedAt=None)
+                    for s in scopes]}
     session = read('paper-market')['sessions'][-1]
     day = session['date']
     folder = data/'paper-warrants'/day

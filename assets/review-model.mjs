@@ -148,3 +148,39 @@ export function cotWindow(observed,now=Date.now()){
  if(!next)return null;
  return {expected:next.asOf,scheduled:new Date(next.time).toISOString(),state:now<next.time?'Waiting':'Overdue'};
 }
+
+export function pairedCorrelation(points){
+ const rows=points.filter(v=>v.every(Number.isFinite));
+ const n=rows.length;
+ const mean=i=>rows.reduce((s,v)=>s+v[i],0)/n;
+ const mx=mean(0),my=mean(1);
+ let a=0,b=0,c=0;
+ for(const [x,y] of rows){a+=(x-mx)*(y-my);b+=(x-mx)**2;c+=(y-my)**2}
+ return {n,r:n>=2&&b*c>0?a/Math.sqrt(b*c):null};
+}
+export function leadLag(days){
+ const observations=days.map((v,i)=>({date:v.date,spot:v.spotPct,tx:v.futurePct,
+  nextDay:days[i+1]?.date??null,next:days[i+1]?.spotPct??null}));
+ const same=pairedCorrelation(observations.map(x=>[x.tx,x.spot]));
+ const lag=pairedCorrelation(observations.map(x=>[x.tx,x.next]));
+ return {observations,same,lag};
+}
+export function timePartition(event,cut){
+ if(!event.date||!cut)return null;
+ if(event.date>=cut)return 'evaluation';
+ return !event.exitDate||event.exitDate>=cut?'purged':'development';
+}
+export function termRows(doc,code){
+ const rows=(doc.codes?.[code]||[]).flatMap(({values,observations})=>observations.map(([date,terms])=>{
+  const [side,strike,ratio,expiry,last,style]=values;
+  return {date,terms,code,side,strike,ratio,expiry,last,style,source:doc.dates[date]};
+ })).sort((a,b)=>a.date.localeCompare(b.date));
+ const days=Object.keys(doc.dates).sort();
+ return rows.map((r,i)=>{
+  const prev=rows[i-1];
+  const gap=prev&&days[days.indexOf(r.date)-1]!==prev.date;
+  const status=!prev?'Baseline':gap?'Gap':!r.terms||!prev.terms?'Missing':
+   ['side','strike','ratio','expiry','last','style'].some(k=>r[k]!==prev[k])?'Changed':'Same';
+  return {...r,status,sameDay:r.terms===r.date};
+ });
+}

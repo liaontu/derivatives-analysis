@@ -154,6 +154,27 @@ def matches(item, strategy):
             and pair.get('trainingEndDate', '9999') < item['date'])
 
 
+def pending_reasons(pos, row, day):
+    reasons = []
+    if day > pos['expiry']:
+        reasons.append('expired')
+    elif day > pos['lastTrade']:
+        reasons.append('past-last-trade')
+    if not row or row.get('date') != day:
+        return reasons + ['missing-quote']
+    if not same_issue(pos,row) or any(pos.get(k)!=row.get(k) for k in TERMS):
+        reasons.append('changed-terms')
+    if row.get('termsDate') != day:
+        reasons.append('stale-terms')
+    if not positive(row.get('price')):
+        reasons.append('missing-price')
+    if not positive(row.get('volume')):
+        reasons.append('zero-volume' if row.get('volume') == 0 else 'missing-volume')
+    elif math.floor(row['volume'] * RULES['participation']) < pos['lots']:
+        reasons.append('volume-cap')
+    return reasons or ['unverified']
+
+
 def settle(acc, quotes, day, actions, key):
     remaining = []
     # Sells may release cash before previously queued buys; no new same-day decisions fill.
@@ -178,7 +199,7 @@ def settle(acc, quotes, day, actions, key):
             acc['positions'].append({**order, 'lots': lots, 'entryDate': day, 'entryClose': row['price'],
                                      'cost': cost, 'periods': 0, 'lastPrice': row['price'], 'markDate': day, 'stale': False})
             actions.append({'account': key, 'type': 'buy', 'code': order['code'], 'lots': lots, 'cost': cost, 'decisionDate': order['decisionDate'], 'strategy': order['strategy']})
-        elif pos and valid and markable(pos, row) and math.floor(row['volume'] * RULES['participation']) >= pos['lots']:
+        elif pos and valid and row.get('date') == day and markable(pos, row) and math.floor(row['volume'] * RULES['participation']) >= pos['lots']:
             proceeds = cashflow(row['price'], pos['lots'], 'sell')
             trade = {'code': pos['code'], 'name': pos['name'], 'underlying': pos['underlying'], 'strategy': pos['strategy'],
                      'entryDate': pos['entryDate'], 'exitDate': day, 'lots': pos['lots'], 'cost': pos['cost'],
@@ -189,9 +210,12 @@ def settle(acc, quotes, day, actions, key):
             acc['positions'].remove(pos)
             actions.append({'account': key, 'type': 'sell', **trade})
         elif pos:
-            order.update(status='pending', lastAttempt=day, reasonCode='UNFILLED_LIQUIDITY_OR_QUOTE')
+            reasons = pending_reasons(pos,row,day)
+            order.update(status='pending', lastAttempt=day, reasonCode='UNFILLED_LIQUIDITY_OR_QUOTE', reasons=reasons)
             remaining.append(order)
-            actions.append({'account': key, 'type': 'unfilled-sell', 'code': pos['code'], 'reason': '缺有效行情／已停交易／量能不足，未假設成交'})
+            actions.append({'account': key, 'type': 'unfilled-sell', 'code': pos['code'], 'reasons':reasons,
+                            'lots':pos['lots'], 'decisionDate':order['decisionDate'],
+                            'volume':(row or {}).get('volume'), 'price':(row or {}).get('price'), 'reason': '缺有效行情／已停交易／量能不足，未假設成交'})
     acc['orders'] = remaining
 
 
@@ -282,23 +306,38 @@ def review_metrics(acc):
             'confirmStressPnl': sum(t['stressPnl'] for t in confirm)}
 
 
-def review(report, day):
+def review(report, day, recorded_at=None):
     if report['dayCount'] < 61 or (report['lastReviewCount'] and report['dayCount'] - report['lastReviewCount'] < RULES['reviewEvery']):
         return
     report['lastReviewCount'] = report['dayCount']
     metrics = {s['id']: review_metrics(report['accounts'][s['id']]) for s in STRATEGIES}
     baseline = metrics[report['currentRule']]
-    qualified = []
+    qualified, decisions = [], {}
     for key, m in metrics.items():
-        if not baseline or not m or key == report['currentRule'] or m['datesSha256'] != baseline['datesSha256']:
-            continue
-        if (m['firstReturn'] > 0 and m['confirmReturn'] > 0
-                and all(m[k] - baseline[k] >= RULES['segmentAdvantage'] for k in ('firstReturn', 'confirmReturn'))
-                and m['drawdown'] <= baseline['drawdown']
-                and all(m[k] > max(0, baseline[k]) for k in ('firstStressPnl', 'confirmStressPnl'))):
+        reasons = []
+        if key == report['currentRule']:
+            reasons.append('incumbent')
+        elif not baseline or not m:
+            reasons.append('incomplete-window-or-trades')
+        elif m['datesSha256'] != baseline['datesSha256']:
+            reasons.append('different-sessions')
+        else:
+            for k in ('firstReturn','confirmReturn'):
+                if m[k] <= 0 or m[k]-baseline[k] < RULES['segmentAdvantage']:
+                    reasons.append(k)
+            if m['drawdown'] > baseline['drawdown']:
+                reasons.append('drawdown')
+            for k in ('firstStressPnl','confirmStressPnl'):
+                if m[k] <= max(0, baseline[k]):
+                    reasons.append(k)
+        decisions[key] = reasons
+        if not reasons:
             qualified.append(key)
     chosen = max(qualified, key=lambda k: (min(metrics[k]['firstReturn'], metrics[k]['confirmReturn']), k)) if qualified else report['currentRule']
-    report['reviews'].append({'date': day, 'from': report['currentRule'], 'to': chosen, 'metrics': metrics,
+    for key in qualified:
+        decisions[key].append('chosen' if key == chosen else 'lower-score')
+    report['reviews'].append({'date': day, 'recordedAt': recorded_at, 'decisions': decisions,
+                              'candidateCount': len(metrics), 'rulesHash': digest(report['rules']), 'from': report['currentRule'], 'to': chosen, 'metrics': metrics,
                               'result': '通過，後續新委託使用候選規則' if qualified else '樣本不足或未通過全部門檻，維持原規則'})
     report['currentRule'] = chosen
 
@@ -344,7 +383,7 @@ def build_lab(old, warrants, feeds, focus, now, today, calendar=None):
     report['dayCount'] += 1
     report['lastMarketDate'] = day
     if report['mode'] == 'forward':
-        review(report, day)
+        review(report, day, now)
     report['stateSha256'] = digest(protected(report))
     entry = {'at': now, 'marketDate': day, 'inputSha256': digest({'warrants': all_rows, 'focus': focus_items, 'sources': sources}),
              'actions': actions, 'ruleBefore': before, 'ruleAfter': report['currentRule'], 'stateSha256': report['stateSha256'],

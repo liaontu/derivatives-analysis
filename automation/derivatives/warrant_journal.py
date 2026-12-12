@@ -133,7 +133,7 @@ def diversified(items, size):
     return selected
 
 
-def build(output, calendar):
+def build(output, calendar, audit=None):
     manifest = read(output / 'manifest.json')
     day, sources = aligned(manifest['sources'], WARRANT_SOURCES)
     volume = read(output / 'daily-reports/warrant-volume' / (day + '.json'))
@@ -216,6 +216,19 @@ def build(output, calendar):
             'tags': sorted(set(tags)), 'remainingDays': remaining, 'missingTerms': missing})
     candidates.sort(key=lambda r: (-len(r['tags']), -(r['multiple'] or 0), -r['volume'], r['code']))
     shortlist = diversified(candidates, RULES['shortlistSize'])
+    # Keep the evidence view outside the sealed report so rerunning this
+    # calculation cannot produce a spurious revision of the original.
+    if audit is not None:
+        selected = {v['code'] for v in shortlist}
+        counts = Counter()
+        for rank, row in enumerate(candidates, 1):
+            code, stock = row['code'], row['underlying']
+            status = ('selected' if code in selected else 'underlying-cap'
+                      if counts[stock] >= RULES['maxPerUnderlying'] else 'list-cap')
+            counts[stock] += int(code in selected)
+            audit.append({'date':day,'rank':rank,'code':code,'stock':stock,'tagCount':len(row['tags']),
+                          'tags':','.join(row['tags']),'multiple':row['multiple'],'volume':row['volume'],
+                          'reason':status})
     branch_signals.sort(key=lambda r: (-int(any(t.startswith('to-') for t in r['tags'])), -r['streak'], -abs(r['net']), r['code'], r['branchCode']))
     stocks = [{k: s[k] for k in ('code', 'name', 'total', 'eligible', 'callBase', 'putBase', 'call', 'put')} for s in volume['stocks']]
     previous_days = sorted(p.stem for p in (output / 'daily-reports/warrant-journal').glob('????-??-??.json') if p.stem < day)
@@ -372,6 +385,59 @@ def track(output, report, histories, calendar):
     save(output / 'daily-reports/warrant-journal/outcomes.json', data)
 
 
+def save_observations(output, payload, now):
+    """Append the first available daily observation. Never backdate a late collection."""
+    day = payload['date']
+    today = datetime.fromisoformat(now).astimezone(timezone(timedelta(hours=8))).date().isoformat()
+    if day > today:
+        return
+    path = output/'observed-rosters.json'
+    saved = optional(path, {'directory': {}, 'branches': {}})
+    for key, name in [('directory', 'stock-warrant-directory'), ('branches', 'warrant-branches')]:
+        file = output/(name+'.json')
+        if day in saved[key] or not file.is_file():
+            continue
+        raw = file.read_bytes()
+        doc = json.loads(raw)
+        items = doc.get('items', [])
+        if key == 'directory' and (doc.get('status') != 'ok' or doc.get('quoteDates') != [day]):
+            continue
+        if key == 'branches' and any(x.get('quoteDate') != day for x in items):
+            continue
+        codes = sorted(set(x['code'] for x in items))
+        if not codes or len(items) != len(codes) or not all(re.fullmatch('[0-9A-Z]{4,8}', c) for c in codes):
+            continue
+        entry = dict(codes=codes, recorded=now, observedSameDay=day == today,
+                     hash=sha256(json.dumps(codes).encode()).hexdigest(), sha256=sha256(raw).hexdigest())
+        if key == 'directory':
+            entry['checkedDay'] = doc.get('checkedDay')
+        else:
+            entry['fixed'] = sorted(x['code'] for x in items if x.get('fixed'))
+        saved[key][day] = entry
+    save(path, saved)
+    for stock in saved['directory'].get(day, {}).get('codes', []):
+        if not re.fullmatch('[A-Z0-9]{4,8}', stock):
+            continue
+        source = output/'warrants-by-underlying'/(stock+'.json')
+        dest = output/'observed-terms'/(stock+'.json')
+        history = optional(dest, {'dates': {}, 'codes': {}})
+        if day in history['dates'] or not source.is_file():
+            continue
+        raw = source.read_bytes()
+        rows = [r for r in json.loads(raw)['rows'] if r.get('date') == day and r.get('underlying') == stock
+                and re.fullmatch('[0-9A-Z]{6}', r.get('code', ''))]
+        if not rows or len(set(x['code'] for x in rows)) != len(rows):
+            continue
+        history['dates'][day] = sha256(raw).hexdigest()
+        for r in rows:
+            values = [r.get(k) for k in ('cp','strike','ratio','expiry','lastTrade','style')]
+            samples = history['codes'].setdefault(r['code'], [])
+            if not samples or samples[-1]['values'] != values:
+                samples.append({'values':values, 'observations':[]})
+            samples[-1]['observations'].append([day,r.get('termsDate')])
+        save(dest,history)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--data', type=Path, default=Path('data/derivatives'))
@@ -379,8 +445,19 @@ def main():
     folder = args.data / 'daily-reports/warrant-journal'
     try:
         calendar = load_calendar(args.data)
-        report, histories = build(args.data, calendar)
-        payload = seal(args.data, report, datetime.now(timezone.utc).isoformat(timespec='seconds'))
+        decisions = []
+        report, histories = build(args.data, calendar, decisions)
+        now = datetime.now(timezone.utc).isoformat(timespec='seconds')
+        payload = seal(args.data, report, now)
+        save_observations(args.data, payload, now)
+        key = payload['date'] + '-' + payload['revision']
+        target = folder/'selections'/(key+'.json')
+        if not target.exists():
+            save(target, dict(date=payload['date'], revision=payload['revision'], state='recorded', rows=decisions,
+                              version=RULES['version'], limit=RULES['shortlistSize'], perStock=RULES['maxPerUnderlying']))
+        index = read(folder/'index.json')
+        index['selections'] = sorted(set(index.get('selections', [])) | {key})
+        save(folder/'index.json', index)
         track(args.data, payload, histories, calendar)
         print(json.dumps({'date': payload['date'], 'revision': payload['revision'], **payload['summary']}, ensure_ascii=False))
     except Exception as exc:

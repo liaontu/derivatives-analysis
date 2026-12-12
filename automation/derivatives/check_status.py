@@ -51,6 +51,7 @@ def record(output, kind, outcomes, run_id, now=None):
         for key in ('lab', 'lab_reports', 'focus', 'spreads'):
             state = children.get('modules', {}).get(key, 'failure') if children.get('runId') == str(run_id) else 'failure'
             outcomes.setdefault(key, state if outcomes['collect'] in ('success', 'failure') else outcomes['collect'])
+    notices = list(old.get('notices',[]))
     modules = {}
     for key, outcome in outcomes.items():
         artifacts = ARTIFACTS.get(key, [])
@@ -96,9 +97,20 @@ def record(output, kind, outcomes, run_id, now=None):
             modules[key]['incident'] = {**prior,'state':'recovered','recoveredAt':now,'dataDate':data_date}
         elif prior:
             modules[key]['incident'] = prior
+        event = modules[key].get('incident', {})
+        if event and event['state'] != prior.get('state'):
+            gap = [x.get('code') for x in data.get('items',[])
+                   if isinstance(x,dict) and x.get('quoteDate') and (x.get('date')!=x['quoteDate'] or x.get('status')!='ok')] if key=='branches' else []
+            # Only public module IDs and counts. No credentials, raw errors or personal data.
+            notice = {'id':event['id']+'/'+event['state'], 'step':key, 'at':now,
+                      'state':event['state'], 'attempts':event['attempts'], 'dataDate':data_date,
+                      'sourceFailures':len(failures), 'missingRankings':len(gap) if key=='branches' else None,
+                      'run':str(run_id)}
+            if not any(v.get('id')==notice['id'] for v in notices):
+                notices.append(notice)
     failed = any(r['outcome'] != 'success' or r['status'] in BAD for r in modules.values())
     payload = {'schemaVersion': 2, 'checkedAt': now, 'outcome': 'failure' if failed else 'success',
-               'runId': str(run_id), 'modules': modules}
+               'runId': str(run_id), 'modules': modules, 'notices':notices[-120:]}
     if kind == 'series-reports' and old.get('publication'):
         payload['publication'] = old['publication']
     output.mkdir(exist_ok=True, parents=True)

@@ -22,3 +22,19 @@
 .proof-draft,.proof-fact{margin-block:15px;background:#f2f7fa;border-inline-start:4px solid #167070;padding:12px 16px;line-height:1.8;font-size:.94rem}
 @media(max-width:600px){#review-desk>div{padding:0 12px 12px}#review-desk .filters label{min-width:0;flex-basis:100%;grid-template-columns:minmax(0,1fr)}#review-desk .filters{max-width:100%}#review-desk button{min-height:44px}.proof-table table th:first-child{z-index:3}}
 @media print{#review-desk:not([open]),#review-desk button,.proof-filters{display:none!important}.proof-table .table-wrap{max-height:none;overflow:visible}.proof-table table{width:100%;font-size:8pt}.proof-table td,.proof-table th{white-space:normal;min-width:0;padding:3px}thead{display:table-header-group}tr{break-inside:avoid}}
+
+.proof-fold{border-bottom:1px solid #dbe6e7;padding-block:3px;min-width:0}
+.proof-fold>summary{padding:13px 2px;cursor:pointer;color:#125a5c;font-weight:650;line-height:1.5}
+.proof-fold>div{padding-bottom:12px;min-width:0}
+.proof-kpis{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr));margin-block:16px}
+.proof-kpis>div{border-left:3px solid #167b78;padding:8px 12px;font-size:.85rem;color:#455e65}
+.proof-kpis b{display:block;font-size:1.36rem;font-variant-numeric:tabular-nums;color:#102f3e}
+.proof-links{display:flex;gap:8px 16px;flex-wrap:wrap;margin-block:12px;overflow-wrap:anywhere}
+.proof-links a,.proof-fold a{color:#035d60;text-underline-offset:.23em}
+@media(max-width:550px){.proof-kpis{gap:6px}.proof-kpis>div{padding:6px;font-size:.8rem}.proof-kpis b{font-size:1rem}}
+@media print{.proof-fold:not([open]),.proof-pager,.proof-table button{display:none!important}
+.proof-table .table-wrap{max-height:none!important;overflow:visible!important}.proof-table table{width:100%!important;table-layout:fixed}
+.proof-table thead{display:table-header-group}.proof-table th,.proof-table td{min-width:0;padding:3pt;font-size:8pt;white-space:normal;overflow-wrap:anywhere}
+.proof-table tr{break-inside:avoid}.proof-table th{position:static}}
+
+.proof-context{margin-block:12px;padding:12px 16px;background:#f1f7f6;border-radius:10px}.proof-context small{display:block;margin-top:6px}.proof-context a{color:#075c5d;text-underline-offset:3px}.proof-context p[role=status]{color:#8c390e;font-weight:600}

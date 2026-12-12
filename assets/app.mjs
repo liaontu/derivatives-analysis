@@ -433,7 +433,7 @@ async function render() {
       if(token!==generation)return;
       const aligned=reg.dates.filter(row=>row.asOf).length;
       study='<section class="panel"><h2>歷史樣本與試驗參數</h2><p>法人研究的 '+fmt(reg.dates.length)+' 個交易日中，'+fmt(aligned)+' 日有同日標的名錄雜湊。未核實日期可能含存活偏差，不能據此還原當日全部上市、下市與停牌狀態。</p>'+
-        '<details><summary>逐日核對名錄日期及來源</summary>'+table(['交易日','名錄日','已收錄列','同日證據','名錄雜湊'],reg.dates.map(r=>tr([esc(r.date),esc(r.sourceDate||'—'),fmt(r.rows),r.asOf?'日期一致':'當日名錄未核實',esc(r.hash||'—')])))+'</details>'+
+        '<details><summary>逐日核對名錄日期及來源</summary>'+table(['交易日','名錄日','已收錄列','同日證據','名錄雜湊'],reg.dates.map(r=>tr([esc(r.date),esc((r.archiveMatches?r.archivedDate:r.sourceDate)||'—'),fmt(r.rows),r.asOf?'日期一致':'當日名錄未核實',esc(r.hash||'—')])))+'</details>'+
         '<h3>公開試驗候選 · '+esc(reg.version)+'</h3><p>啟用 '+esc(reg.activated||'尚未記錄')+' · 候選 '+fmt(reg.rules.strategies.length)+' 組 · 已記錄評審 '+fmt(reg.reviewCount)+' 次。這份清冊僅涵蓋現有版本，無法證明過往試驗均已登錄或保留未查看測試期。</p>'+
         table(['候選','規則代號','使用狀態'],reg.rules.strategies.map(s=>tr([esc(s.name),esc(s.id),s.id===reg.current?'目前採用':'平行觀察'])))+
         '<p><a href="data/derivatives/study-register.json" download>下載規則、雜湊、評審紀錄及名錄日期</a></p></section>';
@@ -467,6 +467,17 @@ async function render() {
     if(stats)$('#content').dataset.scope=JSON.stringify({date:stats.date,all:stats.all,stocks:stats.stocks,market:stats.market,volume:stats.volume});
     else delete $('#content').dataset.scope;
     bind(route);
+    const dateInput=document.querySelector('#dw-day,#si-day,#wb-day');
+    const query=new URLSearchParams(location.hash.split('?')[1]);
+    const asked=query.get('date');
+    const actual=dateInput?.value||(route==='warrant-daily'||route==='warrants'?manifest.sources.find(x=>x.id==='twse-warrants')?.date:null);
+    if(asked&&/^\d{4}-\d\d-\d\d$/.test(asked)&&((actual&&asked!==actual)||(query.has('edition')&&query.get('edition')!==build?.revision))){
+      const note=document.createElement('p');note.className='notice warning';note.setAttribute('role','status');
+      note.textContent=globalThis.insightLanguage?.lang==='en'?
+        'Check date and edition. Requested '+asked+' · available '+(actual||'—')+' · '+(build?.revision||'—'):
+        '請核對日期與版本。查詢 '+asked+' · 可用 '+(actual||'—')+' · '+(build?.revision||'—');
+      $('#content').prepend(note);
+    }
     addReview(route,load);
     compactMobile($('#content'),route);
     if(focusId)document.getElementById(focusId)?.focus({preventScroll:true});
@@ -499,6 +510,15 @@ async function render() {
     $('#content').setAttribute('aria-busy','false');
   }
 }
+// Persist only a public observation date. Never serialize account or form data.
+document.addEventListener('change',event=>{
+ if(!['dw-day','si-day','wb-day'].includes(event.target.id)||!/^\d{4}-\d\d-\d\d$/.test(event.target.value))return;
+ const [route,raw]=location.hash.split('?');
+ const query=new URLSearchParams(raw);
+ query.set('date',event.target.value);
+ if(build)query.set('edition',build.revision);
+ history.replaceState(history.state,'',route+'?'+query);
+},true);
 installSearch(load);
 $('.skip').addEventListener('click', event => { event.preventDefault(); $('#main').focus(); $('#main').scrollIntoView(); });
 window.addEventListener('hashchange', () => { state.quotePage = 0; window.scrollTo(0, 0); render(); document.getElementById("main")?.focus({preventScroll:true}); });
