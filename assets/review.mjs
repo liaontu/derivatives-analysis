@@ -370,9 +370,10 @@ async function reports(p,load,route){
    append(p,'<p>'+esc(selected.dataThrough)+' · '+t('候選','Candidates')+' '+fmt(daily.candidates)+' · '+t('追蹤','Shortlist')+' '+fmt(daily.shortlist)+' · '+t('分點涵蓋','Rankings')+' '+daily.branchCovered+' / '+daily.branchRequested+'　<a href="#warrant-report">'+t('查閱追蹤報告','Open tracker')+'</a></p>');
  }
  const url=location.origin+location.pathname+'?lang='+(english()?'en':'zh-Hant')+'#'+route+'?kind='+selected.kind+'&report='+encodeURIComponent(id);
+ const preview=new URL('share/'+name+'/'+encodeURIComponent(id)+(english()?'.en.html':'.html'),location.href).href;
  const card=append(p,`<h3>${esc(id)}</h3><p>${esc(selected.generatedAt)} · ${esc(selected.status)}</p>
- <a href="${esc(url)}" class="text-link">${t('此版固定連結','Permalink to this edition')}</a>　<button>${t('複製固定連結','Copy link')}</button>`);
- card.querySelector('button').onclick=async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(url);b.textContent=t('已複製','Copied')}catch{b.replaceWith(document.createTextNode(url))}};
+ <a href="${esc(preview)}" class="text-link">${t('分享預覽','Share preview')}</a> · <a href="${esc(url)}" class="text-link">${t('此版固定連結','Permalink to this edition')}</a>　<button>${t('複製分享連結','Copy share link')}</button>`);
+ card.querySelector('button').onclick=async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(preview);b.textContent=t('已複製','Copied')}catch{b.replaceWith(document.createTextNode(preview))}};
  if(series&&report.underlyings?.length){
    const rows=report.underlyings.map(x=>({code:x.code,start:x.baseDate,end:x.endDate,pct:x.underlyingReturnPct,c:x.call?.returns,p:x.put?.returns,cp:x.call?.medianReturnPct,pp:x.put?.medianReturnPct}));
    const both=rows.filter(r=>r.start&&r.end&&finiteNumber(r.pct)&&r.c>0&&r.p>0);
@@ -481,11 +482,17 @@ async function experiments(p,load){
   const matches=alertQueue(d.items.filter(r=>pins.includes(r.code)),s,history,now,new Date(now+28800000).getUTCHours()*60);
   if(matches.length){
    for(const a of matches)history.seen[a.key]=a.version;
+   if(Object.keys(history.seen).length>600)history.seen=Object.fromEntries(Object.entries(history.seen).slice(-600));
    history.last=now;history.messages=[...matches,...history.messages].slice(0,100);
    save('insight-alerts',history);
   }
   draft(inbox,t('新增','New')+' '+matches.length);
-  table(inbox,t('最近摘要','Recent notifications'),[date,code,price,volume,['reason','事件','Event'],['revision','修訂','Revision']],history.messages,'warrant-focus');
+  const changes={price:'價格',volume:'成交量',signals:'訊號',multiple:'量比',z:'Z 值',version:'版號'};
+  const messages=history.messages.map(a=>({...a,changes:(a.changes||'').split(', ').map(k=>english()?k:changes[k]||k).join(', '),
+    reason:english()?a.reason:a.reason.replace('volume-surge','量增').replace('wide-spread','價差')}));
+  table(inbox,t('最近摘要','Recent notifications'),[date,code,price,volume,['reason','事件','Event'],['revision','修訂','Revision'],['changes','變動欄位','Changed fields']],messages,'warrant-focus');
+  const links=[...new Set(messages.map(a=>a.code).filter(safe))].slice(0,20);
+  if(links.length)append(inbox,'<p>'+t('回查每日行情','Check session history')+' · '+links.map(id=>'<a href="#daily-watch?code='+id+'">'+id+'</a>').join(' · ')+'</p>');
  }
  digest(settings);
 }

@@ -111,7 +111,15 @@ export function alertQueue(items,settings,history,stamp,minute){
   if(!tags.length||!r.date||!finite(r.volume)||r.volume<=0||!finite(r.price)||r.price<=0)return [];
   const key=r.date+':'+r.code,version=JSON.stringify([tags,r.price,r.volume,r.volumeEvidence?.multiple,r.spreadEvidence?.z]);
   if(history.seen?.[key]===version)return [];
-  return [{key,version,date:r.date,code:r.code,price:r.price,volume:r.volume,reason:tags.join(', '),revision:!!history.seen?.[key]}];
+  const prior=history.seen?.[key];
+  let changed=[];
+  if(prior){
+   try{
+    const before=JSON.parse(prior),after=JSON.parse(version);
+    changed=['signals','price','volume','multiple','z'].filter((_,i)=>JSON.stringify(before[i])!==JSON.stringify(after[i]));
+   }catch{changed=['version']}
+  }
+  return [{key,version,date:r.date,code:r.code,price:r.price,volume:r.volume,reason:tags.join(', '),revision:!!prior,changes:changed.join(', ')}];
  });
 }
 export function safeCSV(columns,rows,translate=x=>x){

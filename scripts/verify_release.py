@@ -134,4 +134,10 @@ def verify_site(out):
             for suffix in ('.html','.en.html','.json'):
                 if not (out/'data/derivatives'/base/(r['id']+suffix)).is_file():
                     raise ValueError('Invalid report link '+r['id']+suffix)
+            for ext in ('.html','.en.html'):
+                filename=r['id']+ext
+                preview=(out/'share'/base/filename).read_text('utf-8')
+                if (f'data/derivatives/{base}/{filename}' not in preview or 'property="og:title"' not in preview
+                        or 'property="og:image"' not in preview or 'report='+r['id'] not in preview):
+                    raise ValueError('Invalid preview '+filename)
     return len(routes)

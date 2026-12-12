@@ -21,6 +21,53 @@ PACK = {'warrant-history', 'option-history', 'warrant-liquidity',
 LIMIT = 1_000_000_000
 
 
+def share_views(out):
+    """Give each public edition its own crawler-visible URL. Leave the archived files intact."""
+    from html import escape
+    origin = 'https://liaontu.github.io/derivatives-analysis/'
+    labels = {'daily': ('日報', 'Daily'), 'weekly': ('週報', 'Weekly'),
+              'monthly': ('月報', 'Monthly'), 'period': ('期間報告', 'Period')}
+    for name, route, titles in [
+        ('derivative-reports', 'derivative-report', ('期貨與選擇權', 'Futures & options')),
+        ('warrant-series-reports', 'series-report', ('權證市場', 'Warrant market'))
+    ]:
+        folder = out/'share'/name
+        folder.mkdir(parents=True)
+        for row in json.loads((out/'data/derivatives'/(name+'.json')).read_bytes())['items']:
+            key, kind = row['id'], row['kind']
+            if not re.fullmatch('[A-Za-z0-9_-]+',key) or kind not in labels:
+                raise ValueError('Unsupported report identifier '+key)
+            for en in (False,True):
+                lang, ext = ('en','.en.html') if en else ('zh-Hant','.html')
+                alternate = key+('.html' if en else '.en.html')
+                alt = '繁體中文' if en else 'English'
+                through = escape(row.get('dataThrough') or row['periodEnd'])
+                start,end = escape(row['periodStart']),escape(row['periodEnd'])
+                brand = 'Derivative Insight' if en else '衍生視界'
+                label = escape(titles[en])+' · '+labels[kind][en]
+                title = f'{label} · {end} · {key}'
+                status = ('Archived revision' if en else '已封存舊版') if row.get('archiveState')=='superseded' else ('Dated edition' if en else '定期報告')
+                desc = (f'{status} · {start} – {end} · Data through {through}. View the saved report and compare revisions.'
+                        if en else f'{status} · {start} 至 {end} · 資料截至 {through}。可查看當時的原始報告與版本差異。')
+                path = f'data/derivatives/{name}/{key}{ext}'
+                url = f'{origin}share/{name}/{key}{ext}'
+                app = f'../../?lang={lang}#{route}?kind={kind}&amp;report={key}'
+                file = folder/(key+ext)
+                file.write_text(f"""<!doctype html>
+<html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title} · {brand}</title><meta name="description" content="{desc}">
+<link rel="canonical" href="{url}"><link rel="alternate" hreflang="{'zh-Hant' if en else 'en'}" href="{alternate}">
+<meta property="og:title" content="{title}"><meta property="og:type" content="article">
+<meta property="og:url" content="{url}"><meta property="og:description" content="{desc}">
+<meta property="og:image" content="{origin}paper/icon-512.png"><meta property="og:image:alt" content="{brand}">
+<meta property="og:site_name" content="{brand}"><meta name="twitter:card" content="summary">
+<style>body{{margin:0;font:16px/1.55 system-ui;color:#193848}}header{{padding:18px max(5vw,16px);background:#f2f8f8;border-bottom:1px solid #a7c9c6}}nav{{display:flex;align-items:center;gap:1em;flex-wrap:wrap}}a{{color:#075c53;text-underline-offset:4px}}h1{{font-size:clamp(20px,3vw,32px);line-height:1.25;margin:.4em 0}}p{{margin:5px 0}}small{{overflow-wrap:anywhere;color:#456}}iframe{{width:100%;height:78vh;border:0}}:focus-visible{{outline:3px solid #126e97}}</style></head>
+<body><header><nav><b>{brand}</b><a href="{app}">{'Compare editions' if en else '開啟此版本與修訂比較'}</a>
+<a href="../../{path}">{'Open full report' if en else '展開完整報告'}</a><a href="{alternate}" lang="{'zh-Hant' if en else 'en'}">{alt}</a></nav>
+<h1>{label} · {end}</h1><p>{desc}</p><small>{key}</small></header><main>
+<iframe title="{title}" sandbox src="../../{path}"></iframe></main></body></html>""",encoding='utf-8')
+
+
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
@@ -237,6 +284,7 @@ def build(source, target):
             raw = encode(value)
             (out/'data/derivatives'/(key+'.json')).write_bytes(raw)
             hashes['root'][key] = digest(raw)
+        share_views(out)
         # Small, per-section integrity maps, fetched on demand.
         groups = {}
         (out/'checks').mkdir()

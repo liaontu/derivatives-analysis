@@ -49,6 +49,12 @@ def check(read, revision):
         raise ValueError('Inconsistent paper catalogue')
     if not load('derivative-reports')['items'] or not load('market-history')['feeds']:
         raise ValueError('No reports or history')
+    for group in ('derivative-reports','warrant-series-reports'):
+        row=load(group)['items'][0]
+        for ext in ('.html','.en.html'):
+            preview=read('share/'+group+'/'+row['id']+ext).decode('utf-8')
+            if 'property="og:image"' not in preview or 'report='+row['id'] not in preview:
+                raise ValueError('Incorrect shared report '+row['id'])
     print(json.dumps(dict(commit=release.get('commit'), revision=release['revision'],
                           sources=len(manifest['sources']), sample=len(items), date=latest['date'])))
 
