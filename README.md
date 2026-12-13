@@ -56,4 +56,12 @@ https://liaontu.github.io/derivatives-analysis/
 
 分點每批最多收集 15 分鐘，有進展且仍有因預算或清單配額延後的項目時，同次排程自動開新批續跑，沿用已完成項目，最多三批。個別缺資料／格式錯誤項目保留失敗，在本輪續跑中不再重試；其餘未嘗試項目繼續處理。最後仍有失敗或未完成會明確回報，保留進度待下次排程。遇 401、403、429、日曆／清單阻擋或零進展則停止即時續跑，冷卻中的項目繼續等待。來源限速維持，不增加並行量或繞過限制。公開可讀與 robots 允許不等於轉發授權；來源授權範圍仍須獨立確認。
 
+## 還原舊版報告和影音
+
+下載此儲存庫後，在根目錄執行 `python scripts/report_archive.py restore --include-media`，再建置網站。
+
+舊版期貨與選擇權報告和 11 月 6 日的影音檔存於 [歷史封存](https://github.com/liaontu/derivatives-analysis/releases/tag/archive-20261213)。每個檔案的大小和 SHA-256 收錄在 `scripts/archive_receipt.json`。還原時會檢查整包及個別檔案，遇到內容不同的既有檔案會停止。也可以將兩個 ZIP 存到本機並加上 `--cache 資料夾路徑`。網站保留原下載網址。
+
+後續修訂的舊版報告分批保存到 `report-vault/`，同一個還原指令可讀取這些版本。最初封存的原檔也能從 [原始版本](https://github.com/liaontu/derivatives-analysis/tree/9820a7fe31ec6405d2e840978618b20259b57540) 取回。
+
 程式發布以白名單匯出並附 `publication-checksums.json`；資料檔不在這份程式校驗清單內。
