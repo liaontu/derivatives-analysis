@@ -41,7 +41,7 @@ export function dailyMarket(data, rules) {
   }
   const latest = data.sessions.at(-1);
   const calendarOK = tradingWindow(data.calendar,latest.date,latest.nextSession);
-  const calendarLabel = calendarOK ? (data.calendar.status==='retained'?'沿用核實日曆 ':'已核實日曆 ')+data.calendar.version : '日期未核實，暫停委託及撤單';
+  const calendarLabel = calendarOK ? (data.calendar.status==='retained'?'沿用核實日曆':'已核實日曆') : '日期未核實，暫停委託及撤單';
   const contracts = latest.rows.filter(r => !r.settlementOnly && !(r.paperBook ? r.nextHalt : r.tradingHalt) && (!r.lastTrade || r.lastTrade >= latest.nextSession));
   const cutoff = Date.parse(latest.nextSession + 'T08:45:00+08:00');
   function snapshot(day) {

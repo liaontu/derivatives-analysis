@@ -1,0 +1,7 @@
+.health-bar{display:flex;flex-wrap:wrap;gap:8px}
+.health-bar a{flex:1 1 155px;min-width:0;line-height:1.55}
+.scenario-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:14px 0}
+.scenario-grid label{display:grid;gap:4px;font-size:.86rem}
+.scenario-grid input{width:100%;min-width:0}
+.scenario-output{font-variant-numeric:tabular-nums;display:block;padding:14px;background:#f1f7f6;color:#183e3e;border-radius:8px;line-height:1.85}
+@media(max-width:620px){.health-bar a{flex-basis:132px}.health-bar a b{display:block}.scenario-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

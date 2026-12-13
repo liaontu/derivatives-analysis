@@ -54,6 +54,12 @@ export function createStockOptions({load, table, tr, select, metric}) {
     const [now, prev] = await Promise.all([load('stock-option-watch/' + day),
       before ? load('stock-option-watch/' + before) : null]);
     const symbols = Object.keys(now.stocks);
+    const requested=new URLSearchParams(location.hash.split('?')[1]).get('underlying');
+    if(requested){
+      const symbol=symbols.find(id=>String(now.stocks[id].code)===requested);
+      if(!symbol)return '<p class="notice warning">'+esc(requested)+' · '+(globalThis.insightLanguage?.lang==='en'?'No verified option series for this stock on ':'該日沒有已核實的個股選擇權資料 ')+esc(day)+' · <a href="#stock-options">'+(globalThis.insightLanguage?.lang==='en'?'All stocks':'全部標的')+'</a></p>';
+      state.symbol=symbol;
+    }
     const marketPairs = Object.values(now.stocks).flatMap(s => s.pairs.map(pair => compare(pair, s)));
     const marketPriced = marketPairs.filter(p => finite(p.close)).length;
     const marketQuoted = marketPairs.filter(p => finite(p.buySynthetic) || finite(p.sellSynthetic)).length;
@@ -113,6 +119,7 @@ export function createStockOptions({load, table, tr, select, metric}) {
   function bind(rerender) {
     for (const [id, key] of [['so-day','day'],['so-symbol','symbol'],['so-all','all'],['so-series','selected'],['so-view','view'],['so-sort','sort']]) {
       document.getElementById(id)?.addEventListener('change', event => {
+        if(key==='symbol'&&location.hash.includes('underlying='))history.replaceState(history.state,'','#stock-options');
         state[key] = key === 'all' ? event.target.checked : event.target.value;
         if (key !== 'selected') state.selected = '';
         rerender();

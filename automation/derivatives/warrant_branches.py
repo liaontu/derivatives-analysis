@@ -349,6 +349,13 @@ def collect(output, config, fetcher=fetch, now=None, delay=2, sleeper=time.sleep
                     deferred.append(code)
                     failed_deferred.append(code)
                     raise TimeoutError('Already attempted in this workflow; defer to a later scheduled run')
+                prior_failure = failures.get(code, {})
+                # AwaitingRankings describes a specific quote edition. A revised
+                # official date or volume can now resolve a formerly empty page.
+                # Never clear source throttling, HTTP or parser cooldowns here.
+                if (prior_failure.get('failureType') == 'AwaitingRankings'
+                        and prior_failure.get('quote') and prior_failure['quote'] != version):
+                    failures.pop(code, None)
                 if failures.get(code, {}).get('retryAfter', '') > now:
                     deferred.append(code)
                     cooldown_deferred.append(code)
@@ -378,6 +385,7 @@ def collect(output, config, fetcher=fetch, now=None, delay=2, sleeper=time.sleep
                                   'httpStatus': exc.code if isinstance(exc, HTTPError) else None,
                                   'reason': str(exc)[:160]}
                 if isinstance(exc, AwaitingRankings):
+                    failures[code]['quote'] = {'date': quote['date'], 'volume': quote.get('volume')}
                     # A valid empty page is not a broken parser. Permit the next
                     # scheduled check after one hour, not a rolling 24-hour lock.
                     # Continuation batches still never retry failed items.
@@ -455,6 +463,10 @@ def main(argv=None):
             stream.write(f"resume={str(result['resume']).lower()}\nremaining={result['remaining']}\n")
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as stream:
+            waiting = sum(v.get('failureType') == 'AwaitingRankings'
+                          for v in (index.get('progress') or {}).get('failures', {}).values())
+            if waiting:
+                stream.write(f"\nAwaiting same-day confirmation for {waiting} empty rankings. No zero imputed.\n")
             stream.write(f"\nWarrant batch: {result['state']}; {sum(i.get('status') == 'ok' for i in index.get('items', []))}/{len(index.get('items', []))} available; {result['remaining']} pending; automatic continuation: {result['resume']}.\n")
     print(json.dumps({'batch': result}), flush=True)
     return 1 if remaining and not result['resume'] else 0

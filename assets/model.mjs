@@ -4,7 +4,7 @@ export const finite = x => typeof x === 'number' && Number.isFinite(x);
 export const tradePrice = (price, volume) => finite(price) && price > 0 && finite(volume) && volume > 0 ? price : null;
 export const priceStatus = (price, volume) => tradePrice(price, volume) !== null ? '有成交價' : volume === 0 ? '當日無成交價' : !finite(volume) ? '成交量缺漏，價格未確認' : '成交價缺漏';
 export const taipeiTime = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }) : '尚無紀錄';
-export const fmt = (x, digits = 0) => finite(x) ? x.toLocaleString('zh-TW', { maximumFractionDigits: digits }) : '—';
+export const fmt = (x, digits = 0) => finite(x) ? x.toLocaleString('zh-TW', { maximumFractionDigits: digits, signDisplay:'negative' }) : '—';
 export const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const cpLabel = x => ({ C: '買權 Call', P: '賣權 Put' }[x] || '—');
 export const warrantCp = x => ({ C: '認購', P: '認售' }[x] || '其他');
@@ -43,7 +43,7 @@ export function taipeiToday(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 export function daysUntil(day, today = taipeiToday()) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return null;
+  if (![day,today].every(d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().startsWith(d)))return null;
   return Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
 }
 export function filterWarrants(rows, filters, today = taipeiToday()) {

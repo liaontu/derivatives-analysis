@@ -1,3 +1,4 @@
+import {scenarioPanel,bindCosts} from './signal-cost.mjs';
 import {matchesName} from './model.mjs';
 import {build} from './release.mjs';
 import {downloadRows} from './evidence.mjs';
@@ -95,6 +96,7 @@ export function createSignalBacktest({load,table,tr,select,metric}) {
       <p><a href="#warrant-relationship">近月價量與原始線索 →</a> · <a href="#warrant-report">每日追蹤報告 →</a></p></section>
       <section class="panel mobile-secondary" data-mobile-label="樣本資格與限制：未達門檻不可評選策略"><h2>目前哪些線索較有參考價值？</h2><p>${summaries.some(s=>s.enough)?'部分分類已達最低資料門檻，可繼續做前瞻驗證；這仍不是預測力或扣費後獲利的證明。':'目前所選分類尚未達最低資料門檻，不能可靠評選最佳訊號。下方先呈現實際漲跌與缺值，繼續累積。'}</p><p class="note">最低門檻：每組30筆完整代表樣本、10個訊號日期、已到觀察日樣本完整率70%。沒有無訊號對照組；市場整體漲跌、槓桿與天期差異仍可能主導結果。</p></section>
       <section aria-label="全市場分類結果"><h2>全市場分類比較 · 基準後 ${esc(state.horizon)} 日</h2>${summaries.map(card).join('')||'<p class="empty">此來源模式尚無符合固定門檻的線索；不以歷史回填充作啟用後紀錄。</p>'}</section>
+      ${scenarioPanel()}
       <section class="panel"><div class="panel-head"><div><h2>逐筆追蹤與證據</h2><p>以下搜尋只篩選明細；上方保持全市場分類比較。</p></div><button id="signal-export">匯出明細 CSV</button></div>
       <form id="signal-search" class="filters"><label>個股／權證／分點<input name="query" value="${esc(state.query)}" placeholder="例如 3583、元大、061455"></label><button>搜尋</button>${select('signal-scope','樣本範圍',['representative','all'],state.scope,v=>v==='representative'?'納入統計的代表樣本':'全部線索（含重疊）')}<button id="signal-reset" type="button">清除搜尋</button></form>
       ${table(['訊號日／個股','分點／訊號','基準日 → 觀察日','現股漲跌','權證 A','權證 B','樣本與證據'],rows.slice(state.page*10,(state.page+1)*10).map(e=>{const r=horizonResult(e,state.horizon);return tr([
@@ -106,6 +108,7 @@ export function createSignalBacktest({load,table,tr,select,metric}) {
       <details class="panel"><summary>研究規則、資料缺口與原始紀錄</summary><p>研究版本 ${esc(data.rules.version)}；來源線索版本 ${esc(data.signalRules.version)}。</p><p>${esc(data.rules.sampling)}</p>${data.limits.map(s=>'<p>'+esc(s)+'</p>').join('')}<p>保存價格修訂 ${fmt(data.priceRevisionCount)} 筆；同一事件首次訊號證據不覆寫，後續價格可依來源修訂重算。資料不足比例以上述已到觀察日樣本為分母。</p><p><a href="data/derivatives/${esc(prefix)}cohort.json" download>首次封存線索與分點證據 JSON</a> · <a href="data/derivatives/${esc(prefix)}prices.json" download>日期價格與修訂紀錄 JSON</a> · <a href="data/derivatives/${esc(prefix)}outcomes.json" download>完整研究結果 JSON</a></p>${archive?`<p><a href="data/derivatives/${esc(prefix)}manifest.json">封存原因與 SHA-256 校驗碼</a></p>`:''}<p><a href="https://investoredu.twse.com.tw/pages/TWSE_InvestmentQA.aspx?ID=10&Page=2" target="_blank" rel="noopener noreferrer">證交所：權證價格也受波動率、時間、行使比例與流動性影響</a></p></details></div>`;
   }
   function bind(rerender){
+    if(data?.items)bindCosts(filterSignals(data.items,state),state,data.asOf);
     document.getElementById('download-controls')?.addEventListener('click',()=>downloadRows('controls-'+data.asOf+'-'+state.horizon+'.csv',bench,[
       ['version','版本'],['id','事件 ID'],['mode','來源'],['group','線索'],['signal','訊號日'],['stock','標的'],['issue','訊號權證'],['control','對照權證'],['expiryGap','天期差'],['volumeRatio','量比'],['horizon','觀察期'],['entry','基準日'],['end','觀察日'],['status','核對狀態'],['costPct','雙方各扣百分點'],['signalNet','訊號費後%'],['controlNet','對照費後%'],['difference','差額百分點']]));
     document.getElementById('signal-print')?.addEventListener('click',()=>window.print());

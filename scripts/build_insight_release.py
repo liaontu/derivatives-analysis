@@ -96,6 +96,53 @@ def validate_catalog(data):
     return len(found)
 
 
+def stock_snapshot(data):
+    """One public aggregate file, independent of the user and their watchlist."""
+    def read(name):
+        path = data / (name + '.json')
+        if not path.exists() and path.with_suffix('.json.gz').exists():
+            return json.loads(gzip.decompress(path.with_suffix('.json.gz').read_bytes()))
+        return json.loads(path.read_bytes())
+
+    rankings = read('warrant-branches')
+    spreads = {item['code']: item for item in read('warrant-spreads')['items']}
+    option_day = read('stock-option-watch').get('latest')
+    options = {}
+    if option_day:
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', option_day):
+            raise ValueError("Bad stock option date")
+        for row in read('stock-option-watch/' + option_day)['stocks'].values():
+            options.setdefault(row['code'], 0)
+            options[row['code']] += len(row['pairs'])
+    branches = defaultdict(list)
+    for row in rankings['items']:
+        branches[row['underlying']].append(row)
+    result = {}
+    for item in read('warrant-catalog')['items']:
+        code = item['code']
+        if not re.fullmatch('[0-9]{4}', code):
+            continue
+        rows = read('warrants-by-underlying/'+code)['rows']
+        day = max((row['date'] for row in rows if row.get('date')), default=None)
+        if not day:
+            continue
+        active = [r for r in rows if r.get('date') == day]
+        by_code = {r['code']:r for r in active}
+        trades = [r for r in active if type(r.get('volume')) in (int, float) and r['volume'] >= 0]
+        def volume(cp):
+            matches = [r['volume'] for r in trades if r['cp']==cp]
+            return sum(matches) if matches else None
+        ranked = [r for r in branches[code] if r['code'] in by_code and r.get('quoteDate') == day]
+        comparable = [r for r in ranked if r.get('status')=='ok' and r.get('date')==day
+                      and r.get('count',0)>0 and r.get('volume')==by_code[r['code']].get('volume')]
+        spread = spreads.get(code, {})
+        result[code] = dict(date=day, total=len(rows), known=len(trades), calls=volume('C'),
+                            puts=volume('P'), ranked=len(comparable), tracked=len(ranked),
+                            signals=spread.get('signals') if spread.get('status')=='ok' and spread.get('date')==day else None,
+                            options=options.get(code), optionDate=option_day)
+    return {'version':1, 'stocks':result}
+
+
 def extra_views(data):
     def read(key):
         return json.loads((data/(key+'.json')).read_bytes())
@@ -125,10 +172,14 @@ def extra_views(data):
     receipt['publication'] = {k:v for k,v in proof.items() if k not in ('verifiedFiles','expected')}
     receipt['publication']['fileCount'] = len(proof.get('verifiedFiles',[]))
     contracts = {'TX','TXF','MTX','MXF','TMF','TE','TEF','TF','TFF'}
+    history = read('market-history')
+    branches = read('warrant-branches')
+    yield 'stock-snapshot', stock_snapshot(data)
     yield 'overview-data', {
         'futures': {'date':futures['date'],'rows':[r for r in futures['rows'] if r['contract'] in contracts and r['session']=='一般' and '/' not in r['month']]},
         'institutional': {'date':inst['date'],'rows':[r for r in inst['rows'] if r['contract']=='臺股期貨']},
-        'historyStatus':read('market-history')['status'],
+        'historyStatus':history['status'], 'historyWindow':[history.get('start'),history.get('end')],
+        'branchStatus':branches.get('status'), 'pendingCount':branches.get('errorCount'),
         'receipt':receipt,
     }
     research = read('stock-institutional-research/outcomes')
@@ -263,7 +314,7 @@ def build(source, target):
             for path in paths:
                 if path.is_symlink():
                     raise ValueError('Symlink is not a public asset')
-                if path.suffix in ('.tmp','.pyc') or '__pycache__' in path.parts:
+                if path.name.endswith('.test.mjs') or path.suffix in ('.tmp','.pyc') or '__pycache__' in path.parts:
                     continue
                 if not path.is_file() or any(part.startswith('.') for part in path.relative_to(source).parts):
                     continue
@@ -303,7 +354,7 @@ def build(source, target):
             groups[group] = digest(raw)
             (out/'checks'/(group+'.json')).write_bytes(raw)
         revision = digest(encode(groups))[:16]
-        critical = ['assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
+        critical = ['assets/desk.css','assets/signal-cost.mjs','assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
                     'assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs',
                     'paper/index.html','paper/daily.mjs','paper/app.mjs','paper/engine/accounting.js','paper/engine/combinations.js']
         manifest = dict(revision=revision, packed=sorted(PACK), groups=groups, commit=os.environ.get('GITHUB_SHA'),

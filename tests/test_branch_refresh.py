@@ -70,6 +70,21 @@ def test_later_run_refreshes_lag_but_continuation_and_current_data_are_reused(
         assert [row['date'] for row in result['history']] == ['2026-11-18', '2026-11-17']
 
 
+def test_new_quote_retries_an_old_empty_ranking(tmp_path, monkeypatch):
+    failure = {'count': 3, 'retryAfter': '2026-11-19T09:00:00+00:00',
+               'failureType': 'AwaitingRankings', 'quote': {'date': '2026-11-17', 'volume': 0}}
+    seed(tmp_path, monkeypatch, '2026-11-17', failure=failure)
+
+    def fetch(url):
+        return 'User-agent: *\nAllow: /' if url.endswith('/robots.txt') else page('2026-11-18')
+
+    pending = branches.collect(tmp_path, {'topCount': 1, 'watchlist': []}, fetcher=fetch,
+                               now='2026-11-18T10:30:00+00:00', sleeper=lambda _: None)
+    result = json.loads((tmp_path / 'warrant-branches.json').read_text(encoding='utf-8'))
+    assert not pending and 'progress' not in result
+    assert result['items'][0]['date'] == '2026-11-18'
+
+
 def test_lag_refresh_keeps_failure_cooldown(tmp_path, monkeypatch):
     failure = {'count': 3, 'retryAfter': '2026-11-19T09:00:00+00:00'}
     seed(tmp_path, monkeypatch, '2026-11-17', failure=failure)

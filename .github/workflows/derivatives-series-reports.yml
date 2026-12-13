@@ -57,6 +57,7 @@ jobs:
           git add data/derivatives/warrant-series-reports data/derivatives/warrant-series-reports.json
           git add data/derivatives/derivative-reports data/derivatives/derivative-reports.json
           git add data/derivatives/check-series-reports.json
+          python scripts/report_archive.py stage
           if git diff --cached --quiet; then
             echo "Checked at $(date -u +%FT%TZ): reports unchanged." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -70,7 +71,9 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python automation/derivatives/ensure_pages.py --workflow --verify-series
+        run: |
+          python scripts/report_archive.py restore
+          python automation/derivatives/ensure_pages.py --workflow --verify-series
       - name: Publish verification evidence
         run: |
           git add data/derivatives/check-series-reports.json
