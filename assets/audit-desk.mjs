@@ -155,11 +155,12 @@ export function chartPath(points,x,y){
  return points.map((p,i)=>Number.isFinite(p.value)?
   (i&&Number.isFinite(points[i-1].value)?'L':'M')+x(i).toFixed(1)+','+y(p.value).toFixed(1):'').filter(Boolean).join(' ');
 }
+// Use a stable source so i18n can restore every cell without replacing an open table.
 export function accessibleData(points,label,unit,digits){
  const show=n=>n.toLocaleString('en-US',{maximumFractionDigits:Math.max(2,digits)});
- return '<details class="chart-data"><summary>'+t('查閱圖表數值與變化','View chart values and changes')+' · '+points.length+'</summary><div class="table-wrap"><table><caption>'+esc(label)+'</caption><thead><tr><th scope="col">'+t('日期','Date')+'</th><th scope="col">'+t('數值','Value')+esc(unit)+'</th><th scope="col">'+t('較前一期','Change')+(unit==='%'?t('（百分點）',' (pp)'):'')+'</th></tr></thead><tbody>'+
+ return '<details class="chart-data"><summary>查閱圖表數值與變化 · '+points.length+'</summary><div class="table-wrap"><table><caption>'+esc(label)+'</caption><thead><tr><th scope="col">日期</th><th scope="col">數值'+esc(unit)+'</th><th scope="col">較前一期'+(unit==='%'?'（百分點）':'')+'</th></tr></thead><tbody>'+
  points.map((p,i)=>{
   const ok=Number.isFinite(p.value),prior=points[i-1]?.value,delta=ok&&Number.isFinite(prior)?p.value-prior:null;
-  return '<tr><th scope="row">'+esc(p.date)+'</th><td data-value="'+(ok?p.value:'')+'">'+(ok?show(p.value)+unit:t('缺值','Missing'))+'</td><td>'+(delta==null?'—':(delta>0?'+':'')+show(delta))+'</td></tr>';
+  return '<tr><th scope="row">'+esc(p.date)+'</th><td data-value="'+(ok?p.value:'')+'">'+(ok?show(p.value)+unit:'缺值')+'</td><td>'+(delta==null?'—':(delta>0?'+':'')+show(delta))+'</td></tr>';
  }).join('')+'</tbody></table></div><button type="button" class="chart-csv">CSV</button></details>';
 }

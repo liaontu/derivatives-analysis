@@ -63,8 +63,8 @@
     },
     {
       "path": "assets/audit-desk.mjs",
-      "bytes": 11802,
-      "sha256": "bc991728ce64519d049f0e72875667e816b5d202e764b59b08cd210f9ab50235"
+      "bytes": 11779,
+      "sha256": "f5f1bd5ea631bb78b65b67d54086e6a6f78b6b8d32801b1af0527a7fdba176fd"
     },
     {
       "path": "assets/branches.mjs",
@@ -118,8 +118,8 @@
     },
     {
       "path": "assets/en-copy.mjs",
-      "bytes": 43515,
-      "sha256": "fdaa291a999b093558cea12608613893b6c6df34a188ea3414d8c72f1d76f2bd"
+      "bytes": 43657,
+      "sha256": "ef94aeafb59ef3024f4cf6e8de8a3e988cbe8b48c628a2eb18ca158968307ff3"
     },
     {
       "path": "assets/en-text.mjs",
