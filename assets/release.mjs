@@ -49,6 +49,7 @@ export async function readJSON(name) {
   // Only immutable verified shards are reused. Never share mutable parsed objects.
   if(!build||!name.includes('/'))return JSON.parse(new TextDecoder().decode(await readFile(name)));
   let entry=fetched.get(name);
+  if(entry&&entry.size){fetched.delete(name);fetched.set(name,entry)}
   if(!entry){
     entry={size:0};
     entry.bytes=readFile(name).then(bytes=>{
@@ -56,7 +57,8 @@ export async function readJSON(name) {
       if(fetched.get(name)===entry){
         held+=entry.size;
         while(held>8*1024*1024||fetched.size>24){
-          const first=fetched.keys().next().value;
+          const first=[...fetched.keys()].find(k=>fetched.get(k).size>0);
+          if(first===undefined)break;
           held-=fetched.get(first).size;fetched.delete(first);
         }
       }

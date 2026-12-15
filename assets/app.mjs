@@ -387,6 +387,7 @@ function bind(kind) {
 
 async function render() {
   const token = ++generation;
+  document.querySelector('.reading-start')?.remove();
   $('#content').setAttribute('aria-busy','true');
   let route = location.hash.slice(1).split('?')[0];
   if (!Object.hasOwn(pages, route)) route = 'overview';
@@ -492,6 +493,7 @@ async function render() {
       $('#content').prepend(note);
     }
     addReview(route,load);
+    if(route==='overview')mountStart();
     void mountResearchDay($('#content'),route,load,build?.revision||'local');
     compactMobile($('#content'),route);
     if(focusId)document.getElementById(focusId)?.focus({preventScroll:true});
@@ -538,3 +540,74 @@ $('.skip').addEventListener('click', event => { event.preventDefault(); $('#main
 window.addEventListener('hashchange', () => { state.quotePage = 0; window.scrollTo(0, 0); render(); document.getElementById("main")?.focus({preventScroll:true}); });
 $('#refresh').addEventListener('click', async () => { if(build){location.reload();return;} $('#refresh').disabled = true; cache.clear(); manifest = null; state.futuresDate = undefined; state.optionsDate = undefined; delete state['cot-futuresDate']; delete state['cot-combinedDate']; await render(); $('#refresh').disabled = false; });
 render();
+
+function mountStart(){
+ const root=document.querySelector('#main'),heading=root?.querySelector('.page-heading');
+ if(heading&&(!location.hash||location.hash.split('?')[0]==='#overview'))readingGuide(root,'insight',globalThis.insightLanguage?.lang||document.documentElement.lang,heading);
+}
+window.addEventListener('insight-language',mountStart);
+
+// The return path stores a task name only. No searches, ticker symbols or notes.
+function readingGuide(host,site,locale,anchor){
+ const f=site==='flow',local=f?'flowscope-workspace-v2-reading':'insight-lab-v2-reading',t=(zh,en)=>locale==='en'?en:zh;
+ host.querySelector('.reading-start')?.remove();
+ const el=(s,v)=>{const b=document.createElement(s);if(v!=null)b.textContent=v;return b};
+ const box=el('section');box.className='reading-start';box.setAttribute('aria-label',t('研究捷徑','Research shortcuts'));box.setAttribute('translate','no');
+ const row=el('div'),copy=el('div'),tools=el('div');row.className='rs-line';tools.className='rs-links';
+ const title=el('strong'),status=el('small');status.setAttribute('role','status');
+ const entries=f?[
+ ['heat',t('比較產業','Compare sectors'),'[data-sector-history]'],
+ ['reports',t('讀日報','Daily report'),'#reports'],
+ ['mine',t('看自選','Watchlist'),'.close-more']
+ ]:[
+ ['watch',t('查權證','Warrants'),'#daily-watch'],
+ ['options',t('看選擇權','Options'),'#options'],
+ ['trial',t('試算損益','P/L simulator'),'study']
+ ];
+ let prefs={};
+ try{const stored=JSON.parse(localStorage.getItem(local));if(stored&&typeof stored==='object')prefs=stored}catch{}
+ const update=()=>{try{localStorage.setItem(local,JSON.stringify({last:prefs.last,large:prefs.large===true,contrast:prefs.contrast===true,remember:prefs.remember===true}));return true}catch{status.textContent=t('此瀏覽器未儲存偏好。','Preferences could not be saved.');return false}};
+ const choose=entries.find(([id])=>prefs.remember===true&&id===prefs.last);
+ const label=()=>{title.textContent=t('想先看什麼？','Start here');status.textContent=f?t('先看資料日，再比較資金流向。','Check dates before comparing flows.'):t('盤後資料，不同市場更新時間不同。','End-of-day figures. Markets update separately.')};
+ label();
+ const option=el('details'),summary=el('summary',t('判讀與閱讀設定','Reading guide & settings'));
+ const desc=el('p',f?t('負數代表賣超。賣超從 100 變成 20 仍是賣超。比較產業時，請確認兩期都有相同的股票。','A fall in net selling from 100 to 20 is still net selling. Compare the same stocks in both periods.'):t('先比對報價日、排行日與到期日。結算價不保證可以成交。試算使用虛構條件，輸入成本後再看損益。','Check quote, ranking and expiry dates. A settlement value is not an executable price. Try the illustrative model with costs.'));
+ option.append(summary,desc);
+ const settings=el('div');settings.className='rs-settings';
+ const remember=el('input');remember.type='checkbox';remember.checked=prefs.remember===true;
+ const rememberLabel=el('label',t('在這台裝置記住上次功能','Remember my last tool on this device'));rememberLabel.prepend(remember);
+ remember.onchange=()=>{prefs.remember=remember.checked;if(!remember.checked){delete prefs.last;label();tools.querySelectorAll('[data-resume]').forEach(a=>a.removeAttribute('data-resume'))}update()};
+ const setFlags=()=>{for(const name of ['large','contrast'])document.documentElement.classList.toggle('rs-'+name,prefs[name]===true)};
+ setFlags();
+ for(const [name,caption] of [['large',t('放大文字','Larger text')],['contrast',t('加強對比','Higher contrast')]]){
+  const label=el('label',caption),check=el('input');check.type='checkbox';check.checked=prefs[name]===true;label.prepend(check);settings.append(label);
+  check.onchange=()=>{prefs[name]=check.checked;setFlags();update()};
+ }
+ const clear=el('button',t('清除偏好','Reset settings'));clear.type='button';
+ clear.onclick=()=>{try{localStorage.removeItem(local)}catch{}prefs={};setFlags();settings.querySelectorAll('input').forEach(n=>n.checked=false);tools.querySelectorAll('[data-resume]').forEach(a=>a.removeAttribute('data-resume'));label();status.textContent=t('已清除閱讀設定。','Reading preferences cleared.')};
+ settings.append(rememberLabel,clear);
+ option.append(settings);
+ const note=el('p',f?t('本版新增樣本對照、兩日自選與離線書籤。日期待查時請只作歷史閱讀。','New cohort comparison, date pairs and an offline bookmark. Treat unverified dates as history.'):t('本版新增歷史日期保護與試算還原檢查。資料待補時不作同日比較。','New historical date checks and safer scenario recovery. Incomplete feeds cannot support same-day comparisons.'));
+ option.append(note);
+ if(choose){title.textContent=t('接續上次研究','Continue your research');status.textContent=t('上次使用 ','Last tool · ')+choose[1]}
+ for(const [id,name,target] of [...entries].sort((a,b)=>Number(b===choose)-Number(a===choose))){
+  const a=el(target[0]==='#'?'a':'button',name);
+  if(target[0]==='#')a.href=target;else a.type='button';
+  if(choose?.[0]===id)a.dataset.resume='';
+  a.onclick=()=>{
+   if(remember.checked){prefs.last=id;update()}
+   if(target[0]==='#')return;
+   const section=target==='study'?document.querySelector('[data-study]')?.shadowRoot?.querySelector('details'):host.querySelector(target);
+   if(!section){status.textContent=t('工具仍在準備，請稍後再試。','Still loading. Please retry shortly.');return}
+   section.open=true;const head=section.querySelector('summary');head?.focus();head?.scrollIntoView({block:'center'});
+   if(target==='study'){
+    let tries=0;const interval=setInterval(()=>{
+     if(!section.isConnected||!section.open||++tries>50){clearInterval(interval);return}
+     const lab=section.querySelector('#risk-lab');if(lab){clearInterval(interval);lab.open=true;lab.querySelector('summary')?.focus();lab.scrollIntoView({block:'start'})}
+    },80);
+   }
+  };
+  tools.append(a);
+ }
+ copy.append(title,status);row.append(copy,tools);box.append(row,option);anchor.after(box);
+}

@@ -43,6 +43,8 @@ export function holdout(rows,horizon,c,asOf,cut,ratio=100,delay=false){
  if(!valid(asOf)||!valid(cut)||cut>=asOf||!Number.isInteger(ratio)||ratio<0||ratio>100)return null;
  const sample=[],later=[],seen=new Set();
  let rejected=0,notFilled=0,ignored=0;
+ const causes={zeroLots:0,noQuote:0,terms:0,delay:0,price:0,split:0,invalid:0};
+ const samples=[[],[]];
  const lots=Math.floor(c.lots*ratio/100);
  for(const item of rows){
   if(!valid(item.signalDate)||item.signalDate>asOf)continue;
@@ -51,20 +53,24 @@ export function holdout(rows,horizon,c,asOf,cut,ratio=100,delay=false){
   if(item.mode!=='forward'||item.representative!==true||!item.id||seen.has(item.id)||!valid(item.baselineDate)||
     item.signalDate>=item.baselineDate||item.baselineDate>=last.date||
     !/(?:Z|[+-]\d\d:\d\d)$/.test(item.recordedAt)||!(Date.parse(item.recordedAt)<Date.parse(item.baselineDate+'T09:00:00+08:00'))||
-    (item.signalDate<=cut&&last.date>cut)){rejected++;continue}
+    (item.signalDate<=cut&&last.date>cut)){rejected++;causes[item.signalDate<=cut&&last.date>cut?'split':'invalid']++;continue}
   seen.add(item.id);
-  const group=item.signalDate<=cut?sample:later;
+  const group=item.signalDate<=cut?sample:later,legs=[];
   for(const [k,leg] of Object.entries(last.legs)){
    const entry=first?.legs?.[k];
-   if(lots<1||leg.status!=='ok'||leg.termsStatus!=='same'||(delay&&
-      (!valid(first?.date)||first.date<=item.baselineDate||first.date>=last.date||entry?.status!=='ok'||entry.termsStatus!=='same'))){notFilled++;continue}
+   const why=lots<1?'zeroLots':leg?.status!=='ok'?'noQuote':leg.termsStatus!=='same'?'terms':delay&&
+      (!valid(first?.date)||first.date<=item.baselineDate||first.date>=last.date)?'delay':delay&&entry?.status!=='ok'?'noQuote':delay&&entry.termsStatus!=='same'?'terms':'';
+   if(why){causes[why]++;notFilled++;continue}
    const v=legReturn(delay?entry.targetPrice:leg.basePrice,leg.targetPrice,{...c,lots});
-   if(!v){notFilled++;continue}
-   group.push(v);
+   if(!v){notFilled++;causes.price++;continue}
+   group.push(v);legs.push(v);
   }
+  if(legs.length)samples[item.signalDate<=cut?0:1].push({net:legs.reduce((n,v)=>n+v.net,0)/legs.length,gross:legs.reduce((n,v)=>n+v.gross,0)/legs.length});
  }
  const mean=group=>({n:group.length,net:group.length?group.reduce((s,r)=>s+r.net,0)/group.length:null,gross:group.length?group.reduce((s,r)=>s+r.gross,0)/group.length:null});
- return {sample:mean(sample),later:mean(later),rejected,notFilled,ignored,lots};
+ const detail=arr=>{const order=arr.map(x=>x.net).sort((a,b)=>a-b),mid=Math.floor(order.length/2);
+  return {...mean(arr),median:order.length?(order[mid]+order[Math.floor((order.length-1)/2)])/2:null}};
+ return {sample:detail(sample),later:detail(later),events:samples.map(detail),causes,rejected,notFilled,ignored,lots};
 }
 export function bindCosts(rows,state,asOf){
  const form=document.getElementById('signal-costs'),out=document.getElementById('cost-result');
@@ -87,10 +93,13 @@ export function bindCosts(rows,state,asOf){
   const r=summarizeCosts(rows,state.horizon,c,asOf);
   const pct=v=>v===null?'—':v.toFixed(2)+'%';
   const report=holdout(rows,state.horizon,c,asOf,limit.value,partial.valueAsNumber,delay.checked);
-  const show=x=>x.n+' · '+pct(x.gross)+' → '+pct(x.net);
+  const show=x=>x.n+' · '+pct(x.gross)+' → '+pct(x.net)+text('（費後中位數 ',' (median net ')+pct(x.median)+')';
   stats.textContent=report?[
    text('僅採基準日開盤前已封存、無重疊的前瞻樣本。跨界事件排除。數字為腿數、平均毛報酬與平均淨報酬。','Forward, pre-open representative observations only. Cross-boundary events excluded. Counts and mean gross → net.'),
    text('訓練 ','Train ')+show(report.sample),text('樣本外 ','Holdout ')+show(report.later),
+   text('每事件等權，事件內只平均有效腿。訓練 ','Equal events using available legs only. Train ')+show(report.events[0]),text('事件樣本外 ','Holdout events ')+show(report.events[1]),
+   text('未成交腿數，零張／無報價／條款異動／延遲超期／無效價格 ','Excluded legs: zero lots / no quote / terms / delayed past end / invalid price ')+['zeroLots','noQuote','terms','delay','price'].map(k=>report.causes[k]).join(' / '),
+   text('跨分界事件 ','Crossing cutoff ')+report.causes.split+text('，其餘排除事件 ', ' · Other excluded events ')+report.causes.invalid,
    text('每腿成交張數向下取整 ','Filled lots, rounded down ')+report.lots,text('不成交或無資料 ','Unfilled or missing ')+report.notFilled,
    text('排除事件 ','Excluded events ')+report.rejected,text('未屆期 ','Pending ')+report.ignored,
    text('單日觀察窗延後進場時無有效期間，未成交不計入報酬。','One-day windows have no room for delayed entry. Unfilled legs earn no modeled return.')

@@ -5,3 +5,31 @@
 .scenario-grid input{width:100%;min-width:0}
 .scenario-output{font-variant-numeric:tabular-nums;display:block;padding:14px;background:#f1f7f6;color:#183e3e;border-radius:8px;line-height:1.85}
 @media(max-width:620px){.health-bar a{flex-basis:132px}.health-bar a b{display:block}.scenario-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Navigation, reading preferences and keyboard access */
+.reading-start{--rs:#105e50;--rs-text:#15352f;display:block;background:var(--rs-paper,#f3faf7);color:var(--rs-text);border:1px solid #b2d4c8;border-radius:14px;padding:16px 20px;margin:12px 0 16px;font-size:16px;line-height:1.6;min-width:0}
+.reading-start .rs-line,.rs-settings,.rs-links{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.reading-start strong{font-size:18px;letter-spacing:.02em}.reading-start small{display:block;font-size:14px;color:#335b50}.reading-start summary{display:list-item;cursor:pointer;color:var(--rs);font-size:14px;font-weight:650;line-height:24px;padding:10px 0;margin-bottom:-8px;min-height:44px}.reading-start details[open] summary{margin-bottom:0}.reading-start p{font-size:15px;color:inherit;max-width:72ch;margin:8px 0;line-height:1.7}
+.rs-links{justify-content:flex-start;gap:8px}.reading-start :is(button,a){display:inline-flex;align-items:center;justify-content:center;font:inherit;font-size:15px;line-height:1.4;font-weight:650;min-height:44px;color:var(--rs);border-radius:9px;padding:9px 14px;border:1px solid #9abbb4;background:white;cursor:pointer;text-decoration:none}
+.rs-links>:first-child{color:white;background:var(--rs);border-color:var(--rs)}
+.rs-links :is(button,a):hover{text-decoration:underline;text-underline-offset:4px}.rs-settings{justify-content:flex-start;gap:10px 20px}.rs-settings label{display:flex;align-items:center;gap:8px;font-size:15px;min-height:44px;cursor:pointer;color:inherit}.rs-settings input{width:20px;height:20px;accent-color:var(--rs)}
+:where(button,a,input,select,textarea,summary,[tabindex]){scroll-margin-block:9rem 5rem}
+body :is(a,button,summary,input,textarea,select,[tabindex]):focus-visible{outline:3px solid #a34800!important;outline-offset:3px!important;box-shadow:0 0 0 3px white!important}
+html.rs-large main :is(p,th,td,small,label,button,a,input,summary,select,textarea,li){font-size:max(17px,1.06rem)!important;line-height:1.7!important;overflow-wrap:anywhere}
+html.rs-contrast main :is(small,p,summary,td,th,label,a):not([class*="positive"]):not([class*="negative"]){text-decoration-thickness:2px;font-weight:650}
+html.rs-contrast main :is(a,button){text-decoration:underline;text-underline-offset:4px}
+html.rs-contrast main :is(table td,table th,input,textarea,button,select,details,.reading-start){border-color:currentColor!important}
+html.rs-contrast main .reading-start{--rs:#00382f;--rs-text:#071c19;--rs-paper:white}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*::before,*::after{transition:none!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+@media(forced-colors:active){body :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline-color:Highlight!important}.reading-start :is(button,a){border:1px solid ButtonText}}
+@media(max-width:680px){.reading-start{padding:12px;margin:10px 0}.rs-links{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.rs-links :is(button,a){width:100%;padding:8px 3px;font-size:14px;overflow-wrap:anywhere;text-align:center}.reading-start strong{font-size:17px}.reading-start small{font-size:14px}.reading-start summary{padding:10px 0}.reading-start input,.reading-start select,main input:not([type=checkbox],[type=radio]),main textarea{font-size:16px}}
+@media print{.reading-start{display:none!important}}
+
+#main .reading-start{--rs:#075f72;--rs-paper:#eff8fb;--rs-text:#0a3546;border-color:#afd1df}
+#main .reading-start small{color:#285469}
+#main .reading-start .rs-links a,#main .reading-start .rs-links button{border-color:#86b6c5}
+#main .reading-start .rs-links>:first-child{color:white;background-color:#075f72}
+#main:has(.reading-start) [data-study]{margin-block:10px;min-height:0}
+#main .reading-start summary{color:#075266}
+#main .reading-start+.notice:empty{display:none}
+@media(max-width:600px){#main .research-actions :is(button,a){min-height:44px}#main .page-heading{gap:10px;margin-bottom:8px}}

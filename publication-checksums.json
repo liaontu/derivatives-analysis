@@ -58,8 +58,8 @@
     },
     {
       "path": "assets/app.mjs",
-      "bytes": 66694,
-      "sha256": "74ebb7a27ea38b5107f69c42fcca0a6176b09f6589bb9a318121ef76e4da7fa1"
+      "bytes": 72939,
+      "sha256": "cf1be999c0e7c950db3d37f52039508ef250440a04c9640385ba278bcd74451d"
     },
     {
       "path": "assets/audit-desk.mjs",
@@ -98,13 +98,13 @@
     },
     {
       "path": "assets/derivative-reports.mjs",
-      "bytes": 20810,
-      "sha256": "0ab3a56094724cb7a1e08f00ee2586650c3f70a54c803f69aced985809c342ef"
+      "bytes": 21561,
+      "sha256": "cf4f83cfde473de8ddd146779d24beb33dcc63b8b0821d8882920015511d7c9e"
     },
     {
       "path": "assets/desk.css",
-      "bytes": 617,
-      "sha256": "7790ef63df205924e851d0e64aa4d4bd8e76a9ab641c10184cf45d600c3215b7"
+      "bytes": 4671,
+      "sha256": "94a07fcae8767bd953aabf44a4d4da5fb9aa17a1105ce7f206f0ce896de25622"
     },
     {
       "path": "assets/directory.mjs",
@@ -198,8 +198,8 @@
     },
     {
       "path": "assets/release.mjs",
-      "bytes": 3973,
-      "sha256": "344dcdc322fda95bfe9b99caca889948e98fd758f5b5b9f8b807749eefdbe80e"
+      "bytes": 4104,
+      "sha256": "fad6f69f500d6f7a711638a71c3d0e96c3912158d06205e0a7d869d162cd0dc6"
     },
     {
       "path": "assets/report-evidence.mjs",
@@ -228,8 +228,8 @@
     },
     {
       "path": "assets/risk-lab.mjs",
-      "bytes": 23357,
-      "sha256": "fd386614435e54e26f750a1d675d9d1007540c4e3dd9511998a9703285f79479"
+      "bytes": 24974,
+      "sha256": "b17ffeb3582ab0dde8eed84fe63df0861a721142f51e510e8e256337570ee3b3"
     },
     {
       "path": "assets/series-reports.mjs",
@@ -243,8 +243,8 @@
     },
     {
       "path": "assets/signal-cost.mjs",
-      "bytes": 8338,
-      "sha256": "7c64faaa9f93e9243c845c600120f49e54be830fbcc8ad1993d7dbcbf56638f0"
+      "bytes": 9717,
+      "sha256": "b1aa2c202791dc3c39be6c42ad8aac06ce67c24355ea8d9abdbccc0bf16c92d2"
     },
     {
       "path": "assets/signal-cost.test.mjs",
@@ -313,8 +313,8 @@
     },
     {
       "path": "assets/watch.mjs",
-      "bytes": 23442,
-      "sha256": "023359aee295a2dd8fadc746c4447707836782be4cf787f2d79eaed96ff4d758"
+      "bytes": 27894,
+      "sha256": "b527733a5431a7fb21ee18146da7ed18fc92175f6bea6a001649f983922d416a"
     },
     {
       "path": "assets/workspace.css",

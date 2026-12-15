@@ -274,9 +274,10 @@ function boundaryDetails(result,a,legs,p){
  }
 }
 const riskKey='insight-lab-v2';
+const noShock={move:0,iv:0,days:0,rates:0};
 export function validPlan(s){
- return s?.model==='BSM/365-v1'&&typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=40&&Number.isFinite(Date.parse(s.created))&&
-  s.inputs&&between(s.inputs.spot,.0001,1e7)&&Array.isArray(s.legs)&&s.legs.every(l=>between(l?.strike,.0001,1e7))&&!!portfolio(s.inputs,s.legs);
+ return !!(s?.model==='BSM/365-v1'&&typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=40&&typeof s.created==='string'&&Number.isFinite(Date.parse(s.created))&&new Date(s.created).toISOString()===s.created&&
+  s.inputs&&between(s.inputs.spot,.0001,1e7)&&Array.isArray(s.legs)&&s.legs.every(l=>between(l?.strike,.0001,1e7))&&portfolio(s.inputs,s.legs)&&(s.shock===undefined||s.shock&&typeof s.shock==='object'&&combined(s.inputs,s.legs,s.shock)));
 }
 function extras(host,read,restore){
  const block=detailBox(host,t('聯合情境、保存與對照','Combined shocks and local comparisons'));
@@ -290,7 +291,7 @@ function extras(host,read,restore){
  const name=field(block,t('本機情境名稱','Device preset name'),'opt-name','',{maxlength:40,'data-view-only':''});
  function getSaved(){
   const raw=JSON.parse(localStorage.getItem(riskKey)||'[]');
-  if(!Array.isArray(raw)||raw.length>12||!raw.every(validPlan))throw Error();
+  if(!Array.isArray(raw)||raw.length>12)throw Error();
   return raw;
  }
  function write(items){localStorage.setItem(riskKey,JSON.stringify(items))}
@@ -301,13 +302,28 @@ function extras(host,read,restore){
   list.replaceChildren();
   let arr;
   try{arr=getSaved()}catch{list.append(el('p',t('本機版本不符或無法讀取。原檔保留。','Storage or version unavailable. Existing data preserved.')));return}
-  for(const item of arr){
-   const box=el('div',null,{class:'box'}),old=portfolio(item.inputs,item.legs),test=combined(item.inputs,item.legs,item.shock||{});
+  const invalid=arr.map((x,i)=>validPlan(x)?-1:i+1).filter(x=>x>0);
+  if(invalid.length){
+   const issue=el('div',null,{class:'box'});
+   issue.append(el('p',t('暫時略過無法重算的組合，原檔保留。請核對模型、到期日與數值。編號 ','Some presets cannot be recomputed. Check model, expiry and values. Original retained. Rows ')+invalid.join(', ')),
+   button(t('另存有效組合並隔離原檔','Recover valid presets and keep original'),()=>{
+    try{
+     if(!confirm(t('將備份原清單並只載入有效組合。','Back up the current list and keep only valid presets?')))return;
+     const raw=getSaved();if(JSON.stringify(raw)!==JSON.stringify(arr))throw Error();
+     localStorage.setItem(riskKey+'-recovery-'+Date.now(),JSON.stringify(raw));write(raw.filter(validPlan));draw();notes.textContent=t('已復原，原檔保留在此裝置。','Recovered. Original kept on this device.');name.focus()
+    }catch{notes.textContent=t('清單已變動或空間不足。原檔保留。','Changed data or insufficient space. Original kept.')}
+   }));
+   list.append(issue);
+  }
+  for(const [i,item] of arr.entries()){
+   if(!validPlan(item))continue;
+   const box=el('div',null,{class:'box'}),old=portfolio(item.inputs,item.legs),test=combined(item.inputs,item.legs,item.shock||noShock);
    box.append(el('b',item.name),el('p',item.created.slice(0,16)+' UTC · '+item.model+' · '+fmt(old.net,4)+' → '+fmt(test?.net,4)),
     button(t('載入','Load'),()=>{for(const k in inputs)inputs[k].value=item.shock?.[k]??0;name.value=item.name;restore(item.inputs,item.legs)}),
     button(t('刪除','Delete'),()=>{
-     try{write(getSaved().filter(x=>x.created!==item.created));draw()}catch{notes.textContent=t('無法刪除','Delete failed')}
+     try{const raw=getSaved();if(JSON.stringify(raw)!==JSON.stringify(arr))throw Error();if(!confirm(t('移除這個組合？','Remove this preset?')))return;write(raw.filter((_,j)=>j!==i));draw();name.focus()}catch{notes.textContent=t('無法刪除','Delete failed')}
     }));
+   for(const action of box.querySelectorAll('button'))action.setAttribute('aria-label',action.textContent+' · '+item.name);
    list.append(box);
   }
  }

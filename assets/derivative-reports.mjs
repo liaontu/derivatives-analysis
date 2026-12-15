@@ -126,7 +126,11 @@ export function createDerivativeReports(deps){
       const old=await deps.load('derivative-reports/'+prior.id).catch(()=>null);
       if(old){
         const changed=report.sources.filter(s=>{const other=old.sources.find(o=>o.id===s.id);return !other||['status','date','sha256','missingDates'].some(k=>JSON.stringify(other[k])!==JSON.stringify(s[k]));});
-        diff='<details class="panel"><summary>與第 '+prior.revision+' 版比較</summary><p>變更來源（日期、缺日、狀態或雜湊）　'+(changed.map(s=>esc(s.label)).join('、')||'未見差異')+'</p><p>有效樣本 '+n(old.events?.followup?.evaluated)+' → '+n(report.events?.followup?.evaluated)+' 筆。'+esc(report.revisionReason)+'</p><a href="#derivative-report?kind='+kind+'&report='+prior.id+'">查看前版</a></details>';
+        const fields=[['資料截止','dataThrough'],['狀態','status'],['規則版本','rules.version'],['有效樣本','events.followup.evaluated'],['觀察總數','events.watchTotal'],['觀察起日','events.start'],['觀察截止','events.through'],['缺日','events.missingDates'],['排版版本','renderVersion']];
+        const field=(r,path)=>{const v=path.split('.').reduce((m,k)=>m?.[k],r);return Array.isArray(v)?v.join(', '):v??'—'};
+        const differences=fields.map(([label,key])=>[label,field(old,key),field(report,key)]).filter(([,a,b])=>a!==b);
+        const details=differences.length?'<ul>'+differences.map(([label,a,b])=>'<li>'+esc(label)+' · '+esc(String(a))+' → '+esc(String(b))+'</li>').join('')+'</ul>':'';
+        diff='<details class="panel"><summary>與第 '+prior.revision+' 版比較</summary>'+details+'<p>變更來源（日期、缺日、狀態或雜湊）　'+(changed.map(s=>esc(s.label)).join('、')||'未見差異')+'</p><p>有效樣本 '+n(old.events?.followup?.evaluated)+' → '+n(report.events?.followup?.evaluated)+' 筆。'+esc(report.revisionReason)+'</p><a href="#derivative-report?kind='+kind+'&report='+prior.id+'">查看前版</a></details>';
       }
     }
     return controls+diff+renderDerivativeReport(report,deps);
