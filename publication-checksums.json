@@ -78,8 +78,8 @@
     },
     {
       "path": "assets/comparison.mjs",
-      "bytes": 26926,
-      "sha256": "431f84363f3a02aa1c82a0132bc17c14625a6fa6279de97df91805990eafaee9"
+      "bytes": 31666,
+      "sha256": "f3fb2866e5b50e822c88840dc3dad8cc1fa91004eb6fdacff52415a5f90e0601"
     },
     {
       "path": "assets/cross.en.vtt",
@@ -275,6 +275,11 @@
       "path": "assets/styles.css",
       "bytes": 24095,
       "sha256": "42561d2a03aaf1dd4b6976b69556843e17f4fbd0275c16ba1dd61f9caaa876c6"
+    },
+    {
+      "path": "assets/table-view.mjs",
+      "bytes": 9641,
+      "sha256": "b6368a25611101dbe774d0a8d6ccc5d4c5fefabc8419d341266d82746d768117"
     },
     {
       "path": "assets/trading-calendar.mjs",
@@ -618,8 +623,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 9131,
-      "sha256": "f30c3a989f309096afea12f24086e7074953c97c6417432342e6dba52095dccf"
+      "bytes": 9420,
+      "sha256": "ec26c1a90c9c0603334403defade3eeca1095c4e328299b957ccf4edec3e71f3"
     },
     {
       "path": "paper/account.mjs",

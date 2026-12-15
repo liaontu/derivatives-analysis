@@ -67,6 +67,57 @@ export function costBreakdown(input){
  const feeIn=fees(Math.max(input.min,entry*input.fee/100));
  return {entry,exit,feeIn,feeOut:result.fees-feeIn,tax:result.levy,net:result.net};
 }
+// Review uses the fields supplied by each product feed. A closing price is
+// never substituted for a settlement or the other way around.
+export function quoteAudit(session,prior){
+ const rows=Array.isArray(session?.rows)?session.rows:[],counts=new Map(),byKey=new Map();
+ for(const x of rows)counts.set(x.key,(counts.get(x.key)||0)+1);
+ for(const x of prior?.rows||[])byKey.set(x.key,byKey.has(x.key)?null:x);
+ return rows.map((x,i)=>{
+  const warrant=x.class==='warrants',options=x.class==='stock_options';
+  const labels=new Set(sessionReview({date:session.date,rows:[x]})[0].issues);
+  if(counts.get(x.key)>1)labels.add('duplicate');
+  if(!dateOK(session.date)||prior&&(!dateOK(prior.date)||prior.date>=session.date))labels.add('calendar');
+  if(warrant){
+   labels.delete('settle');
+   if(!positive(x.close)&&x.volume>0)labels.add('close');
+   if(!dateOK(x.lastTrade)||!dateOK(x.expiry)||x.lastTrade>x.expiry)labels.add('calendar');
+   if(x.expiry<=session.date)labels.add('ended');
+   if(!positive(x.ratio)||!positive(x.units))labels.add('terms');
+  }else{
+   if(!options&&x.class!=='stock_futures')labels.add('terms');
+   if(!dateOK(x.settlementDate))labels.add('calendar');
+   if(!positive(x.shares)||!x.contract||!x.month)labels.add('terms');
+  }
+  if((options||warrant)&&(!['P','C'].includes(x.cp)||!positive(x.strike)))labels.add('terms');
+  if(!x.settlementOnly&&(!Number.isSafeInteger(x.volume)||x.volume<0))labels.add('volume');
+  const prev=byKey.get(x.key);
+  if(byKey.has(x.key)&&(!prev||['class','currency','contract','month','code','lastTrade','expiry','cp','ratio','shares','units','strike','settlementDate'].some(k=>prev[k]!==x[k])))labels.add('changed');
+  return {key:x.key,issues:[...labels],price:warrant?'close':'settle',present:warrant?positive(x.close):num(x.settle)&&x.settle>=0,eligible:labels.size===0}
+ })
+}
+export function receiptComparison(leg,charges){
+ if(!leg||!Array.isArray(charges)||charges.length!==3||!charges.every(x=>num(x)&&x>=0&&x<=1e9))return null;
+ const [entry,exit,tax]=charges;
+ const net=leg.exit-leg.entry-entry-exit-tax;
+ return {net,delta:net-leg.net,differences:[entry-leg.feeIn,exit-leg.feeOut,tax-leg.tax]};
+}
+export function clockParts(instant){
+ if(!Number.isFinite(instant))return null;
+ const parts=zone=>Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(instant).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));
+ const label=v=>v.year+'-'+v.month+'-'+v.day+' '+v.hour+':'+v.minute;
+ return ['Asia/Taipei','America/New_York','America/Chicago'].map(zone=>[zone,label(parts(zone))])
+}
+function receipts(box,legs){
+ const bar=line(box),pick=select(bar,t('對照情境','Scenario'),'slip-scenario',[['0','A'],['1','B']],'0');
+ const fields=[t('買入手續費','Entry fee'),t('賣出手續費','Exit fee'),t('稅額','Tax')].map((s,i)=>field(bar,s+' (TWD)','slip-'+i,'',{type:'number',step:'any',min:'0'}));
+ const result=el('output','',{role:'status'});box.append(result);
+ bar.oninput=()=>{
+  const x=receiptComparison(legs[Number(pick.value)],fields.map(f=>f.valueAsNumber));
+  result.textContent=x?t('輸入費稅後淨額','Net using entered charges')+' '+fmt(x.net,4)+' · '+t('與試算差','Delta vs model')+' '+fmt(x.delta,4)+' · '+t('買費／賣費／稅差','Entry / exit / tax deltas')+' '+x.differences.map(n=>fmt(n,4)).join(' / '):t('請填全三個金額並選擇有成交的情境。','Enter all three amounts for a filled scenario.')
+ };
+ box.append(el('small',t('只輸入去識別化金額，資料不保存。試算使用相同的成交價與數量。','Amounts only. Nothing is saved. Prices and units are held constant.')))
+}
 function dataReview(area){
  const box=el('details'),buttonRow=line(box),out=el('div');box.prepend(el('summary',t('交易日與模擬行情核對','Session and simulation data checks')));
  const reload=button(t('讀取此版本','Read this edition'),async()=>{
@@ -79,7 +130,11 @@ function dataReview(area){
    out.append(el('p',last.date+' · '+(ok?t('期別一致','Same session'):t('日期不一致，請暫停比較','Dates differ, pause comparisons'))+' · '+t('有收盤欄位','Close present')+' '+audit.filter(x=>x.close).length+'/'+audit.length+' · '+t('有結算欄位','Settlement present')+' '+audit.filter(x=>x.settle).length+'/'+audit.length));
    out.append(el('p',t('零量、僅供結算與缺報價分開顯示。欄位缺少可能源於資料格式，請對照原刊。此處不替代結算驗證。','Zero volume, settlement-only and missing quotes are separate. Absent fields may reflect feed format. Verify with the original release.')));
    const labels={duplicate:t('重複代碼','Duplicate'),settlement:t('僅結算','Settlement only'),halt:t('停牌','Halt'),ended:t('到期','Expired'),calendar:t('日期待查','Check terms'),zero:t('零量','Zero volume'),volume:t('成交量未提供','Volume absent'),quote:t('開高低價不全','O/H/L missing'),bounds:t('價格超出範圍','Price range error'),settle:t('無結算欄位','Settlement absent')};
-   const issues=audit.filter(x=>x.issues.length);
+   const rows=quoteAudit(last,paper.sessions.at(-2)),issues=rows.filter(x=>x.issues.length);
+   Object.assign(labels,{close:t('缺收盤價','Close absent'),terms:t('規格待查','Check contract terms'),changed:t('契約條件異動','Contract changed')});
+   out.append(el('p',t('可用於模擬核對的樣本','Simulation audit sample')+' '+(ok?rows.filter(r=>r.eligible).length:0)+' / '+rows.length+' · '+t('權證檢查收盤，期貨與選擇權檢查結算，兩者不互補。','Warrants use close. Futures and options use settlement. No substitution.')));
+   table(out,t('商品欄位完整性','Coverage by price type'),[t('欄位','Field'),t('已提供','Present'),t('適用筆數','Applicable')],['close','settle'].map(key=>[key,rows.filter(r=>r.price===key&&r.present).length,rows.filter(r=>r.price===key).length]));
+   table(out,t('目前各地時間，交易日依來源公告','Local clocks · use the published trading date'),[t('時區','Zone'),t('當地時間','Local time')],clockParts(Date.now()));
    if(issues.length)table(out,t('需分開判讀','Review separately'),[t('契約','Contract'),t('說明','Flags')],issues.map(x=>[x.key,x.issues.map(k=>labels[k]).join(' · ')]));
   }catch{out.append(el('p',t('版本不一致或讀取失敗，請重新整理。','Version unavailable. Refresh and retry.')))}
   finally{reload.disabled=false;out.removeAttribute('aria-busy')}
@@ -139,6 +194,7 @@ function draw({area,record,notify,count,active,markDirty}){
   const legs=raw.map(costBreakdown),details=el('details');details.append(el('summary',t('逐筆對帳與取整差異','Legs and rounding audit')));
   table(details,current().code+' · TWD',['','A','B'],[['entry',t('買入含滑價','Entry after slip')],['exit',t('賣出扣滑價','Exit after slip')],['feeIn',t('買入費','Entry fee')],['feeOut',t('賣出費','Exit fee')],['tax',t('稅','Tax')],['net',t('淨額','Net')]].map(([k,label])=>[label,...legs.map(x=>fmt(x?.[k],5))]));
   table(details,t('淨額敏感度，其他條件固定','Net proceeds with identical inputs'),['','A','B'],[['display',t('保留小數','Unrounded')],['floor',t('逐筆捨去','Floor each leg')],['nearest',t('逐筆四捨五入','Round each leg')]].map(([round,name])=>[name,...raw.map(x=>fmt(scenario({...x,round})?.net,5))]));
+  receipts(details,legs);
   cost.append(details);
  }
  function bind(changed=false){
