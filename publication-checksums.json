@@ -58,8 +58,8 @@
     },
     {
       "path": "assets/app.mjs",
-      "bytes": 72939,
-      "sha256": "cf1be999c0e7c950db3d37f52039508ef250440a04c9640385ba278bcd74451d"
+      "bytes": 73132,
+      "sha256": "672baca12291babbfdf1a995293bac62f1c3972d0ed2bdce2ee56277c8420182"
     },
     {
       "path": "assets/audit-desk.mjs",
@@ -103,8 +103,8 @@
     },
     {
       "path": "assets/desk.css",
-      "bytes": 4671,
-      "sha256": "94a07fcae8767bd953aabf44a4d4da5fb9aa17a1105ce7f206f0ce896de25622"
+      "bytes": 4940,
+      "sha256": "239e02e169dc930070fa8ab2f9efedbc373de06bce10206ddf2c771113100687"
     },
     {
       "path": "assets/directory.mjs",

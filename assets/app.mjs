@@ -387,10 +387,14 @@ function bind(kind) {
 
 async function render() {
   const token = ++generation;
-  document.querySelector('.reading-start')?.remove();
   $('#content').setAttribute('aria-busy','true');
   let route = location.hash.slice(1).split('?')[0];
   if (!Object.hasOwn(pages, route)) route = 'overview';
+  // Render navigation before the first data request. Preserve focus and open settings on refresh.
+  $('#main').dataset.pageReady='true';
+  if(route==='overview'){
+    if(!document.querySelector('.reading-start'))mountStart();
+  }else document.querySelector('.reading-start')?.remove();
   const [title, description] = pages[route];
   const focusId=document.activeElement?.id;
   document.title=title+'｜衍生視界';
@@ -493,7 +497,6 @@ async function render() {
       $('#content').prepend(note);
     }
     addReview(route,load);
-    if(route==='overview')mountStart();
     void mountResearchDay($('#content'),route,load,build?.revision||'local');
     compactMobile($('#content'),route);
     if(focusId)document.getElementById(focusId)?.focus({preventScroll:true});

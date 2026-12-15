@@ -33,3 +33,11 @@ html.rs-contrast main .reading-start{--rs:#00382f;--rs-text:#071c19;--rs-paper:w
 #main .reading-start summary{color:#075266}
 #main .reading-start+.notice:empty{display:none}
 @media(max-width:600px){#main .research-actions :is(button,a){min-height:44px}#main .page-heading{gap:10px;margin-bottom:8px}}
+
+/* Reserve space during first paint until the route and shortcuts are ready. */
+@media screen {
+ #main:not([data-page-ready]) .page-heading{margin-bottom:128px}
+}
+@media screen and (max-width:740px) {
+ #main:not([data-page-ready]) .page-heading{margin-bottom:186px}
+}
