@@ -208,8 +208,8 @@
     },
     {
       "path": "assets/research-book.mjs",
-      "bytes": 17400,
-      "sha256": "8cbe7d9d2e437c15b825e960330835d5bd7eba05ad334bd899d5989158a7725f"
+      "bytes": 35067,
+      "sha256": "0c73b339162acb125676da4625bef7d39b02245ea71a3f796c524682c320a96e"
     },
     {
       "path": "assets/review-model.mjs",
@@ -628,8 +628,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 9420,
-      "sha256": "ec26c1a90c9c0603334403defade3eeca1095c4e328299b957ccf4edec3e71f3"
+      "bytes": 9629,
+      "sha256": "152d8c1d7da143d3dc4855e64edf4bc92e9fa05e209734c0b7d242705c9e70f7"
     },
     {
       "path": "paper/account.mjs",
