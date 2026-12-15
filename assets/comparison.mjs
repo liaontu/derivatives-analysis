@@ -51,6 +51,10 @@ export function validScenario(r){
 }
 function draw({area,record,notify,count,active,markDirty}){
  const nav=line(area);
+ const guide=el('details');guide.append(el('summary',t('如何讀取成本與報價','Reading costs and quotes')),
+  el('p',t('認購與認售的價內方向相反。價差反映報價寬度，未平倉量是尚未結清的契約數，兩者都不保證成交。隱含波動率由價格反推，槓桿不等於保證報酬。','Call and put moneyness run in opposite directions. A spread measures quote width. Open interest counts outstanding contracts. Neither ensures a fill. Implied volatility is inferred from price. Leverage cannot guarantee a return.')),
+  el('p',t('手算範例：每張 1,000 單位，買入 1 元、賣出 1.25 元，雙邊費率各 0.16%，最低費與滑價均為零，假設賣出稅率 0.1%。逐筆無條件捨去時，淨額為 250 − 1 − 2 − 1 ＝ 246 元。四捨五入為 245 元。此為假設，結算與實際費率請核對契約及帳單。','Example with hypothetical rates. 1,000 units bought at 1 and sold at 1.25, fee 0.16% per side, sell tax 0.1%, no minimum or slippage. Flooring yields 250 − 1 − 2 − 1 = TWD 246. Nearest rounding yields TWD 245. Check actual terms and invoices.')));
+ area.append(guide);
  for(const [path,label] of [['warrants',t('查標的','Find warrants')],['options',t('期權部位','Options')],['sources',t('查驗資料','Verify data')]])nav.append(el('a',label,{href:'#'+path}));
  nav.append(el('a',t('來源封存索引','Source archive'),{href:'data/derivatives/source-archive.json',target:'_blank',rel:'noopener'}));
  nav.append(el('a',t('網站容量紀錄','Site capacity'),{href:'capacity.json',target:'_blank',rel:'noopener'}));
@@ -121,6 +125,8 @@ function draw({area,record,notify,count,active,markDirty}){
   if(!rows.length)return;
   if(!old&&new Set(rows.map(x=>x.date)).size>1)dest.append(el('p',t('行情日不一致，僅供分別查閱。','Different quote dates. Inspect separately.'),{class:'warn'}));
   if(!old&&new Set(rows.map(x=>x.ratio)).size>1)dest.append(el('p',t('行使比例不同，單位價格不可直接相比。','Different exercise ratios. Unit prices are not equivalent.'),{class:'warn'}));
+  if(!old&&new Set(rows.map(x=>x.strike)).size>1)dest.append(el('small',t('履約價不同，請同時核對價內外。','Different strikes. Check moneyness.')));
+  if(!old&&new Set(rows.map(x=>x.expiry)).size>1)dest.append(el('small',t('到期日不同，剩餘時間會影響比較。','Different expiries. Compare time remaining.')));
   const props=[
    [t('狀態','Status'),x=>(Array.isArray(x.flags)&&x.flags.length?x.flags:[x.status]).map(k=>reasons()[k]||'—').join(' / ')],[t('方向','Side'),x=>x.cp==='C'?t('認購','Call'):t('認售','Put')],
    [t('收盤元','Close TWD'),x=>fmt(x.close,4)],[t('價差 %','Spread %'),x=>fmt(x.spread)],
@@ -134,11 +140,15 @@ function draw({area,record,notify,count,active,markDirty}){
    const earlier=x=>record.items.find(y=>y.code===x.code);
    const prev=x=>comparable(x,earlier(x))?earlier(x):null;
    props.push([t('比較基準','Basis'),x=>!earlier(x)?t('新選','New'):!prev(x)?t('條款或日期不符，停算差異','Terms or date mismatch. Deltas withheld.'):prev(x).date]);
+   props.push([t('資料變化','What changed'),x=>{
+    const y=prev(x);if(!y)return '—';
+    return [[x.date!==y.date,t('交易日','Date')],[x.date===y.date&&x.close!==y.close,t('同日收盤修訂','Same-day close correction')],[x.spot!==y.spot,t('標的價','Underlying')],[x.spread!==y.spread,t('價差','Spread')],[x.bidQty!==y.bidQty||x.askQty!==y.askQty,t('委託量','Order size')],[x.status!==y.status,t('狀態','Status')]].filter(v=>v[0]).map(v=>v[1]).join(' / ')||'—'
+   }]);
    props.push([t('收盤變化','Close Δ'),x=>change(x.close,prev(x)?.close)],[t('到期天數變化','Days Δ'),x=>change(x.days,prev(x)?.days)],[t('價差變化百分點','Spread Δ pp'),x=>change(x.spread,prev(x)?.spread)]);
   }
   table(dest,old?t('原始快照','Saved snapshot'):t('同標的比較，不排名','Comparison without ranking'),['',...rows.map(x=>el('a',x.code,{href:'#daily-watch?code='+x.code}))],props.map(([label,fn])=>[label,...rows.map(fn)]));
  }
- if(record){const saved=el('details');saved.append(el('summary',t('查看已存報價','View original quotes')));saved.append(el('p',prior.code+' · '+record.model+' · '+(record.source||'—')));
+ if(record){const saved=el('details');saved.append(el('summary',t('查看已存報價','View original quotes')));saved.append(el('p',new Date(record.time).toISOString()+' · '+prior.code+' · '+record.model+' · '+(record.source||'—')));
   compare(record.items,line(saved,'work'),true,true);
   table(saved,t('原始假設','Original assumptions'),['','A','B'],[...fields.map(([k,label])=>[label,...record.cases.map(x=>fmt(x[k],6))]),[t('出場情境','Outcome'),...record.cases.map(x=>x.mode||'sale')],[t('逐筆費稅','Fee rounding'),...record.cases.map(x=>x.round||'display')],[t('淨損益','Net P/L'),...record.cases.map(x=>fmt(scenario(x).net))]]);area.insertBefore(saved,box)}
  summary.after(el('p',t('盤後樣本，無同步買價、賣價、中間價及逐筆時間，不能視為可成交價。價內外以履約價為分母，認售反向。寬價差是本站提示門檻。','EOD samples only. No synchronized bid, ask, midpoint or tick time. Not executable quotes. Moneyness uses strike as denominator and reverses for puts. Wide spread is a site flag.')));
@@ -170,6 +180,10 @@ function draw({area,record,notify,count,active,markDirty}){
    const options=[['','—'],...all.map(x=>[x.code,x.code+' '+x.name+' · '+reasons()[x.status]])];
    const choices=line(box),reuse=record?.stock===u&&record.cp===side;
    const slots=[0,1,2].map(i=>select(choices,t('權證 ','Warrant ')+String(i+1),'pick'+i,options,reuse?record.items[i]?.code??'':i===0?all[0].code:''));
+   const visiblePair=select(choices,t('並排顯示','Show columns'),'visible-pair',[
+    ['all',t('全部','All')],['01','1 + 2'],['02','1 + 3'],['12','2 + 3']
+   ],matchMedia('(max-width:550px)').matches?'01':'all');
+   visiblePair.setAttribute('data-view-only','');
    const extra=select(choices,t('欄位','Columns'),'columns',[['basic',t('摘要','Summary')],['full',t('詳細','Details')]]);
    extra.setAttribute('data-view-only','');
    function filter(){
@@ -190,13 +204,17 @@ function draw({area,record,notify,count,active,markDirty}){
     notify('');const codes=slots.map(s=>s.value).filter(Boolean);
     picks=codes.map(c=>all.find(x=>x.code===c)).filter(Boolean);
     if(codes.length!==new Set(codes).size){picks=[];notify(t('請選不同權證','Select distinct warrants'))}
-    compare(picks,summary,false,extra.value==='full');targets();
-    if(!action||action.target===extra)return;
+    const slice=visiblePair.value;
+    const selected=picks.length===3&&slice!=='all'?picks.filter((_,i)=>slice.includes(String(i))):picks;
+    visiblePair.disabled=picks.length<3;
+    compare(selected,summary,false,extra.value==='full');targets();
+    if(selected.length!==picks.length)summary.prepend(el('small',t('只切換顯示，儲存仍含三檔。','View only. All three are saved.')));
+    if(!action||action.target===extra||action.target===visiblePair)return;
     const key=picks.map(x=>[x.code,x.date]).sort();
     if(new Set(picks.map(x=>x.issuer).filter(Boolean)).size>=2)count('issuerComparison',key);
     if(reuse&&picks.some(x=>record.items.some(y=>comparable(x,y)&&y.date<x.date)))count('laterEdition',[record.id,source]);
    }
-   loaded=true;for(const s of [...slots,extra])s.onchange=paint;paint();
+   loaded=true;for(const s of [...slots,extra,visiblePair])s.onchange=paint;paint();
   }catch{if(active()&&serial===id)notify(t('無法載入，請確認標的與方向後重試。原快照仍可開啟。','Cannot load. Check code and side, then retry. Saved quotes remain available.'))}
  }
  form.append(button(t('載入比較','Load comparison'),load,{id:'load',class:'primary'}));

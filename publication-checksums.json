@@ -78,8 +78,8 @@
     },
     {
       "path": "assets/comparison.mjs",
-      "bytes": 19420,
-      "sha256": "02605ddbe86d04702be29216594f9e5a6775f814acbe8abf9513d81de7f559f2"
+      "bytes": 22100,
+      "sha256": "6ad193b9518d00395495ad440b3fd944ffe9b2b83ac21b39ff3205dd082f2844"
     },
     {
       "path": "assets/cross.en.vtt",
@@ -268,8 +268,8 @@
     },
     {
       "path": "assets/study-kit.mjs",
-      "bytes": 14429,
-      "sha256": "861fb5feee0a2de63c27eaf1d4153613fc71e9639814a3a4fb8f77e0139b2398"
+      "bytes": 15630,
+      "sha256": "eaee872a0fe64598e46862c1f474961cd880225f87cd9d364985962e8d68b5be"
     },
     {
       "path": "assets/styles.css",

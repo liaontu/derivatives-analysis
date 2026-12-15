@@ -28,7 +28,10 @@ export function combine(current,incoming,site,validate){
  const rows=new Map();
  for(const input of [current,incoming]){
   if(input?.site!==site||input.version!==1||!Array.isArray(input.rows)||input.rows.length>80)throw Error('schema');
+  const batch=new Set();
   for(const item of input.rows){
+   if(batch.has(item?.id))throw Error('conflict');
+   batch.add(item?.id);
    if(!/^[\da-f-]{36}$/.test(item?.id)||typeof item.name!=='string'||!item.name.trim()||item.name.length>40||
     !Number.isSafeInteger(item.time)||item.time<1||item.time>4102444800000||!validate(item))throw Error('schema');
    if(rows.has(item.id)&&JSON.stringify(rows.get(item.id))!==JSON.stringify(item))throw Error('conflict');
@@ -49,6 +52,24 @@ export function table(parent,caption,heads,rows){
   const r=el('tr');body.append(r);
   values.forEach((v,i)=>{const cell=i?el('td'):el('th',null,{scope:'row'});cell.append(v??'—');r.append(cell)});
  }
+}
+// Only coarse, device-local cohorts. Never retain identifiers, instruments, prices or names here.
+export function recordUsage(metrics,action,today,opened=''){
+ const m={...metrics},inc=k=>{m[k]=Number.isSafeInteger(m[k])&&m[k]>=0?m[k]+1:1};
+ if(!dateOK(today)||!['save','start','restore','issuerComparison','reopen','laterEdition'].includes(action))return m;
+ if(action==='start'&&m.start)return m;
+ inc(action);
+ if(action==='save'&&!dateOK(m.firstSavedDay)){m.firstSavedDay=today;m.firstSave=1}
+ if(action==='reopen'&&dateOK(opened)&&opened<today){
+  if(!m.firstLaterOpen)m.firstLaterOpen=1;
+  if(m.lastDay!==today){inc('laterDays');m.lastDay=today}
+  if(dateOK(m.firstSavedDay)){
+   const age=(Date.parse(today)-Date.parse(m.firstSavedDay))/86400000;
+   if(age===1)m.dayOne=1;
+   if(age===7)m.daySeven=1;
+  }
+ }
+ return m;
 }
 export function eventCounter(write){
  const seen=new Set();
@@ -112,12 +133,12 @@ export function mount({site,title,lead,validate,draw}){
   const controls=line(tools),upload=field(controls,t('合併備份','Merge backup'),'restore','',{type:'file',accept:'.json'});
   const metricsKey=key+'-counts';
   const tracked=eventCounter(action=>count(action));
-  const names={start:t('啟用','Start'),save:t('儲存','Saved'),reopen:t('手動開啟','Manual opens'),laterEdition:t('跨期比較','Later edition'),issuerComparison:t('跨發行商','Cross issuer'),restore:t('復原','Restored')};
-  function count(action){
+  const names={firstSave:t('首次保存','First save'),firstLaterOpen:t('首次跨日開啟','First later open'),laterDays:t('跨日使用天數','Return days'),dayOne:'D1',daySeven:'D7',start:t('啟用','Start'),save:t('儲存','Saved'),reopen:t('手動開啟','Manual opens'),laterEdition:t('跨期比較','Later edition'),issuerComparison:t('跨發行商','Cross issuer'),restore:t('復原','Restored')};
+  function count(action,opened){
    try{
-    const m=JSON.parse(localStorage.getItem(metricsKey));
+    let m=JSON.parse(localStorage.getItem(metricsKey));
     if(!m){note.textContent=t('未啟用統計','Counting off');return}
-    if(action){m[action]=(Number(m[action])||0)+1;localStorage.setItem(metricsKey,JSON.stringify(m))}
+    if(action){m=recordUsage(m,action,day(),opened);localStorage.setItem(metricsKey,JSON.stringify(m))}
     note.textContent=t('本機使用次數','Device counts')+' · '+Object.entries(m).filter(([k,n])=>Object.hasOwn(names,k)&&Number.isSafeInteger(n)).map(([k,n])=>names[k]+' '+n).join(' / ');
    }catch{note.textContent='—'}
   }
@@ -133,7 +154,7 @@ export function mount({site,title,lead,validate,draw}){
    }catch{notify(t('請先重新開啟','Reopen first'))}
   },{id:'clear-studies'});
   controls.append(purge);
-  tools.append(note,el('p',t('統計預設關閉，只記操作次數，不傳送個股、姓名與研究內容。匯出檔含研究紀錄，請妥善保管。','Counts are off by default and stay on this device. Exported records are private. Store securely.')));count();
+  tools.append(note,el('p',t('統計預設關閉，只記操作次數與日期，不傳送個股、姓名與研究內容。匯出檔含研究紀錄，請妥善保管。','Counts and calendar dates are off by default and stay on this device. Exported records are private. Store securely.')));count();
   area.oninput=bar.oninput=e=>{if(!e.target.hasAttribute('data-view-only'))markDirty()};
   upload.onchange=async()=>{
    try{const f=upload.files[0];if(!f)return;if(f.size>1500000)throw Error();const data=JSON.parse(await f.text());
@@ -158,7 +179,7 @@ export function mount({site,title,lead,validate,draw}){
   picker.append(remove);choices.onchange=()=>{
    if(!permit()){choices.value=draftKey;return}
    const record=state.rows.find(r=>r.id===choices.value);
-   if(record)tracked('reopen');
+   if(record&&!frozen)count('reopen',new Date(record.time+28800000).toISOString().slice(0,10));
    if(frozen){render();return}
    show(record);
   };
