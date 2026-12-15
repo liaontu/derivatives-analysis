@@ -42,6 +42,10 @@ export function scenario({buy,sell,lots,fee,min,tax,slip,mode='sale',round='disp
 const reasons=()=>({old:t('日期待核對','Check date'),terms:t('條款待核對','Terms unverified'),ended:t('已過最後交易日或到期','Trading ended'),
  noTrade:t('零量或缺成交價','No trade/price'),missing:t('缺同日價差','Missing spread'),thin:t('缺雙邊量','No two-sided size'),
  wide:t('寬價差 ≥ 10%','Wide ≥ 10%'),sample:t('盤後取樣','EOD sample')});
+export function canModelTrade(x){
+ return !!x&&!x.settlementOnly&&!x.halted&&!x.suspended&&Number.isSafeInteger(x.volume)&&x.volume>0&&
+  [x.open,x.high,x.low,x.close].every(v=>Number.isFinite(v)&&v>0)&&x.low<=Math.min(x.open,x.close)&&x.high>=Math.max(x.open,x.close);
+}
 export function sessionReview(session){
  const rows=session?.rows||[],seen=new Set();
  return rows.map(x=>{
@@ -179,6 +183,9 @@ function dataReview(area){
    out.append(el('p',t('零量、僅供結算與缺報價分開顯示。欄位缺少可能源於資料格式，請對照原刊。此處不替代結算驗證。','Zero volume, settlement-only and missing quotes are separate. Absent fields may reflect feed format. Verify with the original release.')));
    const labels={duplicate:t('重複代碼','Duplicate'),settlement:t('僅結算','Settlement only'),halt:t('停牌','Halt'),ended:t('到期','Expired'),calendar:t('日期待查','Check terms'),zero:t('零量','Zero volume'),volume:t('成交量未提供','Volume absent'),quote:t('開高低價不全','O/H/L missing'),bounds:t('價格超出範圍','Price range error'),settle:t('無結算欄位','Settlement absent')};
    const rows=quoteAudit(last,paper.sessions.at(-2)),issues=rows.filter(x=>x.issues.length);
+   table(out,t('應有日期與尚待更新來源','Expected sessions and delayed sources'),[t('來源','Feed'),t('應有日期','Due'),t('待補','Missing'),t('檢查異常','Failed')],health.groups.map(x=>[x.id,x.expectedDate||'—',(x.laggingSources||[]).join(' · ')||'—',(x.failedSources||[]).join(' · ')||'—']));
+   const checks=last.rows.map((x,i)=>[x.key,x.volume??'—',fmt(x.close,4),fmt(x.settle,4),ok&&rows[i]?.eligible&&canModelTrade(x)?t('有交易紀錄','Trade observed'):t('不可假設成交','Cannot assume execution')]);
+   table(out,t('收盤和結算用途分開','Separate close and settlement'),[t('商品','Symbol'),t('量','Volume'),t('收盤','Close'),t('結算','Settlement'),t('交易依據','Trading evidence')],checks);
    Object.assign(labels,{close:t('缺收盤價','Close absent'),terms:t('規格待查','Check contract terms'),changed:t('契約條件異動','Contract changed')});
    out.append(el('p',t('可用於模擬核對的樣本','Simulation audit sample')+' '+(ok?rows.filter(r=>r.eligible).length:0)+' / '+rows.length+' · '+t('權證檢查收盤，期貨與選擇權檢查結算，兩者不互補。','Warrants use close. Futures and options use settlement. No substitution.')));
    table(out,t('商品欄位完整性','Coverage by price type'),[t('欄位','Field'),t('已提供','Present'),t('適用筆數','Applicable')],['close','settle'].map(key=>[key,rows.filter(r=>r.price===key&&r.present).length,rows.filter(r=>r.price===key).length]));

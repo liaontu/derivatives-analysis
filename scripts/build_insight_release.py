@@ -28,6 +28,9 @@ def share_views(out):
     origin = 'https://liaontu.github.io/derivatives-analysis/'
     labels = {'daily': ('日報', 'Daily'), 'weekly': ('週報', 'Weekly'),
               'monthly': ('月報', 'Monthly'), 'period': ('期間報告', 'Period')}
+    (out/'share').mkdir(exist_ok=True)
+    (out/'share/reader.css').write_text("body{margin:0;font:16px/1.55 system-ui;color:#193848}header{padding:18px max(5vw,16px);background:#f2f8f8;border-bottom:1px solid #a7c9c6}nav{display:flex;align-items:center;gap:1em;flex-wrap:wrap}a{color:#075c53;text-underline-offset:4px}h1{font-size:clamp(20px,3vw,32px);line-height:1.25;margin:.4em 0}p{margin:5px 0}small{overflow-wrap:anywhere;color:#456}iframe{width:100%;height:78vh;border:0}:focus-visible{outline:3px solid #126e97}",encoding='utf-8')
+    public_urls=[]
     for name, route, titles in [
         ('derivative-reports', 'derivative-report', ('期貨與選擇權', 'Futures & options')),
         ('warrant-series-reports', 'series-report', ('權證市場', 'Warrant market'))
@@ -53,6 +56,12 @@ def share_views(out):
                 path = f'data/derivatives/{name}/{key}{ext}'
                 url = f'{origin}share/{name}/{key}{ext}'
                 app = f'../../?lang={lang}#{route}?kind={kind}&amp;report={key}'
+                if not (out/path).is_file():
+                    raise ValueError('Missing original '+path)
+                archived = row.get('archiveState') == 'superseded'
+                index_policy = '<meta name="robots" content="noindex,follow">' if archived else ''
+                if not archived:
+                    public_urls.append(url)
                 file = folder/(key+ext)
                 file.write_text(f"""<!doctype html>
 <html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -62,11 +71,26 @@ def share_views(out):
 <meta property="og:url" content="{url}"><meta property="og:description" content="{desc}">
 <meta property="og:image" content="{origin}paper/icon-512.png"><meta property="og:image:alt" content="{brand}">
 <meta property="og:site_name" content="{brand}"><meta name="twitter:card" content="summary">
-<style>body{{margin:0;font:16px/1.55 system-ui;color:#193848}}header{{padding:18px max(5vw,16px);background:#f2f8f8;border-bottom:1px solid #a7c9c6}}nav{{display:flex;align-items:center;gap:1em;flex-wrap:wrap}}a{{color:#075c53;text-underline-offset:4px}}h1{{font-size:clamp(20px,3vw,32px);line-height:1.25;margin:.4em 0}}p{{margin:5px 0}}small{{overflow-wrap:anywhere;color:#456}}iframe{{width:100%;height:78vh;border:0}}:focus-visible{{outline:3px solid #126e97}}</style></head>
+<link rel="stylesheet" href="../reader.css">{index_policy}</head>
 <body><header><nav><b>{brand}</b><a href="{app}">{'Compare editions' if en else '開啟此版本與修訂比較'}</a>
 <a href="../../{path}">{'Open full report' if en else '展開完整報告'}</a><a href="{alternate}" lang="{'zh-Hant' if en else 'en'}">{alt}</a></nav>
 <h1>{label} · {end}</h1><p>{desc}</p><small>{key}</small></header><main>
 <iframe title="{title}" sandbox src="../../{path}"></iframe></main></body></html>""",encoding='utf-8')
+
+    if len(public_urls)!=len(set(public_urls)):
+        raise ValueError('Duplicate share route')
+    (out/'sitemap.xml').write_text('<?xml version="1.0" encoding="utf-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+
+        ''.join('<url><loc>'+escape(u)+'</loc></url>' for u in [origin]+sorted(public_urls))+'</urlset>',encoding='utf-8')
+
+
+def capacity_plan(sizes, before=None, limit=LIMIT):
+    previous = (before or {}).get('categoryBytes', {})
+    total = sum(sizes.values())
+    delta = {k:sizes.get(k,0)-previous.get(k,0) for k in set(sizes)|set(previous)}
+    return {'bytes':total,'status':'blocked' if total>=limit else 'warning' if total>=limit-limit//10 else 'ok',
+            'buffer':limit-limit//10-total, 'remaining':limit-total,
+            'net':total-sum(previous.values()) if previous else None,
+            'largest':sorted((delta if previous else sizes).items(),key=lambda x:(-x[1],x[0]))[:5]}
 
 
 def digest(raw):
@@ -292,6 +316,7 @@ def media_html(path):
         clip = 'highlights' if source[1]=='vertical-highlights.mp4' else 'cross' if source[1]=='full-video.mp4' else 'stock'
         return block.replace('</video>', f'<track kind="captions" src="{name}" srclang="zh-Hant" label="繁體中文" default><track kind="captions" src="{prefix}assets/{clip}.en.vtt" srclang="en" label="English (translated)"></video>')
     html = re.sub(r'<video[^>]*>.*?</video>', subtitles, html, flags=re.S)
+    html = re.sub(r'<video\b([^>]*)>',lambda m:'<video preload="none"'+re.sub(r'\s+preload=(?:"[^"]*"|\x27[^\x27]*\x27|[^\s>]+)','',m[1])+'>',html)
     return html.replace('</h1>', '</h1><p>衍生視界收錄的 FlowScope 市場研究專題。圖卡與影片依製作時的行情整理，最新資料請回分析站核對。</p>', 1)
 
 
@@ -362,7 +387,7 @@ def build(source, target):
                     hashes[group][key] = digest(raw)
                     if group in PACK:
                         dest = dest.with_suffix('.json.gz')
-                        zipped = gzip.compress(raw, compresslevel=5, mtime=0)
+                        zipped = gzip.compress(raw, compresslevel=9, mtime=0)
                         if gzip.decompress(zipped) != raw:
                             raise ValueError(key)
                         dest.write_bytes(zipped)
@@ -435,7 +460,9 @@ def build(source, target):
         else:
             raise ValueError('Capacity summary length did not converge')
         (out/'capacity.json').write_bytes(capacity)
-        if report['remainingBytes'] < LIMIT // 10:
+        plan = capacity_plan(sizes)
+        print('Capacity before publication', plan)
+        if report['remainingBytes'] <= LIMIT // 10:
             print(f"::warning::Published site capacity remaining {report['remainingBytes']:,} bytes. Preserve the archive and plan a storage migration.")
         if report['siteBytes'] >= LIMIT:
             raise ValueError(report)

@@ -78,8 +78,8 @@
     },
     {
       "path": "assets/comparison.mjs",
-      "bytes": 36582,
-      "sha256": "c43f174f792b38c579af04eb57dd67ae19765f853e103bdaaddfa3cc01c13208"
+      "bytes": 37610,
+      "sha256": "217116c21476fd2f8308a008d73979669c90a65ee5026df362c6db52d2be39c3"
     },
     {
       "path": "assets/cross.en.vtt",
@@ -193,13 +193,13 @@
     },
     {
       "path": "assets/pipeline-health.mjs",
-      "bytes": 8511,
-      "sha256": "df563bb683e6ba0e17a7e98f5fc3478ef1a407dc88b2cfdf2ccb10092ea8ab4c"
+      "bytes": 9310,
+      "sha256": "8e37f3936b89640f50c826c5c4d1423ff442db11ab765cc746d860ab9d51e350"
     },
     {
       "path": "assets/release.mjs",
-      "bytes": 3142,
-      "sha256": "d39e01037e90f4bf858592c6e43237d7e947a78bb1c885c04fbc2d201604583b"
+      "bytes": 3973,
+      "sha256": "344dcdc322fda95bfe9b99caca889948e98fd758f5b5b9f8b807749eefdbe80e"
     },
     {
       "path": "assets/report-evidence.mjs",
@@ -228,8 +228,8 @@
     },
     {
       "path": "assets/risk-lab.mjs",
-      "bytes": 12702,
-      "sha256": "311154f07afa15deb00ac56c0bc200be5e7db56fb13b9b330665b95cb2c550c9"
+      "bytes": 23357,
+      "sha256": "fd386614435e54e26f750a1d675d9d1007540c4e3dd9511998a9703285f79479"
     },
     {
       "path": "assets/series-reports.mjs",
@@ -243,8 +243,8 @@
     },
     {
       "path": "assets/signal-cost.mjs",
-      "bytes": 4311,
-      "sha256": "ae67f3c3a6bef9eaa7f70a7dc3b67b3cd5efcb16366d55ff606f05b687876f9d"
+      "bytes": 8338,
+      "sha256": "7c64faaa9f93e9243c845c600120f49e54be830fbcc8ad1993d7dbcbf56638f0"
     },
     {
       "path": "assets/signal-cost.test.mjs",
@@ -313,8 +313,8 @@
     },
     {
       "path": "assets/watch.mjs",
-      "bytes": 21122,
-      "sha256": "f229585fff41d4a58d1b2e29a97302c71ad211e701b54d47cbe823b85ffbebda"
+      "bytes": 23442,
+      "sha256": "023359aee295a2dd8fadc746c4447707836782be4cf787f2d79eaed96ff4d758"
     },
     {
       "path": "assets/workspace.css",
@@ -343,8 +343,8 @@
     },
     {
       "path": "automation/derivatives/check_status.py",
-      "bytes": 10547,
-      "sha256": "a8e44e33e62877e5a5fd957b43d4b76d5cf7c0b5959ad69d276479ac357508a8"
+      "bytes": 11783,
+      "sha256": "b01a458e738456f365169815abb73a680f7c822e6c4823604357eafe220db24b"
     },
     {
       "path": "automation/derivatives/cloud_recovery.py",
@@ -728,8 +728,8 @@
     },
     {
       "path": "scripts/build_insight_release.py",
-      "bytes": 26752,
-      "sha256": "f476431670ea367b5186d86856a4cdc9d1e49445add3d674de14efe2eee208a7"
+      "bytes": 28420,
+      "sha256": "897a594b80e93a3f5275768afb9cc43cc340bb92c993794ffcfc68ba09fe039e"
     },
     {
       "path": "scripts/check_insight.py",

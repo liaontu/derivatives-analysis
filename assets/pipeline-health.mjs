@@ -5,13 +5,13 @@ const english=()=>globalThis.insightLanguage?.lang==='en';
 export function receiptTime(value){
  if(typeof value!=='string'||!/^20\d\d-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/.test(value))return null;
  const day=value.slice(0,10),ms=Date.parse(value);
- if(!Number.isFinite(ms)||new Date(day).toISOString().slice(0,10)!==day)return null;
+ if(!Number.isFinite(ms)||ms>Date.now()+300000||new Date(day).toISOString().slice(0,10)!==day)return null;
  return ms;
 }
 export function incompleteReceipts(receipts){
   return ['market','branches','series-reports','liquidity'].filter((_,i)=>{
     const data=receipts[i],key=['collect','branches','series','warrant_liquidity'][i];
-    return !data?.modules?.[key]||!['success','failure'].includes(data.outcome)||
+    return data?.coverage?.complete===false&&data?.outcome==='success'||!data?.modules?.[key]||!['success','failure'].includes(data.outcome)||
       Object.values(data.modules).some(r=>receiptTime(r?.checkedAt)===null||!r.status||!r.outcome)||
       (data.checkedAt!=null&&receiptTime(data.checkedAt)===null)||
       (data.outcome==='success'&&Object.values(data.modules).some(needsReview))||
@@ -51,6 +51,12 @@ export async function pipelineHealth({load,table,tr}) {
   names.stock_history_repair='現股歷史收盤補漏';
   const missing=incompleteReceipts(receipts);
   const issues=Object.values(rows).filter(needsReview);
+  const batches=receipts.map((v,i)=>{
+    const all=Object.entries(v?.modules||{}),bad=all.filter(([,r])=>needsReview(r));
+    return tr([['market','branches','series-reports','liquidity'][i],esc(v?.execution||v?.outcome||'—'),(all.length-bad.length)+' / '+all.length,
+     esc(bad.map(([k,r])=>k+' · '+(r?.status||'—')+' · '+(r?.dataDate||'—')).join(' / ')||'—')]);
+  });
+  const batchTable='<details><summary>'+(english()?'Execution and data completeness':'執行結果與資料完整度')+'</summary>'+table(english()?['Batch','Execution / legacy result','Verified / total','Review']:['批次','執行或舊版結果','已核對 / 全部','待核對模組與日期'],batches)+'</details>';
   const notices=missing.length?'<p class="notice warning">'+(english()?'Missing or invalid checks · ':'檢查紀錄缺少或無效 · ')+missing.join(' / ')+'</p>':'';
   const quote=needsReview(rows.warrant_liquidity)?'<p class="notice warning">'+esc(quotationMessage(rows.warrant_liquidity))+'</p>':'';
   const incidentRows=Object.entries(rows).filter(([,r])=>r.incident).map(([key,r])=>{
@@ -61,7 +67,7 @@ export async function pipelineHealth({load,table,tr}) {
   const publication=receipts[2]?.publication;
   if(publication && publication.status!=='verified') issues.push({status:publication.status});
   return `<section class="panel pipeline-health"><h2>分析模組實際更新結果</h2><p class="${issues.length?'notice warning':'muted'}">${missing.length?(english()?'Some results cannot be confirmed.':'部分結果無法確認。'):Object.keys(rows).length?issues.length?`${issues.length} 個步驟未確認成功，已保留既有資料；請查看原因。`:'最近記錄的分析步驟已完成；資料日仍以各報告為準。':'新版逐項檢查紀錄尚未產生，不能據此宣稱全部分析已更新。'}</p>
-  ${notices}${quote}${incidentRows.length?'<details><summary>排程異常及恢復紀錄</summary>'+table(['模組','狀態','首次失敗','連續失敗','恢復時間','資料截至'],incidentRows)+'</details>':''}
+  ${notices}${quote}${batchTable}${incidentRows.length?'<details><summary>排程異常及恢復紀錄</summary>'+table(['模組','狀態','首次失敗','連續失敗','恢復時間','資料截至'],incidentRows)+'</details>':''}
   <details ${issues.length?'open':''}><summary>逐項查看資料日、檢查時間與失敗證據</summary>${table(['模組','資料日','檢查時間（台北）','結果／原因'],Object.entries(rows).map(([key,r])=>tr([esc(names[key]||key),esc(r.dataDate||'見報告'),esc(taipeiTime(r.checkedAt)),`${esc(r.outcome)}／${esc(r.status)}${r.reason?'<small>'+esc(key==='warrant_liquidity'&&String(r.reason).includes('Quotation date differs')?quotationMessage(r):r.reason)+'</small>':''}${r.evidence?'<small><a href="data/derivatives/'+esc(r.evidence)+'">失敗快照</a></small>':''}<small>上次成功：${esc(taipeiTime(r.lastSuccessAt))}</small><a href="https://github.com/liaontu/derivatives-analysis/actions/runs/${esc(r.runId)}" target="_blank" rel="noopener">執行紀錄 ↗</a>`])))}</details>
   ${publication?`<p>週月報線上內容驗證：${esc(publication.status)}；${esc(taipeiTime(publication.checkedAt))}。${esc(publication.error||'')}<small>目標提交 <code>${esc(publication.commit)}</code> · 已驗證 ${publication.verifiedFiles?.length||publication.fileCount||0} 個檔案</small></p>`:''}</section>`;
 }

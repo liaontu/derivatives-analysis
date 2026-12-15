@@ -61,6 +61,8 @@ def record(output, kind, outcomes, run_id, now=None):
     path = output / f'check-{kind}.json'
     old = read(path)
     stamp = valid_instant(now)
+    if stamp and stamp.timestamp()>datetime.now(timezone.utc).timestamp()+300:
+        raise ValueError('Future receipt timestamp')
     if not stamp:
         raise ValueError('Missing or invalid receipt timestamp')
     prior_check = valid_instant(old.get('checkedAt'))
@@ -147,12 +149,27 @@ def record(output, kind, outcomes, run_id, now=None):
                 notices.append(notice)
                 transitions.append(notice)
     failed = any(r['outcome'] != 'success' or r['status']!='ok' for r in modules.values())
+    # Step exit codes and usable output are independent. Optional outputs are visible too.
+    review = [k for k, row in modules.items() if row['status'] != 'ok' or row['outcome'] != 'success']
+    needed = {'market': 'collect', 'branches': 'branches', 'series-reports': 'series', 'liquidity': 'warrant_liquidity'}[kind]
     payload = {'schemaVersion': 2, 'checkedAt': now, 'outcome': 'failure' if failed else 'success',
+               'execution': 'success' if all(s == 'success' for s in outcomes.values()) else 'failure',
+               'coverage': {'required': needed, 'verified': len(modules)-len(review),
+                            'total': len(modules), 'unconfirmed': review,
+                            'complete': needed in modules and not review},
                'runId': str(run_id), 'modules': modules, 'notices':notices[-120:]}
     if kind == 'series-reports' and old.get('publication'):
         payload['publication'] = old['publication']
     output.mkdir(exist_ok=True, parents=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
+    if prior_check == stamp and old.get('runId') != str(run_id):
+        earlier = str(old.get('runId',''))
+        if not earlier.isdecimal() or int(run_id)<=int(earlier):
+            raise ValueError('Older or unorderable run at identical instant')
+        payload['sameClockPriorRun'] = earlier
+        payload['sameClockPriorOutcome'] = old.get('outcome')
+    pending = path.with_suffix('.'+str(run_id)+'.tmp')
+    pending.write_text(json.dumps(payload, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
+    pending.replace(path)
     summary = os.environ.get('GITHUB_STEP_SUMMARY')
     if summary and transitions:
         with open(summary, 'a', encoding='utf8') as stream:

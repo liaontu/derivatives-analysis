@@ -38,16 +38,64 @@ export function scenarioPanel(){
  const names={lots:['每腿張數','Lots per leg'],commission:['單邊手續費 %','Commission % per side'],minimum:['最低手續費（元）','Minimum fee (NT$)'],tax:['賣出稅率 %','Sale tax %'],slip:['單邊滑價 %','Slippage % per side']};
  return '<section class="panel"><h2>'+text('費後情境比較','Cost scenarios')+'</h2><p>'+text('依下方明細篩選。每腿獨立買入、賣出，僅納入兩端有成交且條款相同的觀察。數值沿用實驗室假設，可自行調整。','Uses the filters below. Each leg is a separate long observation with trades and matching terms at both endpoints. Defaults use the lab assumptions.')+'</p><form id="signal-costs" class="scenario-grid">'+Object.entries(initialCosts).map(([k,v])=>'<label>'+text(...names[k])+'<input type="number" name="'+k+'" required min="'+(k==='lots'?1:0)+'" max="'+({lots:10000,minimum:10000,slip:20}[k]??10)+'" step="'+(k==='lots'?1:'any')+'" value="'+v+'"></label>').join('')+'</form><output class="scenario-output" id="cost-result" aria-live="polite"></output></section>';
 }
+export function holdout(rows,horizon,c,asOf,cut,ratio=100,delay=false){
+ const valid=x=>typeof x==='string'&&/^20\d\d-\d\d-\d\d$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().startsWith(x);
+ if(!valid(asOf)||!valid(cut)||cut>=asOf||!Number.isInteger(ratio)||ratio<0||ratio>100)return null;
+ const sample=[],later=[],seen=new Set();
+ let rejected=0,notFilled=0,ignored=0;
+ const lots=Math.floor(c.lots*ratio/100);
+ for(const item of rows){
+  if(!valid(item.signalDate)||item.signalDate>asOf)continue;
+  const last=item.results.find(x=>x.horizon===Number(horizon)),first=item.results.find(x=>x.horizon===1);
+  if(!last||!valid(last.date)||last.date>asOf){ignored++;continue}
+  if(item.mode!=='forward'||item.representative!==true||!item.id||seen.has(item.id)||!valid(item.baselineDate)||
+    item.signalDate>=item.baselineDate||item.baselineDate>=last.date||
+    !/(?:Z|[+-]\d\d:\d\d)$/.test(item.recordedAt)||!(Date.parse(item.recordedAt)<Date.parse(item.baselineDate+'T09:00:00+08:00'))||
+    (item.signalDate<=cut&&last.date>cut)){rejected++;continue}
+  seen.add(item.id);
+  const group=item.signalDate<=cut?sample:later;
+  for(const [k,leg] of Object.entries(last.legs)){
+   const entry=first?.legs?.[k];
+   if(lots<1||leg.status!=='ok'||leg.termsStatus!=='same'||(delay&&
+      (!valid(first?.date)||first.date<=item.baselineDate||first.date>=last.date||entry?.status!=='ok'||entry.termsStatus!=='same'))){notFilled++;continue}
+   const v=legReturn(delay?entry.targetPrice:leg.basePrice,leg.targetPrice,{...c,lots});
+   if(!v){notFilled++;continue}
+   group.push(v);
+  }
+ }
+ const mean=group=>({n:group.length,net:group.length?group.reduce((s,r)=>s+r.net,0)/group.length:null,gross:group.length?group.reduce((s,r)=>s+r.gross,0)/group.length:null});
+ return {sample:mean(sample),later:mean(later),rejected,notFilled,ignored,lots};
+}
 export function bindCosts(rows,state,asOf){
  const form=document.getElementById('signal-costs'),out=document.getElementById('cost-result');
  if(!form||!out)return;
  for(const [k,v] of Object.entries(state.costs??{}))form.elements.namedItem(k).value=v;
+ const panel=document.createElement('details'),heading=document.createElement('summary');
+ heading.textContent=text('分期檢查與成交假設','Out-of-sample and fill checks');panel.append(heading);
+ const input=(label,id,type,value)=>{
+  const l=document.createElement('label'),n=document.createElement('input');n.type=type;n.id=id;n.value=value;
+  l.append(label,n);panel.append(l);return n;
+ };
+ const limit=input(text('訓練截止日','Training through'),'cost-cut','date',Number.isFinite(Date.parse(asOf))?new Date(Date.parse(asOf)-14*86400000).toISOString().slice(0,10):'');
+ const partial=input(text('每腿成交比例 %','Assumed fill %'),'cost-fill','number',100);partial.min='0';partial.max='100';
+ const delay=input(text('延至基準後第一交易日，以該日觀察價試算','Enter at first subsequent observation'),'cost-delay','checkbox','yes');
+ const stats=document.createElement('p');stats.setAttribute('role','status');panel.append(stats);out.after(panel);
  function render(){
+  stats.textContent='';
   if(!form.checkValidity()){out.textContent=text('請檢查試算參數','Check the scenario inputs');return;}
   const c=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,Number(v)]));state.costs=c;
   const r=summarizeCosts(rows,state.horizon,c,asOf);
   const pct=v=>v===null?'—':v.toFixed(2)+'%';
+  const report=holdout(rows,state.horizon,c,asOf,limit.value,partial.valueAsNumber,delay.checked);
+  const show=x=>x.n+' · '+pct(x.gross)+' → '+pct(x.net);
+  stats.textContent=report?[
+   text('僅採基準日開盤前已封存、無重疊的前瞻樣本。跨界事件排除。數字為腿數、平均毛報酬與平均淨報酬。','Forward, pre-open representative observations only. Cross-boundary events excluded. Counts and mean gross → net.'),
+   text('訓練 ','Train ')+show(report.sample),text('樣本外 ','Holdout ')+show(report.later),
+   text('每腿成交張數向下取整 ','Filled lots, rounded down ')+report.lots,text('不成交或無資料 ','Unfilled or missing ')+report.notFilled,
+   text('排除事件 ','Excluded events ')+report.rejected,text('未屆期 ','Pending ')+report.ignored,
+   text('單日觀察窗延後進場時無有效期間，未成交不計入報酬。','One-day windows have no room for delayed entry. Unfilled legs earn no modeled return.')
+  ].join(' · '):text('請確認比例及截止日，截止日需早於資料日。','Check fill and choose a cutoff before the observation date.');
   out.textContent=[state.mode==='forward'?text('啟用後封存','Forward observations'):text('歷史重建','Retrospective'),(r.from??'—')+' – '+(r.to??'—'),text('有效腿數 ','Eligible legs ')+r.used+'/'+r.count,text('有效訊號日 ','Distinct signal dates ')+r.dates,text('無成交 ','No trade ')+r.untraded,text('待觀察事件 ','Pending events ')+r.pending,text('平均毛報酬 ','Mean gross ')+pct(r.gross),text('平均費後 ','Mean net ')+pct(r.net),text('雙倍滑價後 ','Double slippage ')+pct(r.stress),r.used<30||r.dates<10||r.used/r.count<0.7?text('樣本或涵蓋不足','Insufficient sample or coverage'):text('逐腿試算，非帳戶績效','Per-leg scenario only')].join('  ·  ');
  }
- form.oninput=render;form.onsubmit=e=>e.preventDefault();render();
+ panel.oninput=render;form.oninput=render;form.onsubmit=e=>e.preventDefault();render();
 }

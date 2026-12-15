@@ -43,8 +43,29 @@ async function readFile(name) {
   const raw = packed ? new Response(response.body.pipeThrough(new DecompressionStream('gzip'))) : response;
   return checked(raw, hashes[name]);
 }
+const fetched=new Map();
+let held=0;
 export async function readJSON(name) {
-  return JSON.parse(new TextDecoder().decode(await readFile(name)));
+  // Only immutable verified shards are reused. Never share mutable parsed objects.
+  if(!build||!name.includes('/'))return JSON.parse(new TextDecoder().decode(await readFile(name)));
+  let entry=fetched.get(name);
+  if(!entry){
+    entry={size:0};
+    entry.bytes=readFile(name).then(bytes=>{
+      entry.size=bytes.byteLength;
+      if(fetched.get(name)===entry){
+        held+=entry.size;
+        while(held>8*1024*1024||fetched.size>24){
+          const first=fetched.keys().next().value;
+          held-=fetched.get(first).size;fetched.delete(first);
+        }
+      }
+      return bytes;
+    }).catch(e=>{if(fetched.get(name)===entry)fetched.delete(name);throw e});
+    fetched.set(name,entry);
+  }
+  try{return JSON.parse(new TextDecoder().decode(await entry.bytes))}
+  catch(e){if(fetched.get(name)===entry){held-=entry.size;fetched.delete(name)}throw e}
 }
 export function wireDownloads(container) {
   if (!build) return;

@@ -54,7 +54,9 @@ export function createDailyWatch({ load, table, tr, select, metric, dateTag, emp
   function saved() {
     try { const value = JSON.parse(localStorage.getItem('derivatives-daily-watch') || '[]'); return Array.isArray(value) ? [...new Set(value.filter(c => /^\d{5}[0-9A-Z]$/.test(c)))].slice(0, 20) : []; } catch { return []; }
   }
+  let generation=0;
   async function page() {
+    generation++;
     const query = new URLSearchParams(location.hash.split('?')[1] || '');
     const [all, index] = await Promise.all([loadWarrants(load, {underlying: query.get('underlying') || '', code: query.get('code') || ''}), load('warrant-history')]);
     let rankingIndex = null;
@@ -90,7 +92,9 @@ export function createDailyWatch({ load, table, tr, select, metric, dateTag, emp
     state.branchDay = branchDays.some(d => d.date === state.branchDay) ? state.branchDay : branchDays[0]?.date || '';
     const dayIndex = branchDays.findIndex(d => d.date === state.branchDay);
     const day = branchDays[dayIndex], prev = dayIndex >= 0 ? branchDays[dayIndex + 1] : null;
-    const comparisons = compareBranches(day, prev).filter(r => !state.branch || matchesName(r.name,state.branch) || `${r.code} ${r.name}`.toLowerCase().includes(state.branch.toLowerCase()));
+    const pairs=compareBranches(day,prev);
+    const common=pairs.filter(r=>r.before&&r.now);
+    const comparisons = (state.paired?common:pairs).filter(r => !state.branch || matchesName(r.name,state.branch) || `${r.code} ${r.name}`.toLowerCase().includes(state.branch.toLowerCase()));
     const limit = Number(state.limit);
     csv = rows.filter(r => r[0] <= state.day).slice(-limit).map(r => {
       const movement = quoteComparison(rows, r[0]);
@@ -106,13 +110,39 @@ export function createDailyWatch({ load, table, tr, select, metric, dateTag, emp
     const charts = `<div class="split watch-charts"><section class="panel"><h2>權證價格趨勢</h2><p class="muted">元 · 選定日期以前</p>${trendChart(chartRows, 1, '權證收盤價趨勢', '元', limit)}</section><section class="panel"><h2>標的價格趨勢</h2><p class="muted">股票／ETF 為元，指數為點 · 日期獨立標示</p>${trendChart(underlyingRows, 1, '標的收盤價或指數趨勢', '元／點', limit)}</section></div><section class="panel"><h2>權證成交量趨勢</h2>${trendChart(chartRows, 2, '權證成交量趨勢', '張', limit)}</section>`;
     let branchPanel = '';
     if (!day) branchPanel = `<section class="panel"><h2>權證分點每日變化</h2>${empty(!rankingIndex || rankingError ? '分點資料暫時無法載入，請重載資料。' : tracked ? '此權證已在追蹤清單，尚無成功取得的分點資料。' : '此權證未在本次成交量前 300 檔＋固定追蹤清單中，沒有每日分點資料。')}<p class="note">價格觀察可使用全部權證；分點仍僅收錄排行，並非全部分點。</p></section>`;
-    else branchPanel = `<section class="panel"><div class="panel-head"><div><span class="eyebrow">BROKER RANKING CHANGES</span><h2>權證分點每日變化</h2><p class="muted">${esc(day.date)} 對照 ${esc(prev?.date || '尚無前筆')} · 張 · 非全部分點</p></div>${dateTag(day.date, '分點')}</div><div class="filters compact">${select('dw-branch-day', '分點資料日', branchDays.map(d => d.date), state.branchDay)}<label>分點名稱或代碼<input id="dw-branch" value="${esc(state.branch)}" placeholder="例如 元大"></label><button id="dw-branch-apply">篩選分點變化</button></div>${day.date !== state.day ? `<div class="notice warning">行情 ${esc(state.day || '尚無資料')} 與分點 ${esc(day.date)} 日期不同，分開呈現，不視為同日訊號。</div>` : ''}${rankings.status !== 'ok' || taiwanFreshnessMessage(day.date) ? '<div class="notice warning">分點更新異常或資料較舊；以下保留最後成功資料，請確認日期。</div>' : ''}${table(['分點', '本期買賣超', '前期買賣超', '買賣超增減', '本期排行', '前期排行', '排行變化 / 狀態'], comparisons.map(r => tr([`${esc(r.name)}<small>${esc(r.code)}</small>`, colored(r.now?.net), colored(r.before?.net), colored(r.delta), r.now ? `${r.now.side === 'buy' ? '買超' : '賣超'} #${r.now.rank}` : '未列入', r.before ? `${r.before.side === 'buy' ? '買超' : '賣超'} #${r.before.rank}` : prev ? '未列入' : '—', `${finite(r.rankChange) ? r.rankChange > 0 ? `上升 ${r.rankChange} 名` : r.rankChange < 0 ? `下降 ${-r.rankChange} 名` : '名次不變' : '—'}<small>${esc(r.status)}</small>`])))}<p class="note">每檔買超／賣超各最多 15 名；只有兩期都出現在排行的分點才計算買賣超增減，同方向才比較名次。未上榜不等於零，也不代表新進或退出；買賣超是當日交易流量，不是庫存或單一投資人持倉。</p></section>`;
+    else branchPanel = `<section class="panel"><div class="panel-head"><div><span class="eyebrow">BROKER RANKING CHANGES</span><h2>權證分點每日變化</h2><p class="muted">${esc(day.date)} 對照 ${esc(prev?.date || '尚無前筆')} · 張 · 非全部分點</p></div>${dateTag(day.date, '分點')}</div><div class="filters compact"><label><input type="checkbox" id="dw-paired" ${state.paired?'checked':''}>兩期皆有 · ${common.length} / ${pairs.length}</label>${select('dw-branch-day', '分點資料日', branchDays.map(d => d.date), state.branchDay)}<label>分點名稱或代碼<input id="dw-branch" value="${esc(state.branch)}" placeholder="例如 元大"></label><button id="dw-branch-apply">篩選分點變化</button></div>${day.date !== state.day ? `<div class="notice warning">行情 ${esc(state.day || '尚無資料')} 與分點 ${esc(day.date)} 日期不同，分開呈現，不視為同日訊號。</div>` : ''}${rankings.status !== 'ok' || taiwanFreshnessMessage(day.date) ? '<div class="notice warning">分點更新異常或資料較舊；以下保留最後成功資料，請確認日期。</div>' : ''}${table(['分點', '本期買賣超', '前期買賣超', '買賣超增減', '本期排行', '前期排行', '排行變化 / 狀態'], comparisons.map(r => tr([`${esc(r.name)}<small>${esc(r.code)}</small>`, colored(r.now?.net), colored(r.before?.net), colored(r.delta), r.now ? `${r.now.side === 'buy' ? '買超' : '賣超'} #${r.now.rank}` : '未列入', r.before ? `${r.before.side === 'buy' ? '買超' : '賣超'} #${r.before.rank}` : prev ? '未列入' : '—', `${finite(r.rankChange) ? r.rankChange > 0 ? `上升 ${r.rankChange} 名` : r.rankChange < 0 ? `下降 ${-r.rankChange} 名` : '名次不變' : '—'}<small>${esc(r.status)}</small>`])))}<p class="note">每檔買超／賣超各最多 15 名；只有兩期都出現在排行的分點才計算買賣超增減，同方向才比較名次。未上榜不等於零，也不代表新進或退出；買賣超是當日交易流量，不是庫存或單一投資人持倉。</p></section>`;
     const daily = `<section class="panel"><div class="panel-head"><h2>每日價格與籌碼資料對照</h2><span class="tag">最近 ${limit} 個資料日</span></div>${table(['資料日', '權證收盤', '價格變動', '漲跌幅', '成交量（張）', '同日標的價格', '同日分點資料'], csv.slice().reverse().map(r => tr([esc(r.date), `${fmt(r.price, 3)}<small>${esc(r.status)}</small>`, `${colored(r.priceChange)}<small>較 ${esc(r.previousDate || '—')}</small>`, colored(r.pricePct, '%', 2), fmt(r.volume, 3), fmt(r.underlyingPrice, 3), r.branchDate ? `${r.branchCount} 個排行分點` : '未取得／未收錄'])))}<p class="note">同日對照只匹配完全相同的來源日期；缺值保留「—」，不帶入其他日期的價格或籌碼。</p></section>`;
-    return '<div class="mobile-secondary" data-mobile-label="切換標的、權證與自選清單">'+controls+'</div>' + selectedTitle + metrics + daily + (rows.length ? charts : empty('歷史行情尚未建立或暫時無法載入，請稍後重載資料。')) + branchPanel;
+    const origin=params.get('date');
+    const context=origin&&origin!==state.day?'<p class="notice warning">指定日期 '+esc(origin)+' 缺少同日資料，畫面為 '+esc(state.day||'—')+'，請勿合併比較。</p>':'';
+    const jump=/^\d{4}$/.test(selected.underlying)?'<a rel="noreferrer noopener" class="text-link" target="_blank" href="https://flowscope-market.pages.dev/#holders?code='+selected.underlying+'&amp;date='+esc(state.day)+'">FlowScope · '+esc(selected.underlying)+' · '+esc(state.day)+' ↗</a>':'';
+    const alerts=pins.length?'<details class="panel"><summary>自選到期與報價核對 · '+pins.length+'</summary><button id="watch-check">讀取自選合約</button><div id="watch-dates" role="status"></div></details>':'';
+    return context+jump+alerts+'<div class="mobile-secondary" data-mobile-label="切換標的、權證與自選清單">'+controls+'</div>' + selectedTitle + metrics + daily + (rows.length ? charts : empty('歷史行情尚未建立或暫時無法載入，請稍後重載資料。')) + branchPanel;
   }
   function bind(render) {
     const $ = id => document.getElementById(id);
     const message = text => { state.message = text; $('dw-message').textContent = text; };
+    $('dw-paired')?.addEventListener('change',e=>{state.paired=e.target.checked;render()});
+    $('watch-check')?.addEventListener('click',async e=>{
+      const ticket=generation,area=$('watch-dates'),button=e.currentTarget;
+      area.textContent='核對中…';button.disabled=true;
+      const results=[];
+      for(const pin of saved()){
+        if(ticket!==generation||!area.isConnected)return;
+        try{
+          const part=await loadWarrants(load,{code:pin}),item=part.rows.find(x=>x.code===pin);
+          const days=daysUntil(item?.expiry);
+          const status=!item?'目前名錄無此代碼':days==null?'到期待查':days<0?'已到期':'剩 '+days+' 曆日';
+          results.push({pin,days,status:status+' · '+(item?.date||'—')+' · '+(item?priceStatus(item.price,item.volume):'未核對')});
+        }catch{results.push({pin,days:null,status:'暫時無法讀取'})}
+      }
+      if(ticket!==generation||!area.isConnected)return;
+      area.replaceChildren();
+      for(const v of results.sort((a,b)=>(a.days??Infinity)-(b.days??Infinity))){
+        const p=document.createElement('p'),a=document.createElement('a');a.href=link(v.pin);a.textContent=v.pin;
+        p.append(a,' · '+v.status);area.append(p);
+      }
+      button.disabled=false;
+    });
     const navigate = hash => { if (location.hash === hash) render(); else location.hash = hash; };
     const go = () => {
       const q = $('dw-code').value.trim().toLowerCase();
