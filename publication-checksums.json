@@ -58,8 +58,8 @@
     },
     {
       "path": "assets/app.mjs",
-      "bytes": 73132,
-      "sha256": "672baca12291babbfdf1a995293bac62f1c3972d0ed2bdce2ee56277c8420182"
+      "bytes": 76243,
+      "sha256": "01d383062e4b43f95f9334a7ff5be806e5b029de5198e6ccad2b1907b7abb4a7"
     },
     {
       "path": "assets/audit-desk.mjs",
@@ -103,8 +103,8 @@
     },
     {
       "path": "assets/desk.css",
-      "bytes": 4940,
-      "sha256": "239e02e169dc930070fa8ab2f9efedbc373de06bce10206ddf2c771113100687"
+      "bytes": 21413,
+      "sha256": "685f82f6d8879269a3235bdae85c709c227dd5ab50f9938522cfcb2986c5ebee"
     },
     {
       "path": "assets/directory.mjs",
@@ -164,7 +164,7 @@
     {
       "path": "assets/language.css",
       "bytes": 4410,
-      "sha256": "dc6af5523a0fc5bacd0e9c624dc512039d969f67221b593ba9a870f532c9a12a"
+      "sha256": "eda255bbdbe93f621ba6e9974e0f76f8bfc65f3ed8456d19babf053932b2a746"
     },
     {
       "path": "assets/market-completion.mjs",
@@ -209,7 +209,7 @@
     {
       "path": "assets/research-book.mjs",
       "bytes": 17400,
-      "sha256": "ee057665a186b58f6a57ab77f3f09709b2080ce7e7eea3d9c5b15d2fd5e0bcd3"
+      "sha256": "8cbe7d9d2e437c15b825e960330835d5bd7eba05ad334bd899d5989158a7725f"
     },
     {
       "path": "assets/review-model.mjs",
@@ -219,7 +219,7 @@
     {
       "path": "assets/review.css",
       "bytes": 5604,
-      "sha256": "381bdbabca9530468a6f02a080f93462608fb4967354f19e1eb22a562dcbfc28"
+      "sha256": "5a6688483bb3de6254694b878be4e6e773b9f3c24b03c6332daa66efd9bf48d8"
     },
     {
       "path": "assets/review.mjs",
@@ -273,8 +273,8 @@
     },
     {
       "path": "assets/study-kit.mjs",
-      "bytes": 15630,
-      "sha256": "eaee872a0fe64598e46862c1f474961cd880225f87cd9d364985962e8d68b5be"
+      "bytes": 15628,
+      "sha256": "ab2a14538c6bcb33b6608cf8670825793ac6726c85cc5582fc3b995420c22b18"
     },
     {
       "path": "assets/styles.css",
@@ -284,7 +284,7 @@
     {
       "path": "assets/table-view.mjs",
       "bytes": 9641,
-      "sha256": "b6368a25611101dbe774d0a8d6ccc5d4c5fefabc8419d341266d82746d768117"
+      "sha256": "a6258ae3310e93766f80c6195ae6d883dd49cf52356818537a96faffc4e71cc2"
     },
     {
       "path": "assets/trading-calendar.mjs",
@@ -313,8 +313,8 @@
     },
     {
       "path": "assets/watch.mjs",
-      "bytes": 27894,
-      "sha256": "b527733a5431a7fb21ee18146da7ed18fc92175f6bea6a001649f983922d416a"
+      "bytes": 27988,
+      "sha256": "97cc9b60d6cc32b126f6c375d6c8b7f67a712fa95c7c10f6bdbdf5318e1c657a"
     },
     {
       "path": "assets/workspace.css",

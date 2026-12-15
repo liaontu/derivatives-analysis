@@ -114,7 +114,10 @@ function lineChart(points, label, percent = false, digits = percent ? 1 : 0) {
     const left = chartGutter(ticks.map(t => t[1]), font, wide ? 55 : 30), right = width - (wide ? 20 : 8), bottom = height - 52, top = wide ? 33 : 22;
     const x = i => left + i / (points.length - 1) * (right - left - 5), y = v => bottom - (v - low) / range * (bottom - top);
     const path = chartPath(points,x,y);
-    return `<svg class="${cls}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${ticks.map(([v, text]) => `<line x1="${left}" x2="${right}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${left - 7}" y="${y(v) + 4}" text-anchor="end">${text}</text>`).join('')}<path d="${path}" class="series" stroke-width="${wide ? 2.4 : 2}" fill="none"/>${points.map((p, i) => !finite(p.value)?'':`<circle cx="${x(i)}" cy="${y(p.value)}" r="${wide ? 2.7 : cls === 'chart-m' ? 2.3 : 1.9}" class="dot"><title>${esc(p.date)}：${fmt(p.value, Math.max(2, digits))}${unit}</title></circle>`).join('')}<text x="${left}" y="${height - 21}">${esc(points[0].date)}</text><text x="${right}" y="${height - 21}" text-anchor="end">${esc(points.at(-1).date)}</text></svg>`;
+    const area=points.every(p=>finite(p.value))&&label==='臺指選擇權未平倉 Put/Call 比'
+      ? `<defs><linearGradient id="pc-${cls}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6366ed" stop-opacity=".20"/><stop offset="1" stop-color="#6366ed" stop-opacity=".015"/></linearGradient></defs><path aria-hidden="true" fill="url(#pc-${cls})" d="${path} L ${x(points.length-1)} ${bottom} L ${left} ${bottom} Z"/>`:'';
+
+    return `<svg class="${cls}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${ticks.map(([v, text]) => `<line x1="${left}" x2="${right}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${left - 7}" y="${y(v) + 4}" text-anchor="end">${text}</text>`).join('')}${area}<path d="${path}" class="series" stroke-width="${wide ? 2.4 : 2}" fill="none"/>${points.map((p, i) => !finite(p.value)?'':`<circle cx="${x(i)}" cy="${y(p.value)}" r="${wide ? 2.7 : cls === 'chart-m' ? 2.3 : 1.9}" class="dot"><title>${esc(p.date)}：${fmt(p.value, Math.max(2, digits))}${unit}</title></circle>`).join('')}<text x="${left}" y="${height - 21}">${esc(points[0].date)}</text><text x="${right}" y="${height - 21}" text-anchor="end">${esc(points.at(-1).date)}</text></svg>`;
   }) + accessibleData(points,label,unit,digits);
 }
 
@@ -302,7 +305,7 @@ async function warrants() {
   </section>
   <section class="panel"><div class="filters"><label class="search">搜尋代碼、名稱或標的<input id="w-search" type="search" value="${esc(f.search || '')}" placeholder="例如 元大、認購權證代碼"></label>${select('w-market', '市場', ['', 'TWSE', 'TPEX'], f.market || '', v => ({ '': '上市＋上櫃', TWSE: '上市', TPEX: '上櫃' }[v]))}${select('w-cp', '權別', ['', 'C', 'P'], f.cp || '', v => v ? warrantCp(v) : '全部')}${select('w-style', '履約方式', ['', '歐式', '美式', 'unknown'], f.style || '', v => ({ '': '全部履約方式', unknown: '未提供／未識別' }[v] || v))}<label>最低成交量（張）<input id="w-volume" type="number" min="0" step="any" value="${esc(f.minVolume || '')}" placeholder="不限，含無成交"></label><label>至少剩餘天數<input id="w-days" type="number" min="0" step="1" value="${esc(f.minDays || '')}" placeholder="不限"></label><label>最高收盤價（元）<input id="w-price" type="number" min="0" step="0.01" value="${esc(f.maxPrice || '')}" placeholder="不限"></label>${select('w-sort', '排序', Object.keys(warrantSortLabels), f.sort, v => warrantSortLabels[v])}<label class="check"><input id="w-active" type="checkbox" ${f.active ? 'checked' : ''}> 排除已到期／已過最後交易日</label><button id="w-apply">套用篩選</button><button id="w-reset">重設篩選</button></div><p class="muted">${underlying ? `目前限定標的：${esc(selected?.label || underlying)}。` : ''}成交量預設不限，包含零成交及成交量缺值；「—」表示缺值。1 張＝1,000 單位。</p></section>
   <section class="panel"><p><a class="text-link" href="#warrant-daily${underlying ? `?underlying=${encodeURIComponent(underlying)}` : ''}">查看個股權證每日觀察表 →</a></p><a class="text-link" href="#warrant-spreads${underlying ? `?underlying=${encodeURIComponent(underlying)}` : ''}">查看同標的權證價差異常與訊號回測 →</a></section><section class="panel source-list warrant-rules"><h2>歐式／美式履約規則</h2><p><strong>歐式</strong>：僅到期日可申請履約。<strong>美式</strong>：可在權證約定的履約期間內申請履約。這是申請履約時點的區別；市場買賣與最後交易日另依條款。</p><p class="note">到期日排序採官方的履約截止日（上市）或到期日（上櫃），與最後交易日分開顯示；實際申請時間、結算方式依發行條款及券商規定。<a href="https://www.twse.com.tw/zh/products/securities/warrant/educate/qa.html" target="_blank" rel="noopener noreferrer">證交所履約說明 ↗</a></p></section>
-  ${underlying&&/^\d{4}$/.test(underlying)?'<nav class="panel"><a class="text-link" href="https://flowscope-market.pages.dev/#holders?code='+underlying+'" target="_blank" rel="noopener noreferrer">FlowScope · '+underlying+' · '+(globalThis.insightLanguage?.lang==='en'?'Institutional flows and ownership':'法人資金與大戶持股')+' ↗</a></nav>':''}
+  ${underlying&&/^\d{4}$/.test(underlying)?'<nav class="panel"><a class="text-link" href="https://flowscope-market.pages.dev/?lang='+(globalThis.insightLanguage?.lang==='en'?'en':'zh-Hant')+'#holders?code='+underlying+'" target="_blank" rel="noopener noreferrer">FlowScope · '+underlying+' · '+(globalThis.insightLanguage?.lang==='en'?'Institutional flows and ownership':'法人資金與大戶持股')+' ↗</a></nav>':''}
   ${fallback}<section id="compare" class="panel"></section>
   <section class="panel"><div class="panel-head"><div><h2>${esc(title)}</h2><p class="muted">${fmt(rows.length)} 檔符合目前條件 · ${esc(warrantSortLabels[f.sort])} · ${f.active ? '排除已到期／停止交易' : '含來源所列已到期／停止交易'}</p><p class="muted">${manifest.sources.filter(s => ['twse-warrants', 'tpex-warrants'].includes(s.id)).map(s => `${s.id.startsWith('twse') ? '上市' : '上櫃'} ${esc(s.date || '無資料')}`).join(' · ')} · 剩餘天數以台北今日 ${taipeiToday()} 計算</p></div><button id="w-export" ${rows.length ? '' : 'disabled'}>匯出篩選結果 CSV</button></div>${table(['權證 / 代碼', '到期日 / 剩餘日曆天', '履約價', '履約方式', '市場 / 權別', '標的', '收盤價（元）', '成交量（張）', '成交金額（元）', '行使比例', '最後交易日', '行情資料日'], rows.slice(page * 50, (page + 1) * 50).map(r => tr([`<a class="text-link" href="#warrant-branches?code=${esc(r.code)}">${esc(r.name)}<small>${esc(r.code)} · 查看分點排行 →</small></a><small><a class="text-link" href="#daily-watch?code=${esc(r.code)}">每日價格與籌碼變化 →</a></small>${underlying?`<button data-compare="${esc(r.code)}" aria-label="比較 ${esc(r.code)}">＋ 比較</button>`:''}${(daysUntil(r.expiry) !== null && daysUntil(r.expiry) < 0) || (daysUntil(r.lastTrade) !== null && daysUntil(r.lastTrade) < 0) ? '<small class="status-bad">已到期／停止交易</small>' : ''}`, `${esc(r.expiry || '—')}${expiryText(r)}`, fmt(r.strike, 3), esc(warrantStyle(r.style)), `${r.market === 'TWSE' ? '上市' : '上櫃'} / ${warrantCp(r.cp)}`, `${esc(r.underlyingName || '—')}<small>${esc(r.underlying || '')}</small>`, `${fmt(r.price, 3)}${r.price === null ? `<small>${esc(priceStatus(r.price,r.volume))}</small>` : ''}`, fmt(r.volume, 3), fmt(r.value), fmt(r.ratio, 6), esc(r.lastTrade || (globalThis.insightLanguage?.lang==='en'?'Unverified':'尚未核實')), `${esc(r.date)}${r.termsDate && r.termsDate !== r.date ? `<small>條款 ${esc(r.termsDate)}</small>` : ''}`])))}<div class="pagination"><span>${fmt(rows.length)} / ${fmt(data.rows.length)} 檔 · 第 ${page + 1} / ${Math.max(1, Math.ceil(rows.length / 50))} 頁</span><div><button data-w-page="-1" ${page === 0 ? 'disabled' : ''}>上一頁</button><button data-w-page="1" ${(page + 1) * 50 >= rows.length ? 'disabled' : ''}>下一頁</button></div></div><p class="note">日期與履約價缺值一律排在最後。所有權證行情依官方來源清單呈現；分點排行仍僅限每日追蹤清單，每檔買超／賣超各最多 15 名，非全部分點。</p></section>`;
 }
@@ -392,8 +395,19 @@ async function render() {
   if (!Object.hasOwn(pages, route)) route = 'overview';
   // Render navigation before the first data request. Preserve focus and open settings on refresh.
   $('#main').dataset.pageReady='true';
+  const deck=document.querySelector('#market-deck');
+  if(route!=='overview'&&deck)deck.remove();
   if(route==='overview'){
     if(!document.querySelector('.reading-start'))mountStart();
+    if(!deck){
+      const pending=document.createElement('div');
+      pending.id='market-deck';pending.className='market-deck pending-deck';
+      pending.setAttribute('aria-hidden','true');
+      const row=document.createElement('div');row.className='metrics';
+      for(let i=0;i<4;i++)row.append(document.createElement('div'));
+      pending.append(row);
+      ($('#main .reading-start')||$('#main .page-heading')).after(pending);
+    }
   }else document.querySelector('.reading-start')?.remove();
   const [title, description] = pages[route];
   const focusId=document.activeElement?.id;
@@ -406,7 +420,14 @@ async function render() {
   document.querySelectorAll('[data-nav]').forEach(a => { a.classList.toggle('active', a.dataset.nav === route); if (a.dataset.nav === route) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   try {
     if (!manifest) {
-      const snapshot=await load('manifest');
+      const first=load('manifest');
+      // These immutable files are also awaited by overview(). Share the same verified requests.
+      if(route==='overview'&&build){
+        for(const name of ['trading-calendar','overview-data','pcr','stock-warrant-coverage','check-market','check-branches']){
+          void load(name).catch(()=>null);
+        }
+      }
+      const snapshot=await first;
       if(token!==generation)return;
       manifest=snapshot;
     }
@@ -475,6 +496,22 @@ async function render() {
         }
       }
     }
+    if(route==='overview'){
+      // Keep the primary indicators ahead of optional study controls on every screen.
+      const front=document.querySelector('#market-deck')||document.createElement('div');
+      front.id='market-deck';front.className='market-deck';
+      const cards=$('#content .metrics'),split=$('#content .split');
+      if(cards&&split){
+        const pins=$('#content .home-watch');
+        front.removeAttribute('aria-hidden');
+        const warning=$('#notice.warning');
+        const alert=warning?.textContent.trim()?document.createElement('p'):null;
+        if(alert){alert.className='notice warning';alert.textContent=warning.textContent}
+        front.replaceChildren(...(alert?[alert]:[]),cards,...(pins?[pins]:[]),split);
+        const anchor=$('#main .reading-start')||$('#main .page-heading');
+        anchor.after(front);
+      }else front.remove();
+    }
     if(route==='sources'){
       const cal=manifest.calendarStatus;
       if(cal)$('#notice').append(' 日曆版本 '+(cal.version||'舊版未附版本碼')+' · '+(cal.stage||'')+' '+(cal.detail||cal.failureType||''));
@@ -494,7 +531,7 @@ async function render() {
       note.textContent=globalThis.insightLanguage?.lang==='en'?
         'Check date and edition. Requested '+asked+' · available '+(actual||'—')+' · '+(build?.revision||'—'):
         '請核對日期與版本。查詢 '+asked+' · 可用 '+(actual||'—')+' · '+(build?.revision||'—');
-      $('#content').prepend(note);
+      (document.querySelector('#market-deck')||$('#content')).prepend(note);
     }
     addReview(route,load);
     void mountResearchDay($('#content'),route,load,build?.revision||'local');
@@ -506,6 +543,7 @@ async function render() {
   } catch (error) {
     if (token !== generation) return;
     $('#content').innerHTML = empty('資料暫時無法載入，請點選「重新載入已發布資料」重試。');
+    document.querySelector('#market-deck')?.remove();
     $('#notice').textContent = '連線或資料檔暫時異常；沒有以示範行情替代。';
     $('#notice').classList.add('warning');
     document.getElementById('review-desk')?.remove();
@@ -551,6 +589,16 @@ function mountStart(){
 window.addEventListener('insight-language',mountStart);
 
 // The return path stores a task name only. No searches, ticker symbols or notes.
+function shortcutIcon(id){
+ const shortcutIcons={
+ heat:'M4 19V9m8 10V4m8 15v-7M2 21h20',reports:'M5 3h10l4 4v14H5z M9 11h6M9 15h5M14 3v5h5',mine:'m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z',
+ watch:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6',options:'M3 3v18h18M6 15l5-5 3 3 7-8',trial:'M5 2h14v20H5zM8 6h8M9 11h.1m3 0h.1m3 0h.1M9 15h.1m3 0h.1m3 0v3M9 18h.1m3 0h.1'
+};
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','rs-icon');
+ const path=document.createElementNS(svg.namespaceURI,'path');
+ path.setAttribute('d',shortcutIcons[id]);svg.append(path);return svg;
+}
 function readingGuide(host,site,locale,anchor){
  const f=site==='flow',local=f?'flowscope-workspace-v2-reading':'insight-lab-v2-reading',t=(zh,en)=>locale==='en'?en:zh;
  host.querySelector('.reading-start')?.remove();
@@ -571,9 +619,9 @@ function readingGuide(host,site,locale,anchor){
  try{const stored=JSON.parse(localStorage.getItem(local));if(stored&&typeof stored==='object')prefs=stored}catch{}
  const update=()=>{try{localStorage.setItem(local,JSON.stringify({last:prefs.last,large:prefs.large===true,contrast:prefs.contrast===true,remember:prefs.remember===true}));return true}catch{status.textContent=t('此瀏覽器未儲存偏好。','Preferences could not be saved.');return false}};
  const choose=entries.find(([id])=>prefs.remember===true&&id===prefs.last);
- const label=()=>{title.textContent=t('想先看什麼？','Start here');status.textContent=f?t('先看資料日，再比較資金流向。','Check dates before comparing flows.'):t('盤後資料，不同市場更新時間不同。','End-of-day figures. Markets update separately.')};
+ const label=()=>{title.textContent=t('研究捷徑','Research shortcuts');status.textContent=f?t('先看資料日，再比較資金流向。','Check dates before comparing flows.'):t('盤後資料，不同市場更新時間不同。','End-of-day figures. Markets update separately.')};
  label();
- const option=el('details'),summary=el('summary',t('判讀與閱讀設定','Reading guide & settings'));
+ const option=el('details'),summary=el('summary',t('閱讀設定','Reading settings'));
  const desc=el('p',f?t('負數代表賣超。賣超從 100 變成 20 仍是賣超。比較產業時，請確認兩期都有相同的股票。','A fall in net selling from 100 to 20 is still net selling. Compare the same stocks in both periods.'):t('先比對報價日、排行日與到期日。結算價不保證可以成交。試算使用虛構條件，輸入成本後再看損益。','Check quote, ranking and expiry dates. A settlement value is not an executable price. Try the illustrative model with costs.'));
  option.append(summary,desc);
  const settings=el('div');settings.className='rs-settings';
@@ -610,7 +658,7 @@ function readingGuide(host,site,locale,anchor){
     },80);
    }
   };
-  tools.append(a);
+  a.prepend(shortcutIcon(id));tools.append(a);
  }
  copy.append(title,status);row.append(copy,tools);box.append(row,option);anchor.after(box);
 }

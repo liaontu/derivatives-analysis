@@ -154,7 +154,7 @@ export function createDailyWatch({ load, table, tr, select, metric, dateTag, emp
     const selectionNote=!requested&&selected?'<p class="note">'+say('依名錄成交量預選，可自行切換。名錄日期','Initially sorted by directory volume. Directory date')+' '+esc(selected.date||'—')+'</p>':'';
     const origin=params.get('date');
     const context=origin&&origin!==state.day?'<p class="notice warning">指定日期 '+esc(origin)+' 缺少同日資料，畫面為 '+esc(state.day||'—')+'，請勿合併比較。</p>':'';
-    const jump=/^\d{4}$/.test(selected.underlying)?'<a rel="noreferrer noopener" class="text-link" target="_blank" href="https://flowscope-market.pages.dev/#holders?code='+selected.underlying+'&amp;date='+esc(state.day)+'">FlowScope · '+esc(selected.underlying)+' · '+esc(state.day)+' ↗</a>':'';
+    const jump=/^\d{4}$/.test(selected.underlying)?'<a rel="noreferrer noopener" class="text-link" target="_blank" href="https://flowscope-market.pages.dev/?lang='+(globalThis.insightLanguage?.lang==='en'?'en':'zh-Hant')+'&amp;asof='+esc(state.day)+'#holders?code='+selected.underlying+'&amp;date='+esc(state.day)+'">FlowScope · '+esc(selected.underlying)+' · '+esc(state.day)+' ↗</a>':'';
     const alerts=pins.length?'<details class="panel"><summary>自選到期與報價核對 · '+pins.length+'</summary><button id="watch-check">讀取自選合約</button><button type="button" id="watch-stop" hidden>'+say('取消讀取','Cancel')+'</button><p role="status" id="watch-progress"></p><div id="watch-dates"></div></details>':'';
     return selectionNote+dateNote+context+jump+alerts+'<div class="mobile-secondary" data-mobile-label="切換標的、權證與自選清單">'+controls+'</div>' + selectedTitle + metrics + daily + (rows.length ? charts : empty('歷史行情尚未建立或暫時無法載入，請稍後重載資料。')) + branchPanel;
   }

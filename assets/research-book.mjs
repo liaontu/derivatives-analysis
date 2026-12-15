@@ -46,19 +46,19 @@ export function difference(entries){
 }
 const css=`
 :host{display:contents;color-scheme:light}
-*{box-sizing:border-box}dialog{font:15px/1.55 system-ui,sans-serif;color:#183436;background:#f5f8f7;border:0;box-shadow:0 22px 85px #06242540;padding:0;border-radius:18px;width:min(760px,96vw);max-width:96vw;max-height:90dvh;overflow:auto;overscroll-behavior:contain}
+*{box-sizing:border-box}dialog{font:15px/1.55 system-ui,sans-serif;color:#1d2b4c;background:#f5f7fc;border:0;box-shadow:0 22px 85px #06242540;padding:0;border-radius:18px;width:min(760px,96vw);max-width:96vw;max-height:90dvh;overflow:auto;overscroll-behavior:contain}
 dialog::backdrop{background:#0b253876}header,nav,.actions,.line,footer{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-header{position:sticky;top:0;z-index:1;background:#fff;border-bottom:1px solid #dbe5e2;padding:14px 22px;justify-content:space-between}
+header{position:sticky;top:0;z-index:1;background:#fff;border-bottom:1px solid #dce2ef;padding:14px 22px;justify-content:space-between}
 h2,h3,p{margin:0}h2{font-size:21px;letter-spacing:.015em}h3{font-size:16px;overflow-wrap:anywhere}
-small,.hint,footer{color:#4a6568;font-size:13px}small{display:block}button,input,textarea,select,a{font:inherit;color:inherit;min-width:0}
-button,a,input,textarea,select{border:1px solid #bdcecd;border-radius:9px;background:white;padding:8px 12px}
+small,.hint,footer{color:#586682;font-size:13px}small{display:block}button,input,textarea,select,a{font:inherit;color:inherit;min-width:0}
+button,a,input,textarea,select{border:1px solid #c5cee4;border-radius:9px;background:white;padding:8px 12px}
 a,button{cursor:pointer;font-weight:600;text-decoration:none;line-height:1.45;font-size:14px;min-height:40px}button:hover,a:hover{border-color:var(--accent);color:var(--accent)}
 button.primary,a.primary,button[aria-pressed=true]{background:var(--accent);color:white;border-color:var(--accent)}
 button:disabled{opacity:.52;cursor:default}:focus-visible{outline:3px solid #cf8312;outline-offset:2px}
-nav{padding:16px 22px 0}main{padding:14px 22px;display:grid;gap:12px}article,form,details{border-radius:13px;background:#fff;padding:16px;border:1px solid #d9e4e2;display:grid;gap:11px;min-width:0}
+nav{padding:16px 22px 0}main{padding:14px 22px;display:grid;gap:12px}article,form,details{border-radius:13px;background:#fff;padding:16px;border:1px solid #e1e6f3;display:grid;gap:11px;min-width:0}
 .line{justify-content:space-between}input,textarea{width:100%;font-size:16px;display:block;margin-top:4px}textarea{resize:vertical}label{font-size:14px;font-weight:600;min-width:0}
 .grid{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:10px}.line input{flex:1;width:auto;min-width:130px}
-.log{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:5px}.pill{background:#e3f2ef;color:#115a53;border-radius:6px;padding:3px 8px;font-size:13px;font-weight:600}.warning{color:#984013;background:#fff1db}
+.log{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:5px}.pill{background:#eef0ff;color:#4042af;border-radius:6px;padding:3px 8px;font-size:13px;font-weight:600}.warning{color:#984013;background:#fff1db}
 summary{cursor:pointer;font-weight:600}details p{padding:7px 0}footer{padding:0 22px 18px}output:not(:empty){display:block;padding:10px 22px;background:#fff4d4;color:#774308;font-weight:600;overflow-wrap:anywhere}
 @media(max-width:560px){header,main,footer,nav{padding-left:13px;padding-right:13px}.grid{grid-template-columns:1fr 1fr}.grid label:last-child{grid-column:1/-1}.actions>*{flex:auto;text-align:center}article,form{padding:12px}h2{font-size:19px}}
 `;
@@ -70,7 +70,7 @@ function install(opener){
  const root=host.attachShadow({mode:'open'});
  root.innerHTML='<style>'+css+'</style><dialog aria-labelledby="j-title"><header><div><small>'+tag+'</small><h2 id="j-title"></h2></div><button id="close" type="button">×</button></header><nav></nav><output role="status"></output><main></main><footer></footer></dialog>';
  const $=sel=>root.querySelector(sel),dlg=$('dialog'),main=$('main'),nav=$('nav'),foot=$('footer');
- dlg.style.setProperty('--accent',flow?'#146252':'#075d75');
+ dlg.style.setProperty('--accent',flow?'#3f43aa':'#4146ab');
  const t=(z,e)=>document.documentElement.lang.startsWith('en')?e:z;
  const renderButton=()=>{opener.textContent=t('我的研究簿','Journal');opener.title=t('保存本頁、記錄數值與複查日期','Save this view and track your observations')};
  renderButton();new MutationObserver(renderButton).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
