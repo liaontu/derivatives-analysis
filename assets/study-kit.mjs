@@ -50,6 +50,17 @@ export function table(parent,caption,heads,rows){
   values.forEach((v,i)=>{const cell=i?el('td'):el('th',null,{scope:'row'});cell.append(v??'—');r.append(cell)});
  }
 }
+export function eventCounter(write){
+ const seen=new Set();
+ return (action,key)=>{
+  if(key!==undefined){
+   const id=JSON.stringify([action,key]);
+   if(seen.has(id))return;
+   seen.add(id);
+  }
+  write(action);
+ };
+}
 export function mount({site,title,lead,validate,draw}){
  const host=el('div',null,{'data-study':site,translate:'no'});
  const anchor=document.querySelector(site==='flow'?'#save-notice':'#notice');
@@ -58,7 +69,20 @@ export function mount({site,title,lead,validate,draw}){
  const root=host.attachShadow({mode:'open'}),shell=el('details'),heading=el('summary'),panel=el('div'),status=el('p',null,{role:'status'});
  root.append(el('style',css),shell);shell.append(heading,panel);
  const key=(site==='flow'?'flowscope':site)+'-studies-v1',empty={site,version:1,rows:[]};
- let savedMessage='';
+ let savedMessage='',dirty=false,draftKey='',frozen=false;
+ const warn=()=>t('有未儲存的變更，確定捨棄？','Discard unsaved changes?');
+ const permit=()=>!dirty||confirm(warn());
+ const markDirty=()=>{dirty=true};
+ window.addEventListener('beforeunload',ev=>{if(dirty){ev.preventDefault();ev.returnValue=''}});
+ const guard=el('small',null,{class:'guard'});
+ const meter=el('span');
+ const showQuota=()=>{meter.textContent=state.rows.length+' / 80 · '+fmt(bytes(state)/1000,1)+' / 1,500 kB'};
+ root.querySelector('style').textContent+=' .guard{display:block;margin:.55rem 0;color:#725226}button:active{transform:none}summary{min-height:28px}.line>button{min-height:44px}.scroll{overscroll-behavior-inline:contain}.scroll:focus-visible{outline-offset:-3px}th,td{overflow-wrap:anywhere}th[scope=row]{box-shadow:1px 0 0 #c4d8db}td{min-width:6.3rem}input,select{font-size:max(1rem,16px)}.line label{display:flex;flex-direction:column}.box:empty{display:none} @media(max-width:500px){.scroll td{min-width:5.1rem}.scroll{scrollbar-width:auto}summary{min-height:35px}}';
+ window.addEventListener('storage',e=>{
+  if(e.key!==key&&e.key!==null)return;
+  if(dirty){frozen=true;notify(t('其他分頁已修改，請先保留草稿再重新開啟','Another tab changed these records. Keep your draft and reopen.'));return}
+  if(shell.open)render();else{panel.replaceChildren();refresh()}
+ });
  const notify=msg=>{if(msg||!savedMessage)status.textContent=msg||''};
  let raw,state,ready=false,epoch=0;
  function refresh(){
@@ -66,17 +90,20 @@ export function mount({site,title,lead,validate,draw}){
   try{raw=localStorage.getItem(key);state=combine(empty,raw==null?empty:JSON.parse(raw),site,validate);ready=true}
   catch{state=empty;notify(t('本機資料無法讀取，已停止寫入','Cannot read local records. Writes disabled.'))}
   heading.replaceChildren(title(),el('span',lead()+' · '+state.rows.length+' / 80'));
+  guard.replaceChildren(t('僅存本機，共用裝置請先匯出再清除','Device only. Export and clear on shared devices.'),' · ',meter);
+  showQuota();
  }
  function write(incoming,removeId){
   try{
-   if(!ready||raw!==localStorage.getItem(key))throw Error('conflict');
+   if(!ready||frozen||raw!==localStorage.getItem(key))throw Error('conflict');
    const next=combine({...state,rows:state.rows.filter(x=>x.id!==removeId)},incoming,site,validate);
    const s=JSON.stringify(next);localStorage.setItem(key,s);raw=s;state=next;
    refresh();return true;
   }catch(e){notify(e.message==='conflict'?t('版本衝突，請重新開啟','Conflict. Reopen to reload.'):t('格式或容量不符，原紀錄保留','Invalid file or limit reached. Original retained.'));return false}
  }
  function render(){
-  const seq=++epoch;savedMessage='';notify('');refresh();panel.replaceChildren();
+  dirty=false;frozen=false;const seq=++epoch;savedMessage='';notify('');refresh();panel.replaceChildren();
+  panel.append(guard);
   const picker=line(panel),label=t('已存紀錄','Saved records');
   const choices=select(picker,label,'history',[['',t('新建','New')],...state.rows.map(r=>[r.id,r.name+' · '+new Date(r.time+28800000).toISOString().slice(0,16).replace('T',' ')])]);
   const area=line(panel,'work'),bar=line(panel),tools=el('details'),note=el('p');
@@ -84,37 +111,57 @@ export function mount({site,title,lead,validate,draw}){
   tools.append(el('summary',t('備份與使用統計','Backup and usage')),el('p',t('僅存於此瀏覽器，共用裝置的其他人也能看到。最多 80 筆、1.5 MB。匯入只合併新紀錄。','Browser only. Visible to others on this device. Up to 80 records and 1.5 MB. Imports only add new records.')));
   const controls=line(tools),upload=field(controls,t('合併備份','Merge backup'),'restore','',{type:'file',accept:'.json'});
   const metricsKey=key+'-counts';
+  const tracked=eventCounter(action=>count(action));
+  const names={start:t('啟用','Start'),save:t('儲存','Saved'),reopen:t('手動開啟','Manual opens'),laterEdition:t('跨期比較','Later edition'),issuerComparison:t('跨發行商','Cross issuer'),restore:t('復原','Restored')};
   function count(action){
    try{
     const m=JSON.parse(localStorage.getItem(metricsKey));
     if(!m){note.textContent=t('未啟用統計','Counting off');return}
     if(action){m[action]=(Number(m[action])||0)+1;localStorage.setItem(metricsKey,JSON.stringify(m))}
-    note.textContent=t('本機使用次數','Device counts')+' · '+Object.entries(m).map(([k,n])=>k+' '+n).join(' / ');
+    note.textContent=t('本機使用次數','Device counts')+' · '+Object.entries(m).filter(([k,n])=>Object.hasOwn(names,k)&&Number.isSafeInteger(n)).map(([k,n])=>names[k]+' '+n).join(' / ');
    }catch{note.textContent='—'}
   }
   controls.append(button(t('匯出紀錄','Export records'),()=>{
    const a=el('a',null,{download:site+'-studies.json'});a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)
   }),button(t('啟用本機計數','Enable local counts'),()=>{try{if(!localStorage.getItem(metricsKey))localStorage.setItem(metricsKey,'{}');count('start')}catch{notify('Storage unavailable')}}),
   button(t('停用並清除計數','Clear and stop counts'),()=>{try{localStorage.removeItem(metricsKey);count()}catch{notify('Storage unavailable')}}));
-  tools.append(note);count();
+  const purge=button(t('清除本機快照及計數','Clear local snapshots and counts'),()=>{
+   if(!permit()||!confirm(t('請先匯出。確定永久刪除此站本機快照與計數？研究簿須另行清除。','Export first. Permanently clear this site’s local snapshots and counters? Journals are separate.')))return;
+   try{
+    if(!ready||raw!==localStorage.getItem(key))throw Error();
+    localStorage.removeItem(key);localStorage.removeItem(metricsKey);render();notify(t('已清除','Cleared'))
+   }catch{notify(t('請先重新開啟','Reopen first'))}
+  },{id:'clear-studies'});
+  controls.append(purge);
+  tools.append(note,el('p',t('統計預設關閉，只記操作次數，不傳送個股、姓名與研究內容。匯出檔含研究紀錄，請妥善保管。','Counts are off by default and stay on this device. Exported records are private. Store securely.')));count();
+  area.oninput=bar.oninput=e=>{if(!e.target.hasAttribute('data-view-only'))markDirty()};
   upload.onchange=async()=>{
    try{const f=upload.files[0];if(!f)return;if(f.size>1500000)throw Error();const data=JSON.parse(await f.text());
-    if(seq===epoch&&write(data)){render();notify(t('合併完成','Merge complete'))}
+    if(seq!==epoch)return;
+    const merged=combine(state,data,site,validate),added=merged.rows.length-state.rows.length;
+    if(!added){notify(t('沒有新紀錄','No new records'));return}
+    if(!permit()||!confirm(t('合併到此裝置，新增筆數','Merge into this device. Records to add')+' '+added+' / '+merged.rows.length+' · '+fmt(bytes(merged)/1000,1)+' kB'))return;
+    if(write(data)){tracked('restore');render();notify(t('合併完成','Merge complete'))}
    }catch{notify(t('無法匯入','Import failed'))}finally{upload.value=''}
   };
   const name=field(bar,t('紀錄名稱','Record name'),'name','',{maxlength:40});
   let generation=0,collect;
   function show(record){
    const id=++generation;savedMessage='';area.replaceChildren();notify('');name.value=record?.name||'';
-   choices.value=record?.id||'';remove.disabled=!record;
+   choices.value=record?.id||'';draftKey=choices.value;dirty=false;remove.disabled=!record;
    const active=()=>seq===epoch&&generation===id;
-   collect=draw({area,record,rows:state.rows,notify,count,active});
-   if(record)count('reopen');
+   collect=draw({area,record,rows:state.rows,notify,count:tracked,active,markDirty});
   }
   const remove=button(t('刪除此筆','Delete record'),()=>{
-   if(choices.value&&confirm(t('確定刪除此筆紀錄？','Delete this record?'))&&write(empty,choices.value))render()
+   if(choices.value&&permit()&&confirm(t('確定刪除此筆紀錄？','Delete this record?'))&&write(empty,choices.value))render()
   });
-  picker.append(remove);choices.onchange=()=>show(state.rows.find(r=>r.id===choices.value));
+  picker.append(remove);choices.onchange=()=>{
+   if(!permit()){choices.value=draftKey;return}
+   const record=state.rows.find(r=>r.id===choices.value);
+   if(record)tracked('reopen');
+   if(frozen){render();return}
+   show(record);
+  };
   bar.append(button(t('另存快照','Save new snapshot'),()=>{
    if(!name.value.trim()){name.focus();notify(t('請輸入名稱','Enter a name'));return}
    const value=collect();if(!value)return;
@@ -122,7 +169,11 @@ export function mount({site,title,lead,validate,draw}){
    if(write({...empty,rows:[item]})){count('save');render();savedMessage=t('已儲存，原紀錄保留','Saved as a new record');notify(savedMessage)}
   },{id:'save',class:'primary'}));
   show(state.rows[0]);
+  picker.append(button(t('放棄變更並重讀','Discard changes and reload'),()=>{if(permit())render()},{id:'reload-studies'}));
  }
- shell.ontoggle=()=>{if(shell.open)render();else{++epoch;panel.replaceChildren();refresh()}};
- refresh();let lang=document.documentElement.lang;new MutationObserver(()=>{if(lang!==document.documentElement.lang){lang=document.documentElement.lang;refresh();if(shell.open)render()}}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+ shell.ontoggle=()=>{
+  if(dirty)return;
+  if(shell.open)render();else{++epoch;panel.replaceChildren();refresh()}
+ };
+ refresh();let lang=document.documentElement.lang;new MutationObserver(()=>{if(lang!==document.documentElement.lang){lang=document.documentElement.lang;if(dirty){notify(t('已保留草稿，儲存後套用語言','Draft retained. The language will change when you save.'));return}refresh();if(shell.open)render()}}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 }

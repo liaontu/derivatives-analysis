@@ -417,6 +417,24 @@ def build(source, target):
         report.update(revision=revision, siteBytes=sum(sizes.values()), categoryBytes=sizes,
                       datedFilesOnly=recent, daysAtPeakDatedVolume=max(0,LIMIT-sum(sizes.values()))//peak if peak else None)
         report['remainingBytes'] = LIMIT - report['siteBytes']
+        # Publish only aggregate byte counts. Include the capacity file in its own total.
+        base_bytes = report['siteBytes']
+        capacity_size = 0
+        for _ in range(10):
+            report['siteBytes'] = base_bytes + capacity_size
+            sizes['capacity.json'] = capacity_size
+            report['remainingBytes'] = LIMIT - report['siteBytes']
+            report['daysAtPeakDatedVolume'] = max(0, report['remainingBytes']) // peak if peak else None
+            capacity = encode(dict(schema=1, commit=manifest['commit'], revision=revision,
+                                   categoryBytes=sizes, siteBytes=report['siteBytes'], limitBytes=LIMIT,
+                                   remainingBytes=report['remainingBytes'], warningBytes=LIMIT // 10,
+                                   datedFilesOnly=recent, daysAtPeakDatedVolume=report['daysAtPeakDatedVolume']))
+            if len(capacity) == capacity_size:
+                break
+            capacity_size = len(capacity)
+        else:
+            raise ValueError('Capacity summary length did not converge')
+        (out/'capacity.json').write_bytes(capacity)
         if report['remainingBytes'] < LIMIT // 10:
             print(f"::warning::Published site capacity remaining {report['remainingBytes']:,} bytes. Preserve the archive and plan a storage migration.")
         if report['siteBytes'] >= LIMIT:

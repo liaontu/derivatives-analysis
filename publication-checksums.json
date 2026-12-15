@@ -68,8 +68,8 @@
     },
     {
       "path": "assets/branches.mjs",
-      "bytes": 15908,
-      "sha256": "5fdd0224131303f56ce289ed691f968b7d62a843f225f87c7d6c042c5c606529"
+      "bytes": 16923,
+      "sha256": "0b803a5541d02897eb74948d5419aceaa2c716519b0b214d974bd42fae6b5436"
     },
     {
       "path": "assets/catalog.mjs",
@@ -78,8 +78,8 @@
     },
     {
       "path": "assets/comparison.mjs",
-      "bytes": 12253,
-      "sha256": "3279de2e7c88d188678155087ca631a4964c8d034bbd8d475bf0a2e8b1ded386"
+      "bytes": 19420,
+      "sha256": "02605ddbe86d04702be29216594f9e5a6775f814acbe8abf9513d81de7f559f2"
     },
     {
       "path": "assets/cross.en.vtt",
@@ -268,8 +268,8 @@
     },
     {
       "path": "assets/study-kit.mjs",
-      "bytes": 10463,
-      "sha256": "1050fae3e22f5e48a33d4b8eac689c70d4fdf473219c395eb61aac6bb83b8cfb"
+      "bytes": 14429,
+      "sha256": "861fb5feee0a2de63c27eaf1d4153613fc71e9639814a3a4fb8f77e0139b2398"
     },
     {
       "path": "assets/styles.css",
@@ -718,8 +718,8 @@
     },
     {
       "path": "scripts/build_insight_release.py",
-      "bytes": 25621,
-      "sha256": "88cb6272b8d80f4262bafe0a02aad4cba038dea09bfe209d56b29004785d1200"
+      "bytes": 26752,
+      "sha256": "f476431670ea367b5186d86856a4cdc9d1e49445add3d674de14efe2eee208a7"
     },
     {
       "path": "scripts/check_insight.py",
