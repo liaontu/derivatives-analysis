@@ -11,7 +11,13 @@ export function branchState(item,index){
     return reason==='AwaitingRankings'?'pending':/schema|column|field/i.test(reason||'')?'schema':'unavailable';
   }
   if(!item.date||item.date!==item.quoteDate)return 'different';
+  if(item.rankingState==='no_trade'&&item.volume!=null&&item.volume!==0)return 'schema';
   return item.rankingState==='no_trade'?'noTrade':'current';
+}
+export function rankingCoverage(index){
+ const items=index?.items||[],rows=items.map(item=>({item,state:branchState(item,index)}));
+ const current=rows.filter(x=>x.state==='current').length,noTrade=rows.filter(x=>x.state==='noTrade').length;
+ return {total:items.length,current,noTrade,unresolved:rows.filter(x=>!['current','noTrade'].includes(x.state))};
 }
 export function branchReason(state,en=globalThis.insightLanguage?.lang==='en'){
   return ({pending:['待補同日佐證','Pending evidence'],schema:['上游欄位待核對','Schema change'],unavailable:['來源不可用・原因待查','Unavailable, cause unknown'],retained:['更新失敗・保留舊值','Retained prior data'],different:['日期不符','Date mismatch'],current:['更新成功','Current'],noTrade:['已核實・當日無成交','Verified no trade'],untracked:['未追蹤','Untracked']}[state]||['待查','Unknown'])[en?1:0];
@@ -40,13 +46,12 @@ export function createWarrantBranches({ load, table, tr, select, dateTag, signed
   const link = code => `#warrant-branches?code=${encodeURIComponent(code)}`;
 
   function recoveryNotice(index){
-    const p=index.progress;
-    if(!p?.remaining?.length)return '';
-    const empty=p.remaining.filter(c=>p.failures?.[c]?.failureType==='AwaitingRankings');
+    const {total,current,noTrade,unresolved}=rankingCoverage(index);
     const en=globalThis.insightLanguage?.lang==='en';
-    return '<details class="notice warning"><summary>'+(en?'Pending branch rankings':'分點待核對')+' · '+fmt(p.remaining.length)+'</summary>'+
-      '<p>'+(en?'Empty ranking pages without matching official evidence':'空白排行尚缺同日官方佐證')+' · '+fmt(empty.length)+'　'+empty.map(esc).join('、')+'</p>'+
-      '<p>'+(en?'Other pending items':'其他待補項目')+' · '+fmt(p.remaining.length-empty.length)+' · '+(en?'Missing rankings are excluded. The next eligible collection will retry.':'缺少排行時排除該筆，等候下次符合條件的排程重查。')+'</p></details>';
+    const coverage=[(en?'Same-day ranks ':'同日有榜 ')+current+' / '+total,(en?'Verified no trade ':'已確認無成交 ')+noTrade,(en?'Unresolved ':'待核對 ')+unresolved.length].join(' · ');
+    if(!unresolved.length)return '<p class="notice">'+coverage+'</p>';
+    const list=unresolved.map(({item,state})=>'<li><a class="text-link" href="'+link(item.code)+'">'+esc(item.code)+'</a> · '+esc(item.quoteDate||'—')+' / '+esc(item.date||'—')+' · '+esc(branchReason(state,en))+(item.volume===0?(en?' · Quote volume 0':' · 行情零量'):'')+'</li>').join('');
+    return '<details class="notice warning"><summary>'+coverage+'</summary><p>'+(en?'Quote date / ranking date. These rows are excluded from same-day ranks. Quote volume alone cannot verify the ranking source.':'行情日 / 排行日。下列項目不計入同日榜。行情零量仍需分點來源佐證。')+'</p><ul>'+list+'</ul></details>';
   }
   async function summary() {
     let index;
@@ -78,9 +83,10 @@ export function createWarrantBranches({ load, table, tr, select, dateTag, signed
       if(!allowed||!chosen)dates.unshift('');
       const day = payload.history?.find(d => d.date === chosen);
       const scopeType=rankingScope(condition,selected.quoteDate,chosen);
-      const rows = scopeType==='excluded'?[]:filterRankings(day?.rows || [], state.branch);
+      const rows = scopeType==='excluded'||day?.rankingState==='no_trade'?[]:filterRankings(day?.rows || [], state.branch);
+      const coverage=rankingCoverage(index);
       exportCode = code; exportDay = chosen;
-      exportRows = rows.map(r => ({ code, name: selected.name, ...r, date: chosen, quoteDate:selected.quoteDate, latestRanking:selected.date, condition, reason:branchReason(condition), scopeType, trackedCount:index.items.length, unit: '張', completeBranchCoverage: '否：買超／賣超各最多15名', source: '富邦證券／嘉實資訊' }));
+      exportRows = rows.map(r => ({ code, name: selected.name, ...r, date: chosen, quoteDate:selected.quoteDate, latestRanking:selected.date, condition, reason:branchReason(condition), scopeType, trackedCount:index.items.length, currentCount:coverage.current, noTradeCount:coverage.noTrade, pendingCount:coverage.unresolved.length, unit: '張', completeBranchCoverage: '否：買超／賣超各最多15名', source: '富邦證券／嘉實資訊' }));
       const stale = taiwanFreshnessMessage(payload.date);
       const ranking = side => `<section class="panel"><div class="panel-head"><h2>${side === 'buy' ? '買超' : '賣超'}分點排行</h2><span class="tag">最多 15 名 · 張</span></div>${table(['分點 / 排名', '買進', '賣出', '買賣超', '占成交比重'], rows.filter(r => r.side === side).map(r => tr([`${esc(r.branchName)}<small>${esc(r.branchCode)} · #${r.rank}</small>`, fmt(r.buy, 3), fmt(r.sell, 3), signed(r.net), `${fmt(r.share, 2)}%`])))}<p class="note">僅顯示來源排行；未列入不代表交易量為零。數字依來源顯示取整，買進－賣出可能與買賣超差 1 張；排行也可能列出顯示為 0 張的分點。</p></section>`;
       const en=globalThis.insightLanguage?.lang==='en';
@@ -121,7 +127,7 @@ export function createWarrantBranches({ load, table, tr, select, dateTag, signed
       const fields = [['code', '權證代碼'], ['name', '權證名稱'], ['date', '資料日'], ['branchCode', '分點代碼'], ['branchName', '分點名稱'], ['side', '排行方向'], ['rank', '名次'], ['buy', '買進'], ['sell', '賣出'], ['net', '買賣超'], ['unit', '單位'], ['completeBranchCoverage', '是否全部分點'], ['source', '來源']];
       const scope=JSON.parse(document.getElementById('content').dataset.scope||'{}');
       if(!exportRows.length)return;
-      fields.push(['quoteDate','行情日'],['latestRanking','最新排行日'],['condition','核對狀態'],['reason','說明'],['scopeType','當日或歷史'],['trackedCount','追蹤總檔數'],['scopeDate','覆蓋統計日'],['all','全追蹤核對'],['stocks','個股追蹤有排行'],['marketScope','全市場個股有排行'],['volumeScope','已知成交量涵蓋']);
+      fields.push(['quoteDate','行情日'],['latestRanking','最新排行日'],['condition','核對狀態'],['reason','說明'],['scopeType','當日或歷史'],['trackedCount','追蹤總檔數'],['currentCount','同日有榜'],['noTradeCount','已核實無成交'],['pendingCount','待核對'],['scopeDate','覆蓋統計日'],['all','全追蹤核對'],['stocks','個股追蹤有排行'],['marketScope','全市場個股有排行'],['volumeScope','已知成交量涵蓋']);
       const exported=exportRows.map(r=>({...r,scopeDate:scope.date,all:scope.all,stocks:scope.stocks,marketScope:scope.market,volumeScope:scope.volume}));
       const url = URL.createObjectURL(new Blob([toCSV(exported, fields)], { type: 'text/csv;charset=utf-8' }));
       const a = document.createElement('a'); a.href = url; a.download = `warrant-ranking-${exportCode}-${exportDay}-partial.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);

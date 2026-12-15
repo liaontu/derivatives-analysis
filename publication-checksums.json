@@ -68,8 +68,8 @@
     },
     {
       "path": "assets/branches.mjs",
-      "bytes": 16923,
-      "sha256": "0b803a5541d02897eb74948d5419aceaa2c716519b0b214d974bd42fae6b5436"
+      "bytes": 17868,
+      "sha256": "06a714b092101aa53631aa90be2f1f246537d056cded7dacc0be14c6e18511ee"
     },
     {
       "path": "assets/catalog.mjs",
@@ -78,8 +78,8 @@
     },
     {
       "path": "assets/comparison.mjs",
-      "bytes": 22100,
-      "sha256": "6ad193b9518d00395495ad440b3fd944ffe9b2b83ac21b39ff3205dd082f2844"
+      "bytes": 26926,
+      "sha256": "431f84363f3a02aa1c82a0132bc17c14625a6fa6279de97df91805990eafaee9"
     },
     {
       "path": "assets/cross.en.vtt",

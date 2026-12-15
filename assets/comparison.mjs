@@ -11,7 +11,7 @@ export function pair(row,q,today=day(),current=true){
  const spot=positive(row.underlyingPrice)?row.underlyingPrice:null;
  const flags=[];
  if(!current||!dateOK(row.date)||row.date>today)flags.push('old');
- if(row.termsDate!==row.date||!positive(row.strike)||!positive(row.ratio)||days===null||last===null)flags.push('terms');
+ if(row.lastTrade>row.expiry||row.termsDate!==row.date||!positive(row.strike)||!positive(row.ratio)||days===null||last===null)flags.push('terms');
  if((last!==null&&last<0)||(days!==null&&days<=0)||row.expiry<today)flags.push('ended');
  if(!close)flags.push('noTrade');
  if(!matched||!num(matched.spreadPct)||matched.spreadPct<0)flags.push('missing');
@@ -41,6 +41,51 @@ export function scenario({buy,sell,lots,fee,min,tax,slip,mode='sale',round='disp
 const reasons=()=>({old:t('日期待核對','Check date'),terms:t('條款待核對','Terms unverified'),ended:t('已過最後交易日或到期','Trading ended'),
  noTrade:t('零量或缺成交價','No trade/price'),missing:t('缺同日價差','Missing spread'),thin:t('缺雙邊量','No two-sided size'),
  wide:t('寬價差 ≥ 10%','Wide ≥ 10%'),sample:t('盤後取樣','EOD sample')});
+export function sessionReview(session){
+ const rows=session?.rows||[],seen=new Set();
+ return rows.map(x=>{
+  const issues=[],present=n=>num(n)&&n>=0;
+  if(!x.key||seen.has(x.key))issues.push('duplicate');seen.add(x.key);
+  if(x.settlementOnly)issues.push('settlement');
+  if(x.tradingHalt||x.nextHalt)issues.push('halt');
+  if([x.lastTrade,x.settlementDate].some(d=>d!=null&&!dateOK(d))||x.lastTrade&&x.settlementDate&&x.lastTrade>x.settlementDate)issues.push('calendar');
+  if((x.lastTrade&&x.lastTrade<session.date)||(x.settlementDate&&x.settlementDate<=session.date))issues.push('ended');
+  if(!x.settlementOnly){
+   if(!present(x.volume))issues.push('volume');
+   else if(x.volume===0)issues.push('zero');
+   if(![x.open,x.high,x.low].every(positive))issues.push('quote');
+   else if(x.high<x.low||[x.open,x.close].some(n=>num(n)&&(n>x.high||n<x.low)))issues.push('bounds');
+  }
+  if(!present(x.settle))issues.push('settle');
+  return {key:x.key,issues,close:present(x.close),settle:present(x.settle)};
+ })
+}
+export function costBreakdown(input){
+ const result=scenario(input);if(!result||result.net==null)return null;
+ const entry=(input.buy+input.slip)*input.lots*1000,exit=(input.mode==='worthless'?0:input.sell-input.slip)*input.lots*1000;
+ const fees=n=>input.round==='floor'?Math.floor(n+1e-9):input.round==='nearest'?Math.round(n+1e-9):n;
+ const feeIn=fees(Math.max(input.min,entry*input.fee/100));
+ return {entry,exit,feeIn,feeOut:result.fees-feeIn,tax:result.levy,net:result.net};
+}
+function dataReview(area){
+ const box=el('details'),buttonRow=line(box),out=el('div');box.prepend(el('summary',t('交易日與模擬行情核對','Session and simulation data checks')));
+ const reload=button(t('讀取此版本','Read this edition'),async()=>{
+  reload.disabled=true;out.replaceChildren();out.setAttribute('aria-busy','true');
+  try{
+   const {readJSON}=await import('./release.mjs');
+   const [health,paper]=await Promise.all([readJSON('update-health'),readJSON('paper-market')]);
+   const last=paper.sessions.at(-1),audit=sessionReview(last),ok=health.groups.find(x=>x.id==='tw-derivatives')?.dataThrough===last.date;
+   table(out,t('各來源更新日','Coverage by feed'),[t('來源','Feed'),t('資料日','Through'),t('狀態','State')],health.groups.map(x=>[x.id,x.dataThrough||'—',x.status]));
+   out.append(el('p',last.date+' · '+(ok?t('期別一致','Same session'):t('日期不一致，請暫停比較','Dates differ, pause comparisons'))+' · '+t('有收盤欄位','Close present')+' '+audit.filter(x=>x.close).length+'/'+audit.length+' · '+t('有結算欄位','Settlement present')+' '+audit.filter(x=>x.settle).length+'/'+audit.length));
+   out.append(el('p',t('零量、僅供結算與缺報價分開顯示。欄位缺少可能源於資料格式，請對照原刊。此處不替代結算驗證。','Zero volume, settlement-only and missing quotes are separate. Absent fields may reflect feed format. Verify with the original release.')));
+   const labels={duplicate:t('重複代碼','Duplicate'),settlement:t('僅結算','Settlement only'),halt:t('停牌','Halt'),ended:t('到期','Expired'),calendar:t('日期待查','Check terms'),zero:t('零量','Zero volume'),volume:t('成交量未提供','Volume absent'),quote:t('開高低價不全','O/H/L missing'),bounds:t('價格超出範圍','Price range error'),settle:t('無結算欄位','Settlement absent')};
+   const issues=audit.filter(x=>x.issues.length);
+   if(issues.length)table(out,t('需分開判讀','Review separately'),[t('契約','Contract'),t('說明','Flags')],issues.map(x=>[x.key,x.issues.map(k=>labels[k]).join(' · ')]));
+  }catch{out.append(el('p',t('版本不一致或讀取失敗，請重新整理。','Version unavailable. Refresh and retry.')))}
+  finally{reload.disabled=false;out.removeAttribute('aria-busy')}
+ },{id:'session-review'});
+ buttonRow.append(reload);out.setAttribute('role','status');box.append(out);area.append(box);
+}
 export function validScenario(r){
  return (r.model==='sale-v1'||r.model==='sale-v2'&&Array.isArray(r.items)&&r.items.some(x=>x.code===r.target&&contractKey(x)===r.binding)&&typeof r.source==='string'&&r.source.length<=100)&&stock(r.stock)&&['C','P'].includes(r.cp)&&Array.isArray(r.items)&&r.items.length>=1&&r.items.length<=3&&
   new Set(r.items.map(x=>x.code)).size===r.items.length&&r.items.every(x=>x.underlying===r.stock&&x.cp===r.cp&&dateOK(x.date)&&
@@ -54,7 +99,7 @@ function draw({area,record,notify,count,active,markDirty}){
  const guide=el('details');guide.append(el('summary',t('如何讀取成本與報價','Reading costs and quotes')),
   el('p',t('認購與認售的價內方向相反。價差反映報價寬度，未平倉量是尚未結清的契約數，兩者都不保證成交。隱含波動率由價格反推，槓桿不等於保證報酬。','Call and put moneyness run in opposite directions. A spread measures quote width. Open interest counts outstanding contracts. Neither ensures a fill. Implied volatility is inferred from price. Leverage cannot guarantee a return.')),
   el('p',t('手算範例：每張 1,000 單位，買入 1 元、賣出 1.25 元，雙邊費率各 0.16%，最低費與滑價均為零，假設賣出稅率 0.1%。逐筆無條件捨去時，淨額為 250 − 1 − 2 − 1 ＝ 246 元。四捨五入為 245 元。此為假設，結算與實際費率請核對契約及帳單。','Example with hypothetical rates. 1,000 units bought at 1 and sold at 1.25, fee 0.16% per side, sell tax 0.1%, no minimum or slippage. Flooring yields 250 − 1 − 2 − 1 = TWD 246. Nearest rounding yields TWD 245. Check actual terms and invoices.')));
- area.append(guide);
+ area.append(guide);dataReview(area);
  for(const [path,label] of [['warrants',t('查標的','Find warrants')],['options',t('期權部位','Options')],['sources',t('查驗資料','Verify data')]])nav.append(el('a',label,{href:'#'+path}));
  nav.append(el('a',t('來源封存索引','Source archive'),{href:'data/derivatives/source-archive.json',target:'_blank',rel:'noopener'}));
  nav.append(el('a',t('網站容量紀錄','Site capacity'),{href:'capacity.json',target:'_blank',rel:'noopener'}));
@@ -87,10 +132,14 @@ function draw({area,record,notify,count,active,markDirty}){
   cost.replaceChildren();
   for(const g of cases)g.sell.disabled=g.mode.value!=='sale';
   if(!current()||pending||bound!==contractKey(current())){cost.append(t('請確認試算對象','Confirm a cost target'));return}
-  const [a,b]=read().map(scenario);
+  const raw=read(),[a,b]=raw.map(scenario);
   if(!a||!b){cost.append(t('請輸入有效金額、正整數張數、0–10% 費稅率，賣價須高於滑價。','Enter valid amounts, whole lots, rates from 0–10%, and a sale price above slippage.'));return}
   if([a,b].some(v=>v.net===null))cost.append(el('p',t('未成交與缺價不計損益。到期無價值只扣入場成本。','Unfilled or missing prices have no P/L. Worthless expiry costs only the entry.')));
   table(cost,current().code+' · TWD · sale-v2',['','A','B','B − A'],[['fees',t('手續費','Fees')],['levy',t('稅','Tax')],['slippage',t('滑價','Slippage')],['net',t('淨損益','Net P/L')]].map(([k,label])=>[label,fmt(a[k]),fmt(b[k]),change(b[k],a[k])]));
+  const legs=raw.map(costBreakdown),details=el('details');details.append(el('summary',t('逐筆對帳與取整差異','Legs and rounding audit')));
+  table(details,current().code+' · TWD',['','A','B'],[['entry',t('買入含滑價','Entry after slip')],['exit',t('賣出扣滑價','Exit after slip')],['feeIn',t('買入費','Entry fee')],['feeOut',t('賣出費','Exit fee')],['tax',t('稅','Tax')],['net',t('淨額','Net')]].map(([k,label])=>[label,...legs.map(x=>fmt(x?.[k],5))]));
+  table(details,t('淨額敏感度，其他條件固定','Net proceeds with identical inputs'),['','A','B'],[['display',t('保留小數','Unrounded')],['floor',t('逐筆捨去','Floor each leg')],['nearest',t('逐筆四捨五入','Round each leg')]].map(([round,name])=>[name,...raw.map(x=>fmt(scenario({...x,round})?.net,5))]));
+  cost.append(details);
  }
  function bind(changed=false){
   const x=current();warning.replaceChildren();
