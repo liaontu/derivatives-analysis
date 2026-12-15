@@ -204,6 +204,18 @@ function draw({area,record,notify,count,active,markDirty}){
   el('p',t('認購與認售的價內方向相反。價差反映報價寬度，未平倉量是尚未結清的契約數，兩者都不保證成交。隱含波動率由價格反推，槓桿不等於保證報酬。','Call and put moneyness run in opposite directions. A spread measures quote width. Open interest counts outstanding contracts. Neither ensures a fill. Implied volatility is inferred from price. Leverage cannot guarantee a return.')),
   el('p',t('手算範例：每張 1,000 單位，買入 1 元、賣出 1.25 元，雙邊費率各 0.16%，最低費與滑價均為零，假設賣出稅率 0.1%。逐筆無條件捨去時，淨額為 250 − 1 − 2 − 1 ＝ 246 元。四捨五入為 245 元。此為假設，結算與實際費率請核對契約及帳單。','Example with hypothetical rates. 1,000 units bought at 1 and sold at 1.25, fee 0.16% per side, sell tax 0.1%, no minimum or slippage. Flooring yields 250 − 1 − 2 − 1 = TWD 246. Nearest rounding yields TWD 245. Check actual terms and invoices.')));
  area.append(guide);dataReview(area);
+ const lab=el('details',null,{id:'risk-lab'});
+ lab.append(el('summary',t('歐式選擇權 · 多腿損益、Greeks 與波動率熱圖','European options · Multi-leg P/L, Greeks and volatility map')));
+ let rendered=false;
+ lab.ontoggle=async()=>{
+  if(!lab.open||rendered)return;
+  rendered=true;lab.setAttribute('aria-busy','true');
+  const body=el('div');lab.append(body);
+  try{(await import('./risk-lab.mjs')).renderLab(body)}
+  catch{rendered=false;body.remove();notify(t('工具載入失敗，請重新展開。','Close and reopen to reload this tool.'))}
+  finally{lab.removeAttribute('aria-busy')}
+ };
+ area.append(lab);
  for(const [path,label] of [['warrants',t('查標的','Find warrants')],['options',t('期權部位','Options')],['sources',t('查驗資料','Verify data')]])nav.append(el('a',label,{href:'#'+path}));
  nav.append(el('a',t('來源封存索引','Source archive'),{href:'data/derivatives/source-archive.json',target:'_blank',rel:'noopener'}));
  nav.append(el('a',t('網站容量紀錄','Site capacity'),{href:'capacity.json',target:'_blank',rel:'noopener'}));

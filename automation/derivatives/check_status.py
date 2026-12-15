@@ -25,12 +25,31 @@ ARTIFACTS = {
     'series': ['warrant-series-reports.json'], 'lab': ['warrant-lab.json'],
     'lab_reports': ['warrant-lab-reports.json'], 'focus': ['warrant-focus.json'], 'spreads': ['warrant-spreads.json'],
 }
-BAD = {'partial', 'retained', 'unavailable', 'failure', 'error', 'failed'}
+def valid_instant(value):
+    try:
+        stamp = datetime.fromisoformat(value)
+        return stamp if stamp.tzinfo and 'T' in value else None
+    except (TypeError, ValueError):
+        return None
+
+
+def source_rows(doc):
+    sources = doc.get('sources', [])
+    if isinstance(sources,dict):
+        return [dict(row,id=name) if isinstance(row,dict) else {'id':name,'status':'unavailable'}
+                for name,row in sources.items()]
+    return sources if isinstance(sources,list) else [{'status':'unavailable'}]
+
+
+def artifact_ok(data):
+    # Some historic indexes have no status field. Explicit states must be recognised.
+    return isinstance(data, dict) and data.get('status', 'ok') in ('ok','complete')
 
 
 def read(path):
     try:
-        return json.loads(path.read_text(encoding='utf-8-sig'))
+        value = json.loads(path.read_text(encoding='utf-8-sig'))
+        return value if isinstance(value, dict) else {}
     except (OSError, ValueError):
         return {}
 
@@ -41,10 +60,16 @@ def record(output, kind, outcomes, run_id, now=None):
     now = now or datetime.now(timezone.utc).isoformat(timespec='seconds')
     path = output / f'check-{kind}.json'
     old = read(path)
+    stamp = valid_instant(now)
+    if not stamp:
+        raise ValueError('Missing or invalid receipt timestamp')
+    prior_check = valid_instant(old.get('checkedAt'))
+    if prior_check and stamp < prior_check:
+        raise ValueError('Receipt would move backwards')
     if isinstance(outcomes, str):
         outcomes = {'legacy': outcomes}
     outcomes = dict(outcomes)
-    if any(v not in ('success', 'failure', 'skipped', 'cancelled') for v in outcomes.values()):
+    if not outcomes or any(v not in ('success', 'failure', 'skipped', 'cancelled') for v in outcomes.values()):
         raise ValueError('Invalid step outcome')
     if 'collect' in outcomes:
         children = read(output / 'collection-steps.json')
@@ -57,19 +82,24 @@ def record(output, kind, outcomes, run_id, now=None):
     for key, outcome in outcomes.items():
         artifacts = ARTIFACTS.get(key, [])
         records = [read(output / a) for a in artifacts]
-        data = next((d for d in records if d.get('status') in BAD), records[0] if records else {})
-        status = data.get('status', 'ok')
+        data = next((d for d in records if not artifact_ok(d)), records[0] if records else {})
+        status = 'ok' if artifact_ok(data) else data.get('status')
+        if not isinstance(status,str) or not status:
+            status = 'unavailable'
         reason = data.get('error') or data.get('message')
-        source_rows=lambda d: ([dict(v,id=k) for k,v in d['sources'].items()] if isinstance(d.get('sources'),dict) else d.get('sources',[]))
-        failures = [s for d in records for s in source_rows(d) if s.get('status') in BAD]
+        failures = [s if isinstance(s,dict) else {'status':'unavailable'} for d in records
+                    for s in source_rows(d) if not artifact_ok(s) and not isinstance(s,str)]
         if failures:
-            status, reason = 'retained', '; '.join(s['id']+': '+str(s.get('error') or s['status']) for s in failures)
+            status, reason = 'retained', '; '.join(str(s.get('id','unknown'))+': '+str(s.get('error') or s.get('status')) for s in failures)
         if any(not d for d in records):
             status, reason = 'unavailable', 'Expected output is missing or invalid'
         if outcome != 'success':
             status, reason = outcome, reason or 'Workflow step '+outcome+'; data is not confirmed refreshed'
         previous = old.get('modules', {}).get(key, {})
-        good = outcome == 'success' and status not in BAD
+        good = outcome == 'success' and status == 'ok'
+        last = valid_instant(previous.get('lastSuccessAt'))
+        if not good and not reason:
+            reason = 'Unconfirmed source state: '+status
         dates = data.get('dates', [])
         data_date = data.get('asOf') or data.get('latest') or data.get('end') or data.get('lastMarketDate') or data.get('date') or (dates[-1] if dates else None)
         if data_date is not None and not isinstance(data_date, str):
@@ -83,7 +113,7 @@ def record(output, kind, outcomes, run_id, now=None):
             item = next((r for r in data.get('items', []) if r.get('id') == data['latest']), {})
             data_date = item.get('date')+'（報告日）' if item.get('date') else None
         modules[key] = {'outcome': outcome, 'status': status, 'checkedAt': now,
-                        'lastSuccessAt': now if good else previous.get('lastSuccessAt'),
+                        'lastSuccessAt': now if good else (previous.get('lastSuccessAt') if last and last<=stamp else None),
                         'dataDate': data_date,
                         'artifacts': artifacts, 'reason': str(reason)[:500] if reason else None,
                         'evidence': data.get('failureEvidence') or data.get('evidencePath') or (data.get('roster') or {}).get('failureEvidence')}
@@ -116,7 +146,7 @@ def record(output, kind, outcomes, run_id, now=None):
             if not any(v.get('id')==notice['id'] for v in notices):
                 notices.append(notice)
                 transitions.append(notice)
-    failed = any(r['outcome'] != 'success' or r['status'] in BAD for r in modules.values())
+    failed = any(r['outcome'] != 'success' or r['status']!='ok' for r in modules.values())
     payload = {'schemaVersion': 2, 'checkedAt': now, 'outcome': 'failure' if failed else 'success',
                'runId': str(run_id), 'modules': modules, 'notices':notices[-120:]}
     if kind == 'series-reports' and old.get('publication'):

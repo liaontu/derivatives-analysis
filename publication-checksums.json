@@ -78,8 +78,8 @@
     },
     {
       "path": "assets/comparison.mjs",
-      "bytes": 35951,
-      "sha256": "fce189fe830325b32a5cf612980d90b82b3132a373f083a5558fa98030b0fcab"
+      "bytes": 36582,
+      "sha256": "c43f174f792b38c579af04eb57dd67ae19765f853e103bdaaddfa3cc01c13208"
     },
     {
       "path": "assets/cross.en.vtt",
@@ -193,8 +193,8 @@
     },
     {
       "path": "assets/pipeline-health.mjs",
-      "bytes": 7760,
-      "sha256": "f7c3ebed169f3685e6d10dcbe4bef416691e505c21fae2afd97d42fb83977176"
+      "bytes": 8511,
+      "sha256": "df563bb683e6ba0e17a7e98f5fc3478ef1a407dc88b2cfdf2ccb10092ea8ab4c"
     },
     {
       "path": "assets/release.mjs",
@@ -225,6 +225,11 @@
       "path": "assets/review.mjs",
       "bytes": 76993,
       "sha256": "8912441ea446394e01345328dc94ec672b0c547de9f39fa189a80020d42843ff"
+    },
+    {
+      "path": "assets/risk-lab.mjs",
+      "bytes": 12702,
+      "sha256": "311154f07afa15deb00ac56c0bc200be5e7db56fb13b9b330665b95cb2c550c9"
     },
     {
       "path": "assets/series-reports.mjs",
@@ -318,8 +323,8 @@
     },
     {
       "path": "assets/workspace.mjs",
-      "bytes": 19719,
-      "sha256": "69763fecdfda3df31657824f310f0465420a02260ac7b4d816110d40fbd8afbd"
+      "bytes": 19721,
+      "sha256": "9535a5be978a5105a8b1557d8ab1919f921c033085bd5e28eabc9cfdd79e33df"
     },
     {
       "path": "automation/derivatives/backfill_volume_reports.py",
@@ -338,8 +343,8 @@
     },
     {
       "path": "automation/derivatives/check_status.py",
-      "bytes": 9294,
-      "sha256": "50f439f160d7ef00012b1db57247275373f95c85bf52f7729b3103984bd76371"
+      "bytes": 10547,
+      "sha256": "a8e44e33e62877e5a5fd957b43d4b76d5cf7c0b5959ad69d276479ac357508a8"
     },
     {
       "path": "automation/derivatives/cloud_recovery.py",

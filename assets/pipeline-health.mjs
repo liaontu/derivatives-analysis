@@ -1,16 +1,26 @@
 import {esc,taipeiTime} from './model.mjs';
 const names={supplement_sources:'結算／除權息／全股行情來源',market_completion:'全股涵蓋與到期結算研究',market_history:'期權全表歷史與補漏',institutional_history:'法人歷史補漏',institutional_research:'法人股證事件回測',derivative_daily:'期貨選擇權日報',derivative_series:'期貨選擇權週月報',stock_institutional:'現股法人',collect:'官方行情',directory:'發行名錄',option_history:'選擇權歷史',stock_options:'個股選擇權',reports:'量價／籌碼日報',journal:'整合日報',report_brief:'權證與現股日報',tpex_history:'上櫃歷史補漏',relationship:'近月關聯',signal_backtest:'分點線索回測',branches:'分點排行',coverage:'覆蓋檢查',series:'週月報',lab:'模擬交易',lab_reports:'模擬觀察報告',focus:'重點清單',spreads:'價差觀察'};
 const english=()=>globalThis.insightLanguage?.lang==='en';
+// Only zoned ISO instants are comparable. Date.parse alone normalises invalid days.
+export function receiptTime(value){
+ if(typeof value!=='string'||!/^20\d\d-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/.test(value))return null;
+ const day=value.slice(0,10),ms=Date.parse(value);
+ if(!Number.isFinite(ms)||new Date(day).toISOString().slice(0,10)!==day)return null;
+ return ms;
+}
 export function incompleteReceipts(receipts){
   return ['market','branches','series-reports','liquidity'].filter((_,i)=>{
     const data=receipts[i],key=['collect','branches','series','warrant_liquidity'][i];
     return !data?.modules?.[key]||!['success','failure'].includes(data.outcome)||
-      Object.values(data.modules).some(r=>!r?.status||!r?.outcome||!Number.isFinite(Date.parse(r?.checkedAt)))||
+      Object.values(data.modules).some(r=>receiptTime(r?.checkedAt)===null||!r.status||!r.outcome)||
+      (data.checkedAt!=null&&receiptTime(data.checkedAt)===null)||
+      (data.outcome==='success'&&Object.values(data.modules).some(needsReview))||
       (data.outcome==='failure'&&!Object.values(data.modules).some(needsReview));
   });
 }
 export function needsReview(r){
-  return r?.outcome!=='success'||!r.status||['partial','retained','unavailable','failure','failed','error','waiting','unknown','pending','skipped','cancelled'].includes(r.status);
+  return r?.outcome!=='success'||r.status!=='ok'||receiptTime(r.checkedAt)===null||
+    !!r.alignment||r.incident?.state==='open';
 }
 export function quotationMessage(r,en=english()){
   if(!r)return en?'Quotation check unavailable':'報價檢查紀錄未齊';
@@ -25,7 +35,12 @@ export function quotationMessage(r,en=english()){
 export function latestModules(receipts) {
   const result={};
   for(const receipt of receipts.filter(Boolean)) for(const [key,row] of Object.entries(receipt.modules||{})) {
-    if(row&&(!result[key] || Date.parse(row.checkedAt)>Date.parse(result[key].checkedAt))) result[key]={...row,runId:receipt.runId};
+    if(!/^[a-z][a-z0-9_]*$/.test(key)||!row||typeof row!=='object')continue;
+    const at=receiptTime(row.checkedAt),prior=Object.hasOwn(result,key)?result[key]:null;
+    const prev=receiptTime(prior?.checkedAt);
+    if(at===null)continue;
+    if(prev===null||at>prev||(at===prev&&needsReview(row)&&!needsReview(prior)))
+      result[key]={...row,runId:receipt.runId};
   }
   return result;
 }

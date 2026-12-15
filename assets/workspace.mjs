@@ -70,7 +70,7 @@ export async function healthSummary(load,manifest,historyStatus,scope={}) {
   const history = historyStatus || modules.market_history?.status;
   const en=globalThis.insightLanguage?.lang==='en';
   const branch=modules.branches;
-  const verified=branch?.outcome==='success'&&branch.status==='ok'&&scope.branchStatus!=='partial'&&!scope.pendingCount;
+  const verified=!missing.includes('branches')&&!needsReview(branch)&&scope.branchStatus!=='partial'&&!scope.pendingCount;
   const span=scope.historyWindow??[scope.start,scope.end];
   const period=span.every(Boolean)?' · '+span.join(' – '):'';
   const pending=Number.isInteger(scope.pendingCount)&&scope.pendingCount>0?' · '+scope.pendingCount+(en?' pending':' 筆待補'):'';
