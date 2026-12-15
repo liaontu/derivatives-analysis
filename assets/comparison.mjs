@@ -1,4 +1,5 @@
 import {t,el,line,button,field,select,table,mount,day,dateOK,change,fmt} from './study-kit.mjs';
+import {quotationMessage,needsReview} from './pipeline-health.mjs';
 import {daysUntil,tradePrice,taiwanTradingAge,isStaleSource} from './model.mjs';
 
 const num=Number.isFinite,positive=n=>num(n)&&n>0;
@@ -118,13 +119,60 @@ function receipts(box,legs){
  };
  box.append(el('small',t('只輸入去識別化金額，資料不保存。試算使用相同的成交價與數量。','Amounts only. Nothing is saved. Prices and units are held constant.')))
 }
+// Use exactly the fee, slippage and rounding rules of the two visible cases.
+export function sensitivity(input){
+ if(!input||!scenario(input)||(input.mode??'sale')!=='sale')return null;
+ return [-20,-10,-5,0,5,10,20].map(percent=>{
+  const sell=Number((input.sell*(1+percent/100)).toFixed(10));
+  const result=scenario({...input,sell:percent===0?input.sell:sell});
+  return {percent,sell,net:result?.net??null};
+ });
+}
+function showSensitivity(cost,raw){
+ const series=raw.map(sensitivity);
+ if(!series.some(Boolean))return;
+ const box=el('details',null,{'data-sensitivity':''});
+ box.append(el('summary',t('賣價變動與淨損益','Exit price sensitivity')));
+ const price=(s,i)=>s?.[i]?[fmt(s[i].sell,5),fmt(s[i].net,2)]:['—','—'];
+ const scale=series.find(Boolean);
+ table(box,t('各自假設賣價變動 · 新台幣','Change from each exit assumption · TWD'),
+ [t('幅度','Shift'),...['A','B'].flatMap(k=>[k+t(' 賣價',' exit'),k+t(' 淨損益',' net')])],
+ scale.map(({percent},i)=>[(percent>0?'+':'')+percent+'%',...series.flatMap(s=>price(s,i))]));
+ box.append(el('small',t('固定買價、張數與滑價，逐列重算費稅。未成交、缺價及非賣出情境留空。假設價格未對齊跳動單位，僅供敏感度測試。','Entry, lots and slippage stay fixed. Charges are recalculated. Inapplicable results are blank. Hypothetical prices do not use market tick sizes.')));
+ cost.append(box);
+}
+export function capacityStatus(x,version){
+ const size=n=>Number.isSafeInteger(n)&&n>=0;
+ const entries=Object.entries(x?.categoryBytes||{}),dated=Object.values(x?.datedFilesOnly||{});
+ if(!version?.revision||version.revision!==x?.revision||x.commit!==version.commit||
+    ![x.siteBytes,x.remainingBytes,x.limitBytes,x.warningBytes,...dated].every(size)||
+    !x.limitBytes||x.siteBytes+x.remainingBytes!==x.limitBytes||x.warningBytes>x.limitBytes||
+    !entries.length||!entries.every(([,n])=>size(n))||entries.reduce((s,[,n])=>s+n,0)!==x.siteBytes)return null;
+ const buffer=x.remainingBytes-x.warningBytes,peak=Math.max(0,...dated);
+ return {used:x.siteBytes/x.limitBytes,free:x.remainingBytes,buffer,peak,warning:buffer<=0,
+  largest:entries.sort((a,b)=>b[1]-a[1]).slice(0,4)};
+}
+async function showCapacity(out,version){
+ try{
+  const res=await fetch('capacity.json',{cache:'no-cache'});
+  const stat=res.ok&&capacityStatus(await res.json(),version);
+  if(!stat)throw Error();
+  const mb=n=>fmt(n/1e6,2)+' MB';
+  out.append(el('p',t('網站已用','Site usage')+' '+fmt(stat.used*100,2)+'% · '+t('剩餘','Free')+' '+mb(stat.free)+' · '+
+   (stat.warning?t('已到容量警戒線','Capacity warning'):t('距預警','Before warning')+' '+mb(stat.buffer)),{class:stat.warning?'warn':'box','data-capacity':'ok'}));
+  table(out,t('占用空間最多的四類檔案','Four largest categories'),[t('類別','Group'),t('容量','Size')],stat.largest.map(([key,value])=>[key,mb(value)]));
+  if(stat.peak)out.append(el('small',t('近期按檔名日期分組的最大單日量','Largest recent group of files by date')+' '+mb(stat.peak)+' · '+t('無法用此數字推算用完日期。','This does not measure net growth.')));
+ }catch{out.append(el('p',t('容量版本未能核對','Capacity version unconfirmed'),{'data-capacity':'unknown'}))}
+}
 function dataReview(area){
  const box=el('details'),buttonRow=line(box),out=el('div');box.prepend(el('summary',t('交易日與模擬行情核對','Session and simulation data checks')));
  const reload=button(t('讀取此版本','Read this edition'),async()=>{
   reload.disabled=true;out.replaceChildren();out.setAttribute('aria-busy','true');
   try{
-   const {readJSON}=await import('./release.mjs');
-   const [health,paper]=await Promise.all([readJSON('update-health'),readJSON('paper-market')]);
+   const {readJSON,build}=await import('./release.mjs');
+   const [health,paper,receipt]=await Promise.all([readJSON('update-health'),readJSON('paper-market'),readJSON('check-liquidity').catch(()=>null)]);
+   const step=receipt?.modules?.warrant_liquidity;
+   out.append(el('p',quotationMessage(step,document.documentElement.lang.startsWith('en')),{class:needsReview(step)?'warn':'box'}));
    const last=paper.sessions.at(-1),audit=sessionReview(last),ok=health.groups.find(x=>x.id==='tw-derivatives')?.dataThrough===last.date;
    table(out,t('各來源更新日','Coverage by feed'),[t('來源','Feed'),t('資料日','Through'),t('狀態','State')],health.groups.map(x=>[x.id,x.dataThrough||'—',x.status]));
    out.append(el('p',last.date+' · '+(ok?t('期別一致','Same session'):t('日期不一致，請暫停比較','Dates differ, pause comparisons'))+' · '+t('有收盤欄位','Close present')+' '+audit.filter(x=>x.close).length+'/'+audit.length+' · '+t('有結算欄位','Settlement present')+' '+audit.filter(x=>x.settle).length+'/'+audit.length));
@@ -136,6 +184,7 @@ function dataReview(area){
    table(out,t('商品欄位完整性','Coverage by price type'),[t('欄位','Field'),t('已提供','Present'),t('適用筆數','Applicable')],['close','settle'].map(key=>[key,rows.filter(r=>r.price===key&&r.present).length,rows.filter(r=>r.price===key).length]));
    table(out,t('目前各地時間，交易日依來源公告','Local clocks · use the published trading date'),[t('時區','Zone'),t('當地時間','Local time')],clockParts(Date.now()));
    if(issues.length)table(out,t('需分開判讀','Review separately'),[t('契約','Contract'),t('說明','Flags')],issues.map(x=>[x.key,x.issues.map(k=>labels[k]).join(' · ')]));
+   await showCapacity(out,build);
   }catch{out.append(el('p',t('版本不一致或讀取失敗，請重新整理。','Version unavailable. Refresh and retry.')))}
   finally{reload.disabled=false;out.removeAttribute('aria-busy')}
  },{id:'session-review'});
@@ -195,7 +244,7 @@ function draw({area,record,notify,count,active,markDirty}){
   table(details,current().code+' · TWD',['','A','B'],[['entry',t('買入含滑價','Entry after slip')],['exit',t('賣出扣滑價','Exit after slip')],['feeIn',t('買入費','Entry fee')],['feeOut',t('賣出費','Exit fee')],['tax',t('稅','Tax')],['net',t('淨額','Net')]].map(([k,label])=>[label,...legs.map(x=>fmt(x?.[k],5))]));
   table(details,t('淨額敏感度，其他條件固定','Net proceeds with identical inputs'),['','A','B'],[['display',t('保留小數','Unrounded')],['floor',t('逐筆捨去','Floor each leg')],['nearest',t('逐筆四捨五入','Round each leg')]].map(([round,name])=>[name,...raw.map(x=>fmt(scenario({...x,round})?.net,5))]));
   receipts(details,legs);
-  cost.append(details);
+  cost.append(details);showSensitivity(cost,raw);
  }
  function bind(changed=false){
   const x=current();warning.replaceChildren();
@@ -265,14 +314,22 @@ function draw({area,record,notify,count,active,markDirty}){
   notify(t('載入中','Loading'));
   try{
    const {readJSON,build}=await import('./release.mjs');
-   const [catalog,liq,manifest]=await Promise.all([readJSON('warrants-by-underlying/'+u),readJSON('warrant-liquidity/stocks/'+u).catch(()=>null),readJSON('manifest')]);
+   const [catalog,liq,manifest,receipt]=await Promise.all([readJSON('warrants-by-underlying/'+u),readJSON('warrant-liquidity/stocks/'+u).catch(()=>null),readJSON('manifest'),readJSON('check-liquidity').catch(()=>null)]);
    if(!active()||id!==serial)return;
    routeLink.href='#warrants?underlying='+encodeURIComponent(u)+'&cp='+side;routeLink.hidden=false;
    source=String(build?.revision||manifest.updatedAt||'');
-   const map=new Map(liq?.rows.map(r=>[r.code,r]));
+   const step=receipt?.modules?.warrant_liquidity;
+   const map=new Map(),duplicates=new Set();
+   for(const r of liq?.rows||[]){
+    if(map.has(r.code))duplicates.add(r.code);
+    map.set(r.code,r);
+   }
+   for(const code of duplicates)map.delete(code);
+   const verified=!!liq?.date&&step?.dataDate===liq.date&&!needsReview(step)&&!duplicates.size;
+   if(!verified)box.append(el('p',needsReview(step)?quotationMessage(step,document.documentElement.lang.startsWith('en')):t('報價版本不一致、缺檔或重複，暫停比較價差。','Quotation mismatch, missing file or duplicate. Spread comparison paused.'),{class:'warn'}));
    all=catalog.rows.filter(x=>x.cp===side&&x.underlying===u).map(x=>{
     const source=manifest.sources.find(s=>s.id===x.market.toLowerCase()+'-warrants'),age=taiwanTradingAge(x.date,day());
-    return pair(x,liq?.date===x.date?map.get(x.code):null,day(),source?.status==='ok'&&source.date===x.date&&age!==null&&age>=0&&age<=1);
+    return pair(x,verified&&liq.date===x.date?map.get(x.code):null,day(),source?.status==='ok'&&source.date===x.date&&age!==null&&age>=0&&age<=1);
    });
    sources.querySelector('div')?.remove();
    table(sources,t('依各來源日期，跨日不排名','Source dates, no cross-day ranks'),[t('來源','Source'),t('資料日','Date'),t('頻率','Frequency'),t('狀態','Status')],manifest.sources.map(s=>[s.id,s.date,s.frequency,s.status!=='ok'?s.status:s.region==='TW'&&taiwanTradingAge(s.date,day())===null?'?':isStaleSource(s)?t('待更新','Stale'):'OK']));

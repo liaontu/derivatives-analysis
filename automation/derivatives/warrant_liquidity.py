@@ -67,6 +67,23 @@ def parse_csv(raw,day,issuer):
     return rows
 
 
+class QuotationDateMismatch(ValueError):
+    """Different publication clocks. Retry on the next scheduled run."""
+    def __init__(self, day, dates):
+        self.dates=dates
+        super().__init__('Quotation dates do not align with catalogue '+day+' ('+', '.join(dates)+')')
+
+
+def check_dates(page,day):
+    pairs=re.findall(r"""\bid=["'](LastUpdate1|StarredLastUpdate1)["'][^>]*>\s*(\d{4}-\d{2}-\d{2})\s*<""",page)
+    if len(pairs)!=2 or len(dict(pairs))!=2:
+        raise ValueError('Quotation update markers missing or duplicated')
+    stamps=dict(pairs)
+    dates=[stamps[name] for name in ('LastUpdate1','StarredLastUpdate1')]
+    if dates!=[day,day]:
+        raise QuotationDateMismatch(day,dates)
+
+
 class Client:
     def __init__(self):
         self.op=build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()));self.op.addheaders=[('User-Agent','DerivativeInsight public daily research')]
@@ -89,8 +106,7 @@ class Client:
     def query(self,value,day):
         body=Form(self.page).values|{'BtnQuery':'搜尋','COMPANY':value,'Period':'30','PageSizeSelector':'50'}
         raw,url,_=self.request(URL+'Query.aspx',body);page=raw.decode('utf-8-sig')
-        dates=re.findall(r'id="(?:LastUpdate1|StarredLastUpdate1)"[^>]*>(.*?)<',page)
-        if dates!=[day,day]:raise ValueError('Quotation date differs from catalogue: '+str(dates))
+        check_dates(page,day)
         keys=list(dict.fromkeys(re.findall(r"key: '([A-Z_0-9]+)'",page)))
         raw,_,ctype=self.request(url,Form(page).values|{'BtnCsv':'下載CSV','ExportColumnKeys':','.join(keys)})
         if 'text/csv' not in ctype:raise ValueError('Expected public CSV export')
@@ -108,7 +124,12 @@ def run(output,client=None):
     now=datetime.now(timezone.utc).isoformat(timespec='seconds');cat=c.read(output/'warrants.json')['rows'];days={r['date'] for r in cat}
     if len(days)!=1:raise ValueError('Wait for both warrant markets to have the same date')
     day=days.pop();old=h.read(output/'warrant-liquidity.json',{});client=client or Client()
+    if old.get('date') and old['date']>day:
+        raise ValueError('Older catalogue cannot replace newer quotation data')
+    if len({r['code'] for r in cat})!=len(cat):
+        raise ValueError('Duplicate warrant catalogue identity')
     sources={};errors=[];all_rows=[];values=client.enter()
+    alignment=None
     for value in values:
         issuer=value.strip();key='warrant-liquidity/days/'+day+'/'+issuer+'.json';e={}
         try:
@@ -128,6 +149,9 @@ def run(output,client=None):
         except Exception as exc:
             errors.append({'issuer':issuer,'checkedAt':datetime.now(timezone.utc).isoformat(timespec='seconds'),'error':str(exc)[:400]});print(json.dumps(errors[-1]),flush=True)
             h.save(output/'warrant-liquidity/failures'/(day+'-'+issuer+'.json'),errors[-1])
+            if isinstance(exc,QuotationDateMismatch):
+                alignment={'catalogue':day,'quotation':exc.dates[0],'starred':exc.dates[1]}
+                break
             if isinstance(exc,HTTPError) and exc.code in (401,403,429):break
     bycode={r['code']:r for r in cat};groups=defaultdict(list);unmatched=[];seen=set()
     for row in all_rows:
@@ -136,6 +160,20 @@ def run(output,client=None):
         if not q or row['name']!=q['name'] or row['strike']!=q.get('strike') or row['ratio']!=q.get('ratio'):
             unmatched.append(row['code']);continue
         groups[q['underlying']].append({**row,'underlying':q['underlying'],'underlyingName':q['underlyingName'],'market':q['market'],'cp':q.get('cp'),'expiry':q.get('expiry')})
+    # Keep successful issuer caches for the next scheduled run. Never publish
+    # new mutable shards beneath an index that still points at the old day.
+    matched=sum(map(len,groups.values()))
+    if not matched and not errors:
+        errors.append({'issuer':None,'checkedAt':now,'error':'No verified catalogue matches'})
+    if alignment or (errors and old.get('matched',0)>0 and
+                     (old.get('date')!=day or old['matched']>=matched)):
+        pending=[v.strip() for v in values if v.strip() not in sources]
+        result={**old,'status':'retained' if old.get('matched') else 'unavailable',
+                'error':errors[0]['error'] if not alignment else errors[-1]['error'],
+                'checkedAt':now,'attempt':{'targetDate':day,'alignment':alignment,
+                'pendingIssuers':pending,'verifiedIssuers':len(sources),'errors':errors}}
+        h.save(output/'warrant-liquidity.json',result)
+        return result
     items=[]
     for code,rows in sorted(groups.items()):
         path='warrant-liquidity/stocks/'+code+'.json';doc={'date':day,'rows':rows,'limitations':LIMITS};h.save(output/path,doc)
@@ -173,8 +211,9 @@ def run(output,client=None):
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--data',type=Path,default=Path('data/derivatives'));args=p.parse_args()
     try:
-        result=run(args.data);print(json.dumps(result['summary']));raise SystemExit(0 if result['status']=='ok' else 1)
+        result=run(args.data);print(json.dumps(result.get('attempt') or result['summary']));raise SystemExit(0 if result['status']=='ok' else 1)
     except Exception as exc:
         old=h.read(args.data/'warrant-liquidity.json',{})
-        h.save(args.data/'warrant-liquidity.json',{**old,'status':'retained' if old else 'unavailable','error':str(exc),'checkedAt':datetime.now(timezone.utc).isoformat()})
+        old.pop('attempt',None)
+        h.save(args.data/'warrant-liquidity.json',{**old,'status':'retained' if old.get('matched') else 'unavailable','error':str(exc),'checkedAt':datetime.now(timezone.utc).isoformat()})
         raise

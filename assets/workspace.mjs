@@ -1,6 +1,6 @@
 import {safeCSV} from './review-model.mjs';
 import {esc,fmt,finite,daysUntil,warrantCp,priceStatus} from './model.mjs';
-import {latestModules} from './pipeline-health.mjs';
+import {latestModules,incompleteReceipts,needsReview,quotationMessage} from './pipeline-health.mjs';
 
 const $ = id => document.getElementById(id);
 const safe = v => /^[\w-]{1,24}$/.test(v || '');
@@ -64,7 +64,8 @@ export function coverageBox(stats) {
 export async function healthSummary(load,manifest,historyStatus,scope={}) {
   const [quality,market,branches,series,liquidity] = await Promise.all(['data-quality','check-market','check-branches','check-series-reports','check-liquidity'].map(k=>load(k).catch(()=>null)));
   const receipts = [market,branches,series,liquidity], modules = latestModules(receipts);
-  const issues = Object.entries(modules).filter(([,r])=>r.outcome!=='success'||['partial','retained','unavailable','failure','failed','error'].includes(r.status));
+  const issues = Object.entries(modules).filter(([,r])=>needsReview(r));
+  const missing = incompleteReceipts(receipts);
   const cal = manifest.calendarStatus || {};
   const history = historyStatus || modules.market_history?.status;
   const en=globalThis.insightLanguage?.lang==='en';
@@ -77,12 +78,13 @@ export async function healthSummary(load,manifest,historyStatus,scope={}) {
     [en?'Source checks':'來源校驗', quality?.counts ? fmt(quality.counts.checked||0)+'／'+fmt(quality.sources?.length)+' 通過' : '尚未核對', '#quality',quality?.counts?.checked!==manifest.sources.length],
     [en?'Branch rankings':'分點排行',verified?(en?'Updated':'已更新'):branch?(en?'Incomplete or stale':'部分涵蓋或未更新')+pending:(en?'Unchecked':'待核對'),'#warrant-branches',!verified],
     [en?'Options & futures history':'期權歷史', history==='ok'?(en?'Complete within tracked dates'+period:'追蹤期間日期已齊'+period):history==='partial'?'部分缺日':'待核對','#market-history',history!=='ok'],
-    ['排程結果',receipts.some(r=>!r)?'紀錄未齊':issues.length+' 個步驟待查','#sources',issues.length>0||receipts.some(r=>!r)],
+    [en?'Checks':'排程結果',missing.length?(en?'Missing checks':'紀錄未齊'):issues.length+(en?' to review':' 個步驟待查'),'#sources',issues.length>0||missing.length>0],
     ['交易日曆',cal.status==='verified'?'已核實':cal.status==='retained'?'沿用核實版':'待核實','#sources',cal.status!=='verified']
   ];
   const targets = {branches:['warrant-branches','分點'],warrant_liquidity:['market-completion','報價'],market_history:['market-history','期權歷史']};
   const paths = issues.map(([key])=>targets[key]&&link('#'+targets[key][0],targets[key][1])).filter(Boolean);
   return '<div class="health-bar" aria-label="'+(en?'Data checks':'資料核對')+'">'+parts.map(([label,value,url,bad])=>'<a href="'+url+'" class="'+(bad?'attention':'')+'">'+label+' <b>'+esc(value)+'</b></a>').join('')+'</div>'+
+    (needsReview(modules.warrant_liquidity)?'<p class="notice warning">'+esc(quotationMessage(modules.warrant_liquidity,en))+'</p>':'')+
     (issues.length?'<p class="muted">'+(en?'Source checks do not establish branch coverage or backtest eligibility.':'來源校驗僅核對資料檔，分點完整度與回測資格另行檢查。')+'</p>':'')+
     (paths.length ? '<div class="health-links">待查明細　'+paths.join('　')+'</div>' : '');
 }

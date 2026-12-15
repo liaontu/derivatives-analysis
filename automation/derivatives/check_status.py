@@ -25,7 +25,7 @@ ARTIFACTS = {
     'series': ['warrant-series-reports.json'], 'lab': ['warrant-lab.json'],
     'lab_reports': ['warrant-lab-reports.json'], 'focus': ['warrant-focus.json'], 'spreads': ['warrant-spreads.json'],
 }
-BAD = {'retained', 'unavailable', 'failure', 'error', 'failed'}
+BAD = {'partial', 'retained', 'unavailable', 'failure', 'error', 'failed'}
 
 
 def read(path):
@@ -87,6 +87,12 @@ def record(output, kind, outcomes, run_id, now=None):
                         'dataDate': data_date,
                         'artifacts': artifacts, 'reason': str(reason)[:500] if reason else None,
                         'evidence': data.get('failureEvidence') or data.get('evidencePath') or (data.get('roster') or {}).get('failureEvidence')}
+        if key=='warrant_liquidity' and data.get('attempt') and not good:
+            attempt=data['attempt']
+            modules[key]['alignment']=attempt.get('alignment')
+            modules[key]['targetDate']=attempt.get('targetDate')
+            modules[key]['pendingIssuerCount']=len(attempt.get('pendingIssuers',[]))
+            modules[key]['retainedDate']=data.get('date') if data.get('matched') else None
         prior = previous.get('incident') or {}
         if not good:
             same = prior.get('state') == 'open'

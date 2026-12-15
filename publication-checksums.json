@@ -78,8 +78,8 @@
     },
     {
       "path": "assets/comparison.mjs",
-      "bytes": 31666,
-      "sha256": "f3fb2866e5b50e822c88840dc3dad8cc1fa91004eb6fdacff52415a5f90e0601"
+      "bytes": 35951,
+      "sha256": "fce189fe830325b32a5cf612980d90b82b3132a373f083a5558fa98030b0fcab"
     },
     {
       "path": "assets/cross.en.vtt",
@@ -193,8 +193,8 @@
     },
     {
       "path": "assets/pipeline-health.mjs",
-      "bytes": 5530,
-      "sha256": "2651135ac23a5e96cec3b4741b66537ed549c279cd620acae3e77e33c913f689"
+      "bytes": 7760,
+      "sha256": "f7c3ebed169f3685e6d10dcbe4bef416691e505c21fae2afd97d42fb83977176"
     },
     {
       "path": "assets/release.mjs",
@@ -318,8 +318,8 @@
     },
     {
       "path": "assets/workspace.mjs",
-      "bytes": 19535,
-      "sha256": "b61e3c213649a5c0e516d56cd231c1911fa9699b19db63cb50ccab837e2fdc32"
+      "bytes": 19719,
+      "sha256": "69763fecdfda3df31657824f310f0465420a02260ac7b4d816110d40fbd8afbd"
     },
     {
       "path": "automation/derivatives/backfill_volume_reports.py",
@@ -338,8 +338,8 @@
     },
     {
       "path": "automation/derivatives/check_status.py",
-      "bytes": 8869,
-      "sha256": "f8d59a8a738546cfd17162455cf3454d6a631158c96dee3fd9b9657ee7f70db5"
+      "bytes": 9294,
+      "sha256": "50f439f160d7ef00012b1db57247275373f95c85bf52f7729b3103984bd76371"
     },
     {
       "path": "automation/derivatives/cloud_recovery.py",
@@ -593,8 +593,8 @@
     },
     {
       "path": "automation/derivatives/warrant_liquidity.py",
-      "bytes": 12732,
-      "sha256": "2f0596c76bce09afb1d206e20c712dda50f1800977f21dc2c28360bc4babc3af"
+      "bytes": 14733,
+      "sha256": "189014c90cdd4c8489f514e4309879d279e03cdf0545b36a2ea2d00168c7b966"
     },
     {
       "path": "automation/derivatives/warrant_relationship.py",
