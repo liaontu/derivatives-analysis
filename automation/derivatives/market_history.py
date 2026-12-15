@@ -267,7 +267,18 @@ def download_tw(output, index, client, start, end, max_windows=None):
     windows=0
     for name,(route,extra) in DOWNLOADS.items():
         expected=expected_days(output,name,start,end)
-        missing=[d for d in expected if d not in index['feeds'].get(name,{}) or (name in ('futures','options') and not index['feeds'][name][d].get('sessions',{}).get('盤後'))]
+        entries=index['feeds'].get(name,{})
+        missing=[d for d in expected if d not in entries or (
+            name in ('futures','options') and not entries[d].get('sessions',{}).get('盤後'))]
+        if name in ('futures','options'):
+            # The live API has both sessions, but this reader stores no daily
+            # OHLC in those projections. A matching fetchedAt is not a CSV receipt.
+            paper=read(output/'paper-market.json',{}).get('sessions',[])
+            settled=paper[-1]['date'] if paper else ''
+            pending={d for d in expected if d>settled and
+                     str(entries.get(d,{}).get('evidence',{}).get('url','')).startswith(
+                         'https://openapi.taifex.com.tw/')}
+            missing=sorted(set(missing)|pending)
         live=read(output/(name+'.json'),{})
         latest=live.get('date')
         previous=index['feeds'].get(name,{}).get(latest,{})

@@ -355,7 +355,7 @@ def build(source, target):
             (out/'checks'/(group+'.json')).write_bytes(raw)
         revision = digest(encode(groups))[:16]
         critical = ['assets/desk.css','assets/signal-cost.mjs','assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
-                    'assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs',
+                    'assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs','assets/research-book.mjs',
                     'paper/index.html','paper/daily.mjs','paper/app.mjs','paper/engine/accounting.js','paper/engine/combinations.js']
         manifest = dict(revision=revision, packed=sorted(PACK), groups=groups, commit=os.environ.get('GITHUB_SHA'),
                         entrypoints={p:digest((out/p).read_bytes()) for p in critical})
@@ -364,6 +364,9 @@ def build(source, target):
         (out/'index.html').write_text(html, encoding='utf-8')
         (out/'.nojekyll').touch()
         report.update(revision=revision, siteBytes=sum(p.stat().st_size for p in out.rglob('*') if p.is_file()))
+        report['remainingBytes'] = LIMIT - report['siteBytes']
+        if report['remainingBytes'] < LIMIT // 10:
+            print(f"::warning::Published site capacity remaining {report['remainingBytes']:,} bytes. Preserve the archive and plan a storage migration.")
         if report['siteBytes'] >= LIMIT:
             raise ValueError(report)
         out.rename(target)
