@@ -7,6 +7,7 @@ import json
 import os
 import re
 from pathlib import Path
+from datetime import date
 import shutil
 import subprocess
 import tempfile
@@ -294,12 +295,34 @@ def media_html(path):
     return html.replace('</h1>', '</h1><p>衍生視界收錄的 FlowScope 市場研究專題。圖卡與影片依製作時的行情整理，最新資料請回分析站核對。</p>', 1)
 
 
+# Only ingestion evidence, never consumer datasets, dated reports or media.
+def evidence_only(path):
+    return (path.startswith('market-history/sources/') and path.endswith('.raw.gz')
+            or path.startswith(('research-inputs/', 'stock-institutional-sources/')) and path.endswith('.json.gz'))
+
+
+def evidence_index(source, entries):
+    revision = None
+    if (source/'.git').exists() and entries:
+        revision = subprocess.check_output(['git','rev-parse','HEAD'], cwd=source, text=True).strip()
+        tree = subprocess.check_output(['git','ls-tree','-r',revision,'--','data/derivatives'], cwd=source, text=True)
+        tracked = {line.split('\t',1)[1]:line.split()[2] for line in tree.splitlines()}
+        missing = [p for p, row in entries.items() if tracked.get(p) != row['blob']]
+        if missing:
+            raise ValueError('Ingestion evidence missing from the original revision: '+str(missing[:3]))
+    elif entries and os.environ.get('GITHUB_REPOSITORY') == 'liaontu/derivatives-analysis' and os.environ.get('GITHUB_ACTIONS') and source == Path.cwd().resolve():
+        raise ValueError('Cannot verify original evidence without checkout')
+    prefix = 'https://raw.githubusercontent.com/liaontu/derivatives-analysis/'+revision+'/' if revision else None
+    return dict(commit=revision, base=prefix, files=entries)
+
+
 def build(source, target):
     if target.exists() or target.is_relative_to(source):
         raise ValueError('Specify a new destination outside the input tree')
     data = source/'data/derivatives'
     count = validate_catalog(data)
     hashes = defaultdict(dict)
+    evidence = {}
     report = dict(inputBytes=0, dataBytes=0, warrants=count, packedFiles=0, limitBytes=LIMIT)
     target.parent.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
@@ -317,6 +340,12 @@ def build(source, target):
                 if path.name.endswith('.test.mjs') or path.suffix in ('.tmp','.pyc') or '__pycache__' in path.parts:
                     continue
                 if not path.is_file() or any(part.startswith('.') for part in path.relative_to(source).parts):
+                    continue
+                if path.is_relative_to(data) and evidence_only(path.relative_to(data).as_posix()):
+                    raw = path.read_bytes()
+                    report['inputBytes'] += len(raw)
+                    blob = hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+                    evidence[path.relative_to(source).as_posix()] = dict(sha256=digest(raw), size=len(raw), blob=blob)
                     continue
                 dest = out/path.relative_to(source)
                 dest.parent.mkdir(exist_ok=True, parents=True)
@@ -345,6 +374,10 @@ def build(source, target):
             raw = encode(value)
             (out/'data/derivatives'/(key+'.json')).write_bytes(raw)
             hashes['root'][key] = digest(raw)
+        evidence_raw = encode(evidence_index(source, evidence))
+        (out/'data/derivatives/source-archive.json').write_bytes(evidence_raw)
+        hashes['root']['source-archive'] = digest(evidence_raw)
+        report.update(evidenceFiles=len(evidence), evidenceBytes=sum(i['size'] for i in evidence.values()))
         share_views(out)
         # Small, per-section integrity maps, fetched on demand.
         groups = {}
@@ -356,6 +389,7 @@ def build(source, target):
         revision = digest(encode(groups))[:16]
         critical = ['assets/desk.css','assets/signal-cost.mjs','assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
                     'assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs','assets/research-book.mjs',
+                    'assets/comparison.mjs','assets/study-kit.mjs',
                     'paper/index.html','paper/daily.mjs','paper/app.mjs','paper/engine/accounting.js','paper/engine/combinations.js']
         manifest = dict(revision=revision, packed=sorted(PACK), groups=groups, commit=os.environ.get('GITHUB_SHA'),
                         entrypoints={p:digest((out/p).read_bytes()) for p in critical})
@@ -363,7 +397,25 @@ def build(source, target):
         html = html.replace('<head>', '<head><script type="application/json" id="release-data">'+encode(manifest).decode()+'</script>', 1)
         (out/'index.html').write_text(html, encoding='utf-8')
         (out/'.nojekyll').touch()
-        report.update(revision=revision, siteBytes=sum(p.stat().st_size for p in out.rglob('*') if p.is_file()))
+        sizes, dated = defaultdict(int), defaultdict(int)
+        for item in out.rglob('*'):
+            if not item.is_file():
+                continue
+            name, size = item.relative_to(out).as_posix(), item.stat().st_size
+            group = name.split('/')[2] if name.startswith('data/derivatives/') and name.count('/') >= 3 else name.split('/')[0]
+            sizes[group] += size
+            match = re.search(r'(?<!\d)20\d{2}-\d{2}-\d{2}(?!\d)', name)
+            if match:
+                try:
+                    stamp = date.fromisoformat(match[0])
+                except ValueError:
+                    continue
+                if stamp <= date.today():
+                    dated[match[0]] += size
+        recent = dict(sorted(dated.items())[-7:])
+        peak = max(recent.values(), default=0)
+        report.update(revision=revision, siteBytes=sum(sizes.values()), categoryBytes=sizes,
+                      datedFilesOnly=recent, daysAtPeakDatedVolume=max(0,LIMIT-sum(sizes.values()))//peak if peak else None)
         report['remainingBytes'] = LIMIT - report['siteBytes']
         if report['remainingBytes'] < LIMIT // 10:
             print(f"::warning::Published site capacity remaining {report['remainingBytes']:,} bytes. Preserve the archive and plan a storage migration.")

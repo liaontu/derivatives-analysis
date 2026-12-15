@@ -3,6 +3,16 @@ import { taiwanFreshnessMessage, esc, fmt, finite, warrantCp, daysUntil, toCSV }
 import {loadWarrants} from './catalog.mjs';
 
 export const branchSourceUrl = code => /^\d{5}[0-9A-Z]$/.test(code) ? `https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco_${code}_1.djhtm` : null;
+export function branchState(item,index){
+  if(!item)return 'untracked';
+  if(index?.status==='retained'||item.status==='retained')return 'retained';
+  if(index?.status==='unavailable'||item.status!=='ok'){
+    const reason=index?.progress?.failures?.[item.code]?.failureType;
+    return reason==='AwaitingRankings'?'pending':/schema|column|field/i.test(reason||'')?'schema':'unavailable';
+  }
+  if(!item.date||item.date!==item.quoteDate)return 'different';
+  return item.rankingState==='no_trade'?'noTrade':'current';
+}
 export function filterRankings(rows, query = '', side = '') {
   const q = query.trim().toLowerCase();
   return rows.filter(r => (!side || r.side === side) && (!q || matchesName(r.branchName,q) || `${r.branchCode} ${r.branchName}`.toLowerCase().includes(q)));
@@ -54,14 +64,21 @@ export function createWarrantBranches({ load, table, tr, select, dateTag, signed
         state.route=location.hash;
         state.day=new URLSearchParams(location.hash.split('?')[1]).get('date')||'';
       }
-      const chosen = dates.includes(state.day) ? state.day : dates[0];
+      const condition=branchState(selected,index);
+      const allowed=['current','noTrade'].includes(condition)&&dates.includes(selected.quoteDate);
+      const chosen = dates.includes(state.day) ? state.day : allowed&&!state.day ? selected.quoteDate : '';
+      if(!allowed||!chosen)dates.unshift('');
       const day = payload.history?.find(d => d.date === chosen);
       const rows = filterRankings(day?.rows || [], state.branch);
       exportCode = code; exportDay = chosen;
-      exportRows = rows.map(r => ({ code, name: selected.name, date: chosen, ...r, unit: '張', completeBranchCoverage: '否：買超／賣超各最多15名', source: '富邦證券／嘉實資訊' }));
+      exportRows = rows.map(r => ({ code, name: selected.name, ...r, date: chosen, unit: '張', completeBranchCoverage: '否：買超／賣超各最多15名', source: '富邦證券／嘉實資訊' }));
       const stale = taiwanFreshnessMessage(payload.date);
       const ranking = side => `<section class="panel"><div class="panel-head"><h2>${side === 'buy' ? '買超' : '賣超'}分點排行</h2><span class="tag">最多 15 名 · 張</span></div>${table(['分點 / 排名', '買進', '賣出', '買賣超', '占成交比重'], rows.filter(r => r.side === side).map(r => tr([`${esc(r.branchName)}<small>${esc(r.branchCode)} · #${r.rank}</small>`, fmt(r.buy, 3), fmt(r.sell, 3), signed(r.net), `${fmt(r.share, 2)}%`])))}<p class="note">僅顯示來源排行；未列入不代表交易量為零。數字依來源顯示取整，買進－賣出可能與買賣超差 1 張；排行也可能列出顯示為 0 張的分點。</p></section>`;
-      detail = `<section class="panel"><div class="panel-head"><div><span class="eyebrow">${esc(code)} · ${selected.market === 'TWSE' ? '上市' : '上櫃'} · ${warrantCp(selected.cp)}</span><h2>${esc(selected.name)}</h2></div>${external(code)}</div>${selected.underlying ? `<p><a class="text-link" href="#warrants?underlying=${encodeURIComponent(selected.underlying)}">查看 ${esc(selected.underlyingName || selected.underlying)} 的全部權證 →</a></p>` : ''}<p class="${selected.status !== 'ok' || stale ? 'status-bad' : 'muted'}">${status(selected)}${stale ? ' · '+esc(stale) : ''} · 最近資料 ${esc(payload.date || '尚無資料')}</p><div class="filters compact">${select('wb-day', '資料日期', dates, chosen || '')}<label>搜尋分點名稱或代碼<input id="wb-branch" type="search" value="${esc(state.branch)}" placeholder="例如 元大、9824"></label><button id="wb-branch-apply">篩選分點</button><button id="wb-export" ${rows.length ? '' : 'disabled'}>匯出排行 CSV</button></div><p><a class="text-link" href="#daily-watch?code=${code}">查看每日價格與分點變化 →</a></p><p class="note">每日快照最多累積 30 個資料日。來源是買超／賣超排行，非全部分點；分點買賣超不是投資人的庫存或未平倉部位。</p></section>${day ? `<div class="metrics">${metric('本日列出分點', fmt(day.rows.length), '買超與賣超排行合計 · 非全部')}${metric('排行買進合計', fmt(day.buyTotal, 3), '張 · 僅計列入排行的分點')}${metric('排行賣出合計', fmt(day.sellTotal, 3), '張 · 僅計列入排行的分點')}${metric('同日官方成交量', fmt(day.quoteVolume, 3), '張 · 日期不同不比較')}</div><p class="section-intro">${esc(comparisonLabel(day))}</p><div class="split branch-tables">${ranking('buy')}${ranking('sell')}</div>` : empty('此權證尚未取得分點排行；目前沒有用零值或示範資料替代。')}`;
+      const en=globalThis.insightLanguage?.lang==='en';
+      const reason={pending:['待補同日佐證','Pending evidence'],schema:['上游欄位待核對','Schema change'],unavailable:['來源不可用','Source unavailable'],retained:['保留舊日','Retained'],different:['日期不符','Date mismatch']}[condition];
+      const historical=!allowed||chosen!==selected.quoteDate;
+      const restriction=historical?'<p class="notice warning">'+esc(reason?.[en?1:0]||'')+' · '+(en?'Excluded from same-day ranks. Select a historical date to inspect.':'未納入同日排行，可選歷史日期查閱。')+' '+esc(chosen)+'</p>':'';
+      detail = restriction+`<section class="panel"><div class="panel-head"><div><span class="eyebrow">${esc(code)} · ${selected.market === 'TWSE' ? '上市' : '上櫃'} · ${warrantCp(selected.cp)}</span><h2>${esc(selected.name)}</h2></div>${external(code)}</div>${selected.underlying ? `<p><a class="text-link" href="#warrants?underlying=${encodeURIComponent(selected.underlying)}">查看 ${esc(selected.underlyingName || selected.underlying)} 的全部權證 →</a></p>` : ''}<p class="${selected.status !== 'ok' || stale ? 'status-bad' : 'muted'}">${status(selected)}${stale ? ' · '+esc(stale) : ''} · 最近資料 ${esc(payload.date || '尚無資料')}</p><div class="filters compact">${select('wb-day', '資料日期', dates, chosen || '')}<label>搜尋分點名稱或代碼<input id="wb-branch" type="search" value="${esc(state.branch)}" placeholder="例如 元大、9824"></label><button id="wb-branch-apply">篩選分點</button><button id="wb-export" ${rows.length ? '' : 'disabled'}>匯出排行 CSV</button></div><p><a class="text-link" href="#daily-watch?code=${code}">查看每日價格與分點變化 →</a></p><p class="note">每日快照最多累積 30 個資料日。來源是買超／賣超排行，非全部分點；分點買賣超不是投資人的庫存或未平倉部位。</p></section>${day ? `<div class="metrics">${metric('本日列出分點', fmt(day.rows.length), '買超與賣超排行合計 · 非全部')}${metric('排行買進合計', fmt(day.buyTotal, 3), '張 · 僅計列入排行的分點')}${metric('排行賣出合計', fmt(day.sellTotal, 3), '張 · 僅計列入排行的分點')}${metric('同日官方成交量', fmt(day.quoteVolume, 3), '張 · 日期不同不比較')}</div><p class="section-intro">${esc(comparisonLabel(day))}</p><div class="split branch-tables">${ranking('buy')}${ranking('sell')}</div>` : empty('此權證尚未取得分點排行；目前沒有用零值或示範資料替代。')}`;
     } else if (code) {
       const catalog = await loadWarrants(load, {code});
       const warrant = catalog.rows.find(r => r.code === code);
