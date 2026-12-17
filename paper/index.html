@@ -37,7 +37,25 @@
           <label><span id="quantity-label">口數</span><input id="qty" type="number" value="1" min="1" step="1" required inputmode="numeric"></label></div>
         <div class="grid"><label>委託方式<select id="type"><option value="market">市價</option><option value="limit">限價</option></select></label>
           <label id="limit-field" hidden><span id="limit-label">限價（點）</span><input id="limit" type="number" min="0.01" step="any" inputmode="decimal"></label></div>
-        <p id="cost-preview" role="status"></p><p>次一交易日起，市價用開盤價，限價若開盤已符合就用開盤價，否則觸及限價時按限價模擬。每日帳戶缺開盤價、零量或停牌不成交。未達限價的有效行情累計 5 期後失效。日線無法還原排隊、深度或部分成交。</p><button class="primary">送出模擬委託</button>
+        <details id="budget-box" translate="no">
+          <summary id="budget-title">用預算反算數量</summary>
+          <div class="budget-line">
+            <label><span id="budget-label">本筆預算（NT$）</span><input id="budget" type="text" maxlength="22" inputmode="decimal" autocomplete="off" aria-describedby="budget-result"></label>
+            <button type="button" id="apply-budget" disabled>帶入數量</button>
+          </div>
+          <p id="budget-result" role="status"></p>
+        </details>
+        <section id="cost-preview" aria-label="下單試算" translate="no" aria-busy="false" hidden>
+          <div class="estimate-head"><b id="estimate-title">下單試算</b><span id="estimate-basis"></span></div>
+          <div id="estimate-summary" aria-live="polite" aria-atomic="true"></div>
+          <p id="estimate-warning" role="status" hidden></p>
+          <details id="estimate-details"><summary id="estimate-more">費稅與資金明細</summary><dl id="estimate-lines"></dl></details>
+          <p id="estimate-note"></p>
+        </section>
+        <p id="estimate-error" role="status" hidden></p>
+        <p id="estimate-locked" role="status" hidden></p>
+        <button class="primary" type="submit" id="submit-order" disabled>送出模擬委託</button>
+        <p class="fill-info">次一交易日起，市價用開盤價，限價若開盤已符合就用開盤價，否則觸及限價時按限價模擬。每日帳戶缺開盤價、零量或停牌不成交。未達限價的有效行情累計 5 期後失效。日線無法還原排隊、深度或部分成交。</p>
       </fieldset></form>
     </section>
     <section id="records" aria-label="委託紀錄" hidden><article><h2>委託紀錄</h2><div id="orders"></div></article><details id="practice-log" class="help"><summary>帳務核對與練習日誌</summary><div></div></details></section>

@@ -415,7 +415,8 @@ def build(source, target):
         critical = ['assets/desk.css','assets/signal-cost.mjs','assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
                     'assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs','assets/research-book.mjs',
                     'assets/comparison.mjs','assets/study-kit.mjs',
-                    'paper/index.html','paper/daily.mjs','paper/app.mjs','paper/engine/accounting.js','paper/engine/combinations.js']
+                    'paper/index.html','paper/daily.mjs','paper/app.mjs','paper/paper.css','paper/sw.js',
+                    'paper/engine/accounting.js','paper/engine/combinations.js','paper/engine/ticket.js']
         manifest = dict(revision=revision, packed=sorted(PACK), groups=groups, commit=os.environ.get('GITHUB_SHA'),
                         entrypoints={p:digest((out/p).read_bytes()) for p in critical})
         html = (source/'index.html').read_text(encoding='utf-8')

@@ -5,6 +5,7 @@ import {cloudRequest, exportJournal} from './cloud.mjs';
 import {archiveFile} from './warrants.mjs';
 import {cancelOrder, summary} from './engine/engine.js';
 import {sumMoney} from './engine/money.js';
+import {estimateTicket, quantityForBudget} from './engine/ticket.js';
 
 const $ = id => document.getElementById(id);
 const fmt = value => value.toLocaleString('zh-TW', {maximumFractionDigits: 2});
@@ -66,22 +67,142 @@ function entry(name, description, value, extra) {
   row.append(left, right);
   return row;
 }
+const ticketText = (zh,en) => globalThis.insightLanguage?.lang==='en' ? en : zh;
+const twd = amount => 'NT$' + fmt(amount);
+function ticketSpec() {
+  return {side:$('side').value, qty:Number($('qty').value), type:$('type').value, limitPrice:$('limit').value};
+}
+function lockedForTrade() {
+  return busy || !market || !record || (cloud && !cloudReady) ||
+    (daily ? (!online || !market.canOrder()) : !market.nextDate(record.account));
+}
+function budgetPreview(t, row) {
+  const tr = ticketText, button=$('apply-budget'), input=$('budget'), output=$('budget-result');
+  $('budget-title').textContent=tr('用預算反算數量','Size by budget');
+  $('budget-label').textContent=tr('本筆預算（NT$）','Order budget (NT$)');
+  button.textContent=tr('帶入數量','Use quantity');
+  button.disabled=true;
+  delete button.dataset.qty;
+  if (!t || t.closing) {
+    output.textContent=tr('只適用於單純新開倉，請先確認委託條件。','Available for opening trades only. Check your order inputs.');
+    return;
+  }
+  const amount=input.value.trim().normalize('NFKC');
+  if (!amount || !/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(amount) || !(Number(amount.replaceAll(',',''))>0)) {
+    output.textContent=amount?tr('請輸入大於零的預算，最多兩位小數。','Enter a positive budget with up to two decimal places.'):
+      tr('含本次費稅，以可用資金為上限。帶入數量後仍須自行送出。','Includes entry costs, capped at available cash. Review the order before submitting.');
+    return;
+  }
+  const n=quantityForBudget(t, Number(amount.replaceAll(',','')), row, rules);
+  const unit=t.kind==='warrants'?tr(' 張',' lots'):tr(' 口',' contracts');
+  output.textContent=n?tr('含費稅最多可下 ','Maximum incl. fees and tax: ')+fmt(n)+unit+tr('，不超過可用資金。',' within available cash.'):
+    tr('預算或可用資金不足以交易一個單位。','Budget or available cash is too low for one unit.');
+  if(n){ button.dataset.qty=String(n); button.disabled=false; }
+}
+function displayEstimate(t, spec) {
+  const tr=ticketText, buy=t.side==='buy', warrant=t.kind==='warrants';
+  const unit=warrant?tr(' 元',' TWD'):tr(' 點',' pts');
+  const price=n=>fmt(n)+unit;
+  const target=(value,long)=>value==null?tr('無可用報價','No valid price'):(long?'≥ ':'≤ ')+price(value);
+  const summaryBox=$('estimate-summary');
+  summaryBox.replaceChildren();
+  const metric=(title,value,hint)=>{
+    const block=node('div','','estimate-metric');
+    block.append(node('span',title),node('strong',value),node('small',hint));
+    summaryBox.append(block);
+  };
+  $('estimate-title').textContent=tr('下單試算','Order estimate');
+  $('cost-preview').setAttribute('aria-label',$('estimate-title').textContent);
+  $('estimate-basis').textContent=t.date+' · '+(spec.type==='limit'?tr('限價 ','Limit '):tr('參考價 ','Reference '))+price(t.price);
+  const rows=[[t.margin?tr('契約名目價值','Notional value'):warrant?tr('權證成交金額','Warrant value'):tr('權利金總額','Premium value'),twd(t.gross)]];
+  if(t.margin && t.opening) rows.push([tr('新倉保證金','Initial margin on new lots'),twd(t.initialMargin)]);
+  if(t.margin && t.closing) rows.push([tr('保證金變動','Margin change'),signed(t.marginChange)+' TWD']);
+  rows.push([tr('本次手續費','Commission'),twd(t.commission)],[tr('本次交易稅','Transaction tax'),twd(t.tax)]);
+  const unitCount=fmt(t.qty)+(warrant?tr(' 張',' lots'):tr(' 口',' contracts'));
+  let hint=unitCount+' · '+tr('含費稅 ','incl. fees and tax ')+twd(t.fees);
+  if(t.margin&&t.opening&&t.closing)hint=tr('先平倉 ','Close ')+t.closing+tr(' 口，再反向開倉 ',' then reverse ')+t.opening+tr(' 口',' contracts');
+  if(!t.margin && !buy){
+    metric(t.cashChange>=0?tr('預估實收','Estimated proceeds'):tr('預估需補付','Estimated debit'),twd(Math.abs(t.cashChange)),hint);
+  }else if(t.margin&&t.closing&&!t.opening){
+    metric(tr('平倉後可用資金','Available after close'),twd(t.afterFill),hint);
+  }else{
+    metric(t.margin?tr('預估需預留','Cash to reserve'):tr('預估需支付','Estimated debit'),twd(t.reserved),hint);
+  }
+  if(t.open){
+    const x=t.open, long=x.direction>0;
+    const change=x.target==null?tr('費用高於可回收金額','Costs exceed potential proceeds'):
+      tr('較試算價 ','From estimate ')+signed(x.change)+unit+' ('+signed(x.percent)+'%)';
+    metric(long?tr('本筆回本賣價','Break-even sell price'):tr('本筆回本買回價','Break-even buyback'),target(x.target,long),change);
+    if(t.combined){
+      const size=fmt(t.combined.qty)+(warrant?tr(' 張',' lots'):tr(' 口',' contracts'));
+      metric(tr('加碼後整體回本價','Combined break-even'),target(t.combined.target,long),
+        tr('含原持倉共 ','Total including current holdings: ')+size+tr('，假設一筆平倉，不含其他掛單。',' in one exit, excluding other orders.'));
+    }
+    if(x.exitFee!=null)rows.push([tr('新倉回本時的出場費稅','Exit charges at break-even'),twd(x.exitFee)]);
+  }
+  if(t.closing){
+    const long=!buy;
+    const outcome=t.close?tr('預估淨損益 ','Estimated net P&L ')+signed(t.close.pnl)+' TWD':tr('缺少原始開倉費用','Entry costs unavailable');
+    metric(long?tr('平倉回本賣價','Break-even sell price'):tr('平倉回本買回價','Break-even buyback'),t.close?target(t.close.target,long):'—',outcome);
+    if(t.close)rows.push([tr('平倉部位原始費稅','Allocated entry charges'),twd(t.close.entryFee)]);
+  }
+  rows.push([tr('送單預留','Order reserve'),twd(t.reserved)],[tr('預留後可用','Available after reserve'),twd(t.afterReserve)],
+    [tr('成交後可用','Available after fill'),twd(t.afterFill)]);
+  $('estimate-more').textContent=tr('費稅與資金明細','Fees and funds');
+  details('estimate-lines',rows);
+  $('estimate-warning').hidden=!t.shortage;
+  $('estimate-warning').textContent=t.shortage?tr('可用資金尚差 ','Cash shortfall ')+twd(t.shortage)+tr('，請調整數量。','. Adjust quantity.'):'';
+  const basis=t.opening?tr('本筆回本價按新倉一次平倉估計。','Order break-even assumes a single exit for new lots. '):tr('依本次平倉批次的原始成本計算。','Based on the lots being closed. ');
+  const what=t.margin?tr('保證金不計入損益。','Margin is excluded from profit and loss. '):
+    tr('回本價指商品本身到期前的交易價格。','Break-even uses the instrument’s traded price before expiry. ');
+  $('estimate-note').textContent=basis+what+tr('含雙邊費稅，依報價單位取整。實際以撮合價重算。','Includes both sides’ costs, rounded to a valid tick. Actual fills may differ.');
+}
 function previewTicket(){
-  const target=$('cost-preview');
-  if (!target || !record || !market) return;
-  if ($('fields').disabled) {target.textContent='目前暫停委託。';return;}
-  const account=structuredClone(record.account);
-  try {
-    const order=market.order(account,$('product').value,{side:$('side').value,qty:Number($('qty').value),type:$('type').value,limitPrice:$('limit').value});
-    const preview=order.preview;
-    target.textContent=preview?'依 '+preview.date+' 行情試算 · 費稅 NT$'+fmt(preview.fees)+' · 預留 NT$'+fmt(order.reservation.cash)+' · 預留後可用 NT$'+fmt(summary(account).availableCash)+'。實際以撮合價重算。':'尚無試算資料';
-  }catch(error){target.textContent=error.message;}
+  const panel=$('cost-preview'), error=$('estimate-error'), submit=$('submit-order');
+  if(!panel || !record || !market) return;
+  const locked=lockedForTrade();
+  submit.disabled=true;
+  $('estimate-locked').hidden=!locked || busy;
+  $('estimate-locked').textContent=ticketText('目前僅供試算，暫停送出委託。','Estimates only. Order entry is closed.');
+  error.hidden=true; error.textContent='';
+  try{
+    const key=$('product').value, spec=ticketSpec();
+    const instrument=market.orderInstrument?.(key) ?? market.contracts.find(c=>c.key===key);
+    if(!instrument)throw new Error(ticketText('請選擇商品。','Select a product.'));
+    if(!Number.isSafeInteger(spec.qty)||spec.qty<1)throw new Error(ticketText('請輸入正整數數量。','Enter a positive whole quantity.'));
+    if(spec.type==='limit'&&(!Number.isFinite(Number(spec.limitPrice))||Number(spec.limitPrice)<0.01))
+      throw new Error(ticketText('請輸入有效的限價。','Enter a valid limit price.'));
+    const snap=market.snapshot(record.account.lastProcessed);
+    const t=estimateTicket(record.account,{...spec,instrument,label:instrument.name},snap,rules);
+    displayEstimate(t,spec);
+    budgetPreview(t,instrument);
+    panel.hidden=false;
+    submit.disabled=locked || t.shortage>0;
+  }catch(e){
+    panel.hidden=true;
+    $('estimate-summary').replaceChildren();
+    $('estimate-lines').replaceChildren();
+    budgetPreview(null);
+    error.hidden=false; error.textContent=e.message;
+  }
 }
 $('ticket').addEventListener('input',previewTicket);
+$('ticket').addEventListener('change',previewTicket);
+$('apply-budget').addEventListener('click',()=>{
+  previewTicket();
+  if($('apply-budget').disabled)return;
+  $('qty').value=$('apply-budget').dataset.qty;
+  previewTicket();
+  $('qty').focus();
+});
+$('budget').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){e.preventDefault();$('apply-budget').click();}
+});
 function renderQuote() {
   previewTicket();
   if (!record || !market) return;
   const c = market.contracts.find(item => item.key === $('product').value);
+  $('selection-date').hidden = !daily || c?.contract!=='TXO';
   if (!c) { $('quote').textContent = '暫無可交易商品。'; return; }
   const row = daily ? c : market.snapshot(record.account.lastProcessed).classes[c.class].rows[c.key];
   $('quantity-label').textContent = quantityUnit(c) + '數';
@@ -126,7 +247,8 @@ function render() {
   }));
   if (!a.orders.length) $('orders').append(node('p', '尚無委託。', 'muted'));
   const ended = !daily && !market.nextDate(a);
-  $('fields').disabled = busy || ended || (cloud && !cloudReady) || (daily && (!online || !market.canOrder()));
+  // The calculator remains usable on a closed market. Only submission needs a live session.
+  $('fields').disabled = busy || !market;
   $('import-account').hidden = !daily || (cloud ? !cloudReady : !online) || a.commands.length > 0;
   if ($('migration-help')) $('migration-help').hidden = $('import-account').hidden;
   $('advance').disabled = busy || ended;
@@ -172,7 +294,7 @@ function products() {
   const selection = $('selection-date');
   if (selection && daily) {
     const options = market.contracts.filter(r=>r.contract==='TXO');
-    selection.hidden = !options.length;
+    selection.hidden = true;
     selection.textContent = market.latest+' 一般盤選樣，共 '+new Set(options.map(r=>r.month)).size+' 個月份、'+options.length+' 份臺指選擇權。每月買、賣權各最多四檔，保留原履約價，新檔依微臺近月結算價就近選取。以月份、履約價與權別區分，無成交不撮合。';
   }
   if (market.contracts.some(c => c.key === previous)) $('product').value = previous;
@@ -348,8 +470,10 @@ $('type').addEventListener('change', () => {
 });
 $('ticket').addEventListener('submit', event => {
   event.preventDefault();
+  previewTicket();
+  if ($('submit-order').disabled || lockedForTrade()) return;
   const key = $('product').value;
-  const spec = {side: $('side').value, qty: Number($('qty').value), type: $('type').value, limitPrice: $('limit').value};
+  const spec = ticketSpec();
   tradeAction(a => {
     const o = market.order(a, key, spec);
     return '已保存委託 ' + o.id + (daily ? '。等待 ' + market.nextSession + ' 的官方盤後資料撮合。' : '。按「下一交易日」檢查成交。');
@@ -518,4 +642,4 @@ function practiceReview(a,s) {
   };
   box.append(download);
 }
-window.addEventListener('insight-language',()=>{if(record?.account)practiceReview(record.account,summary(record.account))});
+window.addEventListener('insight-language',()=>{if(record?.account){practiceReview(record.account,summary(record.account));previewTicket()}});

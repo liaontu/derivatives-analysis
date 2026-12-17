@@ -78,14 +78,17 @@ export function dailyMarket(data, rules) {
     }
   }
   function canOrder(now = Date.now()) { return calendarOK && now < cutoff; }
-  function order(account, key, spec, now = Date.now()) {
-    if (account.lastProcessed !== latest.date || !canOrder(now)) throw new Error('下一個交易時段已開盤，請等盤後行情發布再委託。');
+  function orderInstrument(key) {
     const instrument = contracts.find(c => c.key === key);
     if (!instrument) throw new Error('此契約已結束交易，請重新選擇。');
-    const identity = instrument.paperBook && !legacyIssue(instrument) ? {...instrument,paperExpiry:instrument.expiry} : instrument;
-    return placeOrder(account, {...spec, instrument:identity, label:instrument.name}, snapshot(latest.date), rules);
+    return instrument.paperBook && !legacyIssue(instrument) ? {...instrument,paperExpiry:instrument.expiry} : instrument;
   }
-  return {calendarLabel, calendarOK, latest:latest.date, nextSession:latest.nextSession, warrantBook:latest.warrantBook, contracts, snapshot, settle, canOrder, newAccount, order};
+  function order(account, key, spec, now = Date.now()) {
+    if (account.lastProcessed !== latest.date || !canOrder(now)) throw new Error('下一個交易時段已開盤，請等盤後行情發布再委託。');
+    const instrument = orderInstrument(key);
+    return placeOrder(account, {...spec, instrument, label:instrument.name}, snapshot(latest.date), rules);
+  }
+  return {calendarLabel, calendarOK, latest:latest.date, nextSession:latest.nextSession, warrantBook:latest.warrantBook, contracts, snapshot, settle, canOrder, newAccount, order, orderInstrument};
 }
 
 // Recreate the ledger from validated commands. Never accept balances or fills

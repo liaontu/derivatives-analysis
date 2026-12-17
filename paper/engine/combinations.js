@@ -193,7 +193,7 @@ function quoteCheck(snapshot, leg, row, date, opening, preview) {
   return null;
 }
 
-export function planComboFill(account, order, snapshot, cfg, {preview = false} = {}) {
+export function planComboFill(account, order, snapshot, cfg, {preview = false, inspectFunds = false} = {}) {
   const candidate = clone(account), fills = [];
   const date = snapshot.date;
   if (preview && date !== account.lastProcessed) throw new Error('請先同步帳戶再取得同日預估');
@@ -213,7 +213,7 @@ export function planComboFill(account, order, snapshot, cfg, {preview = false} =
     const wait = quoteCheck(snapshot, leg, row, date, opening > 0, preview);
     if (wait) return {wait:`${leg.label}：${wait}`};
     let price;
-    if (preview && row.paperDaily && order.type==='limit') {
+    if (preview && order.type==='limit' && order.kind==='single') {
       price=n(order.limitPrice);
     } else if (preview && row.paperBook) {
       price = order.type === 'limit' ? n(order.limitPrice) :
@@ -248,13 +248,13 @@ export function planComboFill(account, order, snapshot, cfg, {preview = false} =
       fill.realized = sumMoney([fill.realized, closeLot(candidate, lot, allocation.qty, fill.price, date, feeParts[index], order.id)]);
       updateMargin(lot, fill.price, fill.row);
     });
-    if (fill.opening) openLot(candidate, order, {...fill.leg, qty:fill.opening}, fill.row, fill.price, date, feeParts.at(-1));
+    if (fill.opening) fill.openMargin = openLot(candidate, order, {...fill.leg, qty:fill.opening}, fill.row, fill.price, date, feeParts.at(-1)).initialMargin;
   }
   rebuildPositions(candidate);
   const before = accountSummary(account), after = accountSummary(candidate);
   const cashRequired = Math.max(0, sumMoney([account.cash, -candidate.cash, after.initialMargin, -before.initialMargin]));
   const availableAfter = sumMoney([candidate.cash, -after.initialMargin, -otherReservations(account,order.id)]);
-  if (increasing && availableAfter < 0) return {rejection:'可用資金不足（含全部腿價金、費稅、原始保證金與其他掛單預留）', cashRequired, availableAfter};
+  if (increasing && availableAfter < 0 && !(preview && inspectFunds)) return {rejection:'可用資金不足（含全部腿價金、費稅、原始保證金與其他掛單預留）', cashRequired, availableAfter};
   const budget = account.combinations[order.comboId]?.budget ?? order.comboDefinition?.budget;
   const comboMargin = sumMoney(activeLots(candidate,order.comboId).map(l => l.initialMargin));
   const comboCost = sumMoney(activeLots(candidate,order.comboId).filter(l => RULES[l.instrument.class].cashFlow === 'cash').map(l => l.remainingBasis));
@@ -292,17 +292,29 @@ export function placeComboOrder(account, spec, snapshot, cfg) {
   const order = makeOrder(account,spec);
   return commitOrder(account,order,snapshot,cfg);
 }
-export function placeSingleOrder(account, spec, snapshot, cfg) {
-  const candidate = clone(account), inst = instrument(spec.instrument), qty = positiveInteger(spec.qty,'數量');
+function singleDraft(candidate, spec, cfg) {
+  const inst = instrument(spec.instrument), qty = positiveInteger(spec.qty,'數量');
   if (!['buy','sell'].includes(spec.side) || !['market','limit'].includes(spec.type || 'market')) throw new Error('委託方向或類型無效');
   if (spec.type === 'limit' && !(n(spec.limitPrice) > 0)) throw new Error('限價必須大於零');
   const combo = singleCombination(candidate,inst,spec.label);
   const order = {id:`o${candidate.seq+1}`, kind:'single', comboId:combo.id, comboDefinition:clone(combo), cycleId:combo.cycleId,
     instrument:inst, side:spec.side, qty, type:spec.type || 'market', limitPrice:spec.type === 'limit' ? Number(spec.limitPrice) : null,
-    label:spec.label || inst.key, units:qty, action:'auto', status:'pending', createdAfter:account.lastProcessed,
+    label:spec.label || inst.key, units:qty, action:'auto', status:'pending', createdAfter:candidate.lastProcessed,
     createdAt:new Date().toISOString(), daysPending:0, fill:null, validEligibleDays:cfg?.fill?.expire_after_days || 5,
     executionModel:'legacy_single_v2', reservation:{cash:0,allocations:[]},
     legs:[{legId:combo.legs[0].legId, instrument:inst, label:spec.label || inst.key, side:spec.side, ratio:1, qty, positionEffect:'auto'}]};
+  return order;
+}
+export function inspectSingleOrder(account, spec, snapshot, cfg) {
+  // singleCombination may register a new definition. Never register it on the live account.
+  const candidate = {...account, combinations:{...account.combinations}};
+  const order = singleDraft(candidate, spec, cfg);
+  const plan = planComboFill(candidate, order, snapshot, cfg, {preview:true, inspectFunds:true});
+  if (plan.wait || plan.rejection) throw new Error(plan.wait || plan.rejection);
+  return plan;
+}
+export function placeSingleOrder(account, spec, snapshot, cfg) {
+  const candidate = clone(account), order = singleDraft(candidate, spec, cfg);
   if (!snapshot) throw new Error('新版單筆委託需要最新快照');
   commitOrder(candidate,order,snapshot,cfg); Object.assign(account,candidate);
   return account.orders.at(-1);
