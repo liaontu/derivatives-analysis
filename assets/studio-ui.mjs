@@ -1,4 +1,5 @@
 // Public research tools. Keep private selections and practice ledgers on this device.
+import {attachHub,xmlBook} from './hub.mjs';
 export const tr=(zh,en)=>document.documentElement.lang.startsWith('en')?en:zh;
 export const num=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:d}):'—';
 export const pct=v=>Number.isFinite(v)?num(v)+'%':'—';
@@ -43,6 +44,12 @@ export function table(p,heads,body){
   }
  }
  wrap.append(t);p.append(wrap);
+ if(body.length){
+  const a=el('details',null,{class:'rs-export'});a.append(el('summary',tr('匯出可見列','Export visible rows')));p.append(a);
+  const get=()=>[...t.rows].map(r=>[...r.cells].map(c=>c.textContent));
+  button(a,'CSV',()=>csv('research',get()));
+  button(a,'Excel XML',()=>download('research.xml','application/xml',xmlBook(get())));
+ }
  if(!body.length)p.append(el('p',tr('目前沒有符合條件的資料。','No matching records.')));
  return wrap;
 }
@@ -73,7 +80,18 @@ export function graph(p,values,label){
  const path=(d,color,w)=>{const x=document.createElementNS(ns,'path');x.setAttribute('d',d);x.setAttribute('fill','none');x.setAttribute('stroke',color);x.setAttribute('stroke-width',w);svg.append(x)};
  path('M 8 '+y(0)+' H712','#9aaba6',1);
  path(values.map((v,i)=>Number.isFinite(v)?(Number.isFinite(values[i-1])?'L':'M')+(8+i*704/(values.length-1))+' '+y(v):'').join(' '),'currentColor',2.75);
- p.append(svg,el('small',label+' · '+num(lo)+' – '+num(hi)));
+ const hint=el('small',label+' · '+num(lo)+' – '+num(hi));
+ p.append(svg,hint);
+ const cursor=document.createElementNS(ns,'path');cursor.setAttribute('stroke','currentColor');cursor.setAttribute('stroke-dasharray','4 3');svg.append(cursor);
+ let pos=0;svg.setAttribute('tabindex','0');svg.setAttribute('role','slider');svg.setAttribute('aria-valuemin','1');svg.setAttribute('aria-valuemax',values.length);
+ function move(index){
+  pos=Math.max(0,Math.min(values.length-1,Math.round(index)));
+  hint.textContent=label+' · '+(pos+1)+' / '+values.length+' · '+num(values[pos],4);
+  cursor.setAttribute('d','M '+(8+pos*704/(values.length-1))+' 7 V138');svg.setAttribute('aria-valuenow',pos+1);svg.setAttribute('aria-valuetext',hint.textContent);
+ }
+ move(values.length-1);
+ svg.onpointermove=svg.onpointerdown=e=>{const a=svg.getScreenCTM();if(a)move((new DOMPoint(e.clientX,e.clientY).matrixTransform(a.inverse()).x-8)*(values.length-1)/704)};
+ svg.onkeydown=e=>{const to={ArrowLeft:pos-1,ArrowRight:pos+1,Home:0,End:values.length-1};if(Object.hasOwn(to,e.key)){e.preventDefault();move(to[e.key])}};
 }
 export function metrics(site,event){
  const key='studio-activity-'+site;
@@ -119,12 +137,14 @@ export function mount(site,anchor,title,views){
   if(!dialog.open)dialog.showModal();
   const seq=++revision;
   for(const [j,b] of [...nav.children].entries())b.setAttribute('aria-pressed',String(i===j));
-  const page=el('div');content.replaceChildren(page);dialog.scrollTop=0;
+  nav.children[i]?.scrollIntoView({block:'nearest',inline:'nearest'});
+  const page=el('div');content.replaceChildren(page);dialog.scrollTop=0;content.scrollTop=0;
   const loading=el('p',tr('正在核對資料…','Checking inputs…'),{role:'status'});page.append(loading);
   try{await views[i][1](page,()=>seq===revision);loading.remove()}
   catch(e){loading.textContent=tr('資料不齊或版本已變更。請重新讀取，缺值不會推算。','Inputs unavailable or version changed. Reload to retry.');button(page,tr('再試一次','Retry'),()=>open(i));console.warn('Research panel',e.name)}
  };
  dialog.onclose=()=>revision++;
+ attachHub({site,bar,top,views,open,dialog,el,button,row,box,field,select,table,download,read,save,tr,day,activity,metrics});
  for(const [i,[name]] of views.entries()){
   button(nav,name,()=>open(i));
   if(i<4||i===6)button(bar,name,()=>open(i));

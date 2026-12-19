@@ -8,7 +8,7 @@ const options=a=>a.map(v=>[String(v),String(v)]);
 const f=(p,s,v,min=-1e10,max=1e10,step='any')=>field(p,s,v,{type:'number',min,max,step});
 const val=n=>n.validity.valid&&n.value!==''?n.valueAsNumber:NaN;
 const money=x=>num(x,2);
-function controls(parent,list){
+export function controls(parent,list){
  const r=row(parent),fields={};
  for(const [k,label,v,min,max,step] of list)fields[k]=f(r,label,v,min,max,step);
  return ()=>Object.fromEntries(Object.entries(fields).map(([k,n])=>{
@@ -16,12 +16,12 @@ function controls(parent,list){
   return [k,val(n)];
  }));
 }
-function plot(p,h,body,name){
+export function plot(p,h,body,name){
  table(p,h,body.slice(0,180));
  if(body.length>180)p.append(el('small',t('畫面列出前 180 筆，匯出可看全部。','First 180 shown. Export for all rows.')));
  if(body.length)button(p,t('下載明細','Download')+' · '+name,()=>csv(name,[h,...body]));
 }
-function sheet(parent,title,text){
+export function sheet(parent,title,text){
  const label=el('label',title),area=el('textarea',null,{rows:5,spellcheck:false,'aria-label':title});
  area.style.cssText='display:block;width:100%;min-height:112px;font:14px/1.6 monospace;white-space:pre;overflow:auto';
  area.value=text;label.append(area);parent.append(label);
@@ -32,7 +32,7 @@ function sheet(parent,title,text){
  };
  button(parent,t('下載輸入範本','Download template'),()=>download('input.csv','text/csv;charset=UTF-8','\uFEFF'+text));return area;
 }
-function runner(p,fn,name=t('重新計算','Calculate'),initial=true){
+export function runner(p,fn,name=t('重新計算','Calculate'),initial=true){
  const controls=row(p),out=el('div');p.append(out);let seq=0;
  const clear=()=>{seq++;out.replaceChildren(el('small',t('輸入已變更，請重新計算。','Inputs changed. Recalculate.')))};
  p.addEventListener('input',e=>{if(!out.contains(e.target))clear()});
@@ -59,6 +59,7 @@ function pricing(p){
   ].map(([k,v,q,d])=>[k,num(v,6),q,num(d,6)]),'pricing');
   out.append(el('p',t('Black-76 採獨立期貨價。其餘模型採現貨。Heston 使用截斷歐拉離散，未自動校準，誤差帶只反映抽樣不確定性。','Black-76 uses the futures price. Heston uses full truncation Euler with uncalibrated inputs. Bands reflect sampling only.')+' MC steps '+m.steps));
   button(out,t('保存參數與結果','Export run'),()=>download('pricing.json','application/json',JSON.stringify({version:1,x,m})));
+  link(out,t('下載 Python 定價驗算程式','Python cross-check'),'assets/model-audit.py.txt');
  });
  const c=box(p,t('調整前後契約核對','Contract adjustment'),t('輸入公告的新舊乘數與履約價，核對單口到期現金流。正式結算依交易所公告。','Confirm multipliers and strikes against the official notice. Illustrative cash settlement.'));
  const inputs=controls(c,[['k1',t('舊履約','Old K'),100,0],['k2',t('新履約','New K'),50,0],['m1',t('舊乘數','Old size'),100,1],['m2',t('新乘數','New size'),200,1],['s1',t('調整前結算價','Old settle'),110,0],['s2',t('調整後結算價','New settle'),55,0],['cash',t('現金補償','Adjustment'),0]]);

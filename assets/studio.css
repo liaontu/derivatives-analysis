@@ -42,3 +42,17 @@
 .rs-dialog .rs-grid table td div{display:flex;align-items:center;gap:.35rem}
 .rs-dialog .rs-grid table td div button{min-width:42px;justify-content:center}
 .rs-dialog [role=status]{min-height:1.4em}
+.rs-dialog details.rs-export{font-size:.85rem;opacity:.92;margin:.45rem 0 .85rem}
+.rs-dialog .rs-export summary{cursor:pointer;width:fit-content}
+.rs-dialog svg[role=slider]{width:100%;max-height:245px;cursor:crosshair;touch-action:pan-y}
+.rs-dialog svg[role=slider]:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+.rs-dialog textarea{max-width:100%;box-sizing:border-box;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:.6rem;padding:.65rem}
+.rs-dialog header h2{flex:1;overflow-wrap:anywhere;min-width:0}
+@media print{
+ body:has(.rs-dialog[open])>*:not(.rs-dialog){display:none!important}
+ body:has(.rs-dialog[open]),.rs-dialog[open],.rs-dialog .rs-grid,.rs-dialog .rs-body{position:static!important;max-height:none!important;height:auto!important;width:auto!important;overflow:visible!important;color:#111!important;background:white!important}
+ .rs-dialog[open] :is(button,nav,.rs-export){display:none!important}
+ .rs-dialog::backdrop{background:white}
+ .rs-dialog table{font-size:8pt;min-width:0!important}
+ .rs-dialog tr,.rs-dialog svg{break-inside:avoid}
+}

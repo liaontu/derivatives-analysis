@@ -1,3 +1,4 @@
+import {strategyViews} from './strategy-suite.mjs';
 import {quantViews} from './quant-desk.mjs';
 import {readJSON as load} from './release.mjs';
 import {el,box,row,button,link,stat,field,select,table,graph,read,save,num,pct,csv,metrics,activity,mount,tr} from './studio-ui.mjs';
@@ -332,5 +333,5 @@ async function events(p){
 }
 const open=mount(site,document.querySelector('#content'),tr('衍生視界 · 策略研究','Strategy research'),[
  [tr('策略實驗室','Option chain'),chain],[tr('權證品質','Warrant quality'),warrants],[tr('組合壓力','Portfolio'),stressView],
- [tr('自訂回測','Backtest'),backtest],[tr('期貨基差','Futures'),futures],[tr('跨站事件','Events'),events],...quantViews()
+ [tr('自訂回測','Backtest'),backtest],[tr('期貨基差','Futures'),futures],[tr('跨站事件','Events'),events],...quantViews(),...strategyViews()
 ]);

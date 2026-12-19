@@ -147,6 +147,11 @@
       "sha256": "b3f117145dc9385585584ddce839415985c801c3c9de1e15034ae26333bd4a5e"
     },
     {
+      "path": "assets/hub.mjs",
+      "bytes": 9220,
+      "sha256": "1c2c3033095302e70e45830d1d4d71181f78247496465f8b5c708b06e1e7072a"
+    },
+    {
       "path": "assets/i18n.mjs",
       "bytes": 6025,
       "sha256": "29d9eb70272eb3ad541edb31876360b0641d07e72e86ed8b5c0270d8123ddb1b"
@@ -182,6 +187,11 @@
       "sha256": "7d95bcd41c5c1640605d380ddc1c83f4ed7b39f04780d7ddf52052005b74309b"
     },
     {
+      "path": "assets/model-audit.py.txt",
+      "bytes": 2143,
+      "sha256": "0e604cfd887dfd5464f3a39e8522854d7629b65907c2158cc16b81586819877c"
+    },
+    {
       "path": "assets/model.mjs",
       "bytes": 8013,
       "sha256": "7313c3e944336dbdcc20374d90ee82a43eddaee2a136166d2180af9bb14b654a"
@@ -198,8 +208,8 @@
     },
     {
       "path": "assets/quant-desk.mjs",
-      "bytes": 26982,
-      "sha256": "43861ccea7cc7922ed6a19d5eb0a03609f10adb6d11d4637482cc87aacf42202"
+      "bytes": 27110,
+      "sha256": "e657c9c091bf36721ab69a82373dea2a751999b59090cb7bcc8a58dc0292c6eb"
     },
     {
       "path": "assets/quant.mjs",
@@ -287,24 +297,34 @@
       "sha256": "fa6fdfaea346bf22c58f7d33a5e6d7aa3de44f1186b20f559b8012d3a546d8cd"
     },
     {
+      "path": "assets/strategy-engine.mjs",
+      "bytes": 10181,
+      "sha256": "6420601a56cf742b7e03c1b3c599db31470bd010744d84256dea535082ee8f15"
+    },
+    {
+      "path": "assets/strategy-suite.mjs",
+      "bytes": 26428,
+      "sha256": "7e30f0c4c18ae66965e92944ca55b3486c8758230751c1991dc82809444c7c70"
+    },
+    {
       "path": "assets/studio-model.mjs",
       "bytes": 6376,
       "sha256": "83fffaa3ea7a2cb2755bdaaf5a5ca1947b423d3108529706489e238cac092020"
     },
     {
       "path": "assets/studio-ui.mjs",
-      "bytes": 7508,
-      "sha256": "a83fa9b571c5f6a3eee8adba978934994bb77688b7ede338400cf3a9b1b7c7e7"
+      "bytes": 9162,
+      "sha256": "477cad400445f302025fee357376b8898caf87fd7d6b077a221a295ff40b68a7"
     },
     {
       "path": "assets/studio.css",
-      "bytes": 5454,
-      "sha256": "b37937d58cec308903d8f0f82fc6ecbfbb25c054257e760e8fa6f4bf8b526e07"
+      "bytes": 6579,
+      "sha256": "1da1465348700fc21af3c3057e27250a31bd2a320893af4fba40899b3a682a36"
     },
     {
       "path": "assets/studio.mjs",
-      "bytes": 31698,
-      "sha256": "c43c4e1f9b96fc5cbb3804ac4860c1600a4fb377b808754fd71a0f6a3ee0dd67"
+      "bytes": 31769,
+      "sha256": "b2d6b79d975d0ef9b260dc24aeeec8acfe1b77a53e0151751d1230b54b118c6b"
     },
     {
       "path": "assets/study-kit.mjs",
@@ -778,8 +798,8 @@
     },
     {
       "path": "scripts/build_insight_release.py",
-      "bytes": 29966,
-      "sha256": "7168669e25d30cf9e5420126d449eac762f86e069d292e6db5a0c14417858b07"
+      "bytes": 30068,
+      "sha256": "05d5acbf524411dc4901412a7c02baecf7a606aa0593eec9f43820b0404e0897"
     },
     {
       "path": "scripts/check_insight.py",

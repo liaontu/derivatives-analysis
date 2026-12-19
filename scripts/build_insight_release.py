@@ -432,7 +432,7 @@ def build(source, target):
             groups[group] = digest(raw)
             (out/'checks'/(group+'.json')).write_bytes(raw)
         revision = digest(encode(groups))[:16]
-        critical = ['assets/quant-desk.mjs','assets/quant.mjs','assets/replay.py.txt','assets/studio.css','assets/studio.mjs','assets/studio-ui.mjs','assets/studio-model.mjs','assets/desk.css','assets/signal-cost.mjs','assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
+        critical = ['assets/hub.mjs','assets/strategy-engine.mjs','assets/strategy-suite.mjs','assets/model-audit.py.txt','assets/quant-desk.mjs','assets/quant.mjs','assets/replay.py.txt','assets/studio.css','assets/studio.mjs','assets/studio-ui.mjs','assets/studio-model.mjs','assets/desk.css','assets/signal-cost.mjs','assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
                     'assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs','assets/research-book.mjs',
                     'assets/comparison.mjs','assets/study-kit.mjs',
                     'paper/index.html','paper/daily.mjs','paper/app.mjs','paper/reflection.mjs','paper/paper.css','paper/sw.js',

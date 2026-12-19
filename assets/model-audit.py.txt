@@ -1,0 +1,46 @@
+"""Run python model-audit.py.txt pricing.json (Python 3.9+). Standard library only."""
+import json, math, pathlib, sys
+from statistics import NormalDist
+
+def reference(x):
+    t, r = x['days']/365, x['rate']/100
+    q, vol = (x['carry']+x['borrow'])/100, x['vol']/100
+    k, n, div, ex = x['strike'], x['steps'], x['dividend'], x['exDay']/365
+    if not isinstance(n, int) or not 10 <= n <= 800 or not 0 < t <= 10 or x['kind'] not in ('C','P'):
+        raise ValueError("settings")
+    sign = 1 if x['kind']=='C' else -1
+    s = x['spot'] - div*math.exp(-r*ex)
+    def price(forward):
+        scale = vol*math.sqrt(t)
+        d = math.log(forward/k)/scale + scale/2
+        phi = NormalDist().cdf
+        return math.exp(-r*t)*sign*(forward*phi(sign*d)-k*phi(sign*(d-scale)))
+    def payoff(v):
+        return max(0., sign*(v-k))
+    dt = t/n
+    u = math.exp(vol*math.sqrt(dt))
+    disc = math.exp(-r*dt)
+    prob = (math.exp((r-q)*dt)-1/u)/(u-1/u)
+    if not 0 <= prob <= 1:
+        raise ValueError("CRR probability")
+    nodes = [payoff(s*u**(n-2*j)) for j in range(n+1)]
+    european = disc**n*math.fsum(math.comb(n,j)*prob**(n-j)*(1-prob)**j*v for j,v in enumerate(nodes))
+    for i in reversed(range(n)):
+        extra = div*math.exp(-r*(ex-i*dt)) if ex>i*dt else 0
+        nodes = [max(payoff(s*u**(i-2*j)+extra),disc*(prob*nodes[j]+(1-prob)*nodes[j+1])) for j in range(i+1)]
+    return dict(bs=price(s*math.exp((r-q)*t)),black=price(x['future']),tree=european,american=nodes[0])
+
+if __name__ == '__main__':
+    data=json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
+    if data['version'] != 1:
+        raise ValueError('schema')
+    ref=reference(data['x'])
+    failed=[]
+    for name, expected in ref.items():
+        difference=abs(expected-data['m'][name])
+        tolerance=(max(data['x']['spot'], data['x']['future'],data['x']['strike'])*3e-7 if name in ('bs','black') else max(expected,1)*1e-8)
+        print(name,expected,'difference',difference,'tolerance',tolerance)
+        if not difference <= tolerance:
+            failed.append(name)
+    if failed:
+        raise SystemExit('Mismatch '+str(failed))
