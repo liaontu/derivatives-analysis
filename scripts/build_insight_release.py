@@ -432,7 +432,17 @@ def build(source, target):
             groups[group] = digest(raw)
             (out/'checks'/(group+'.json')).write_bytes(raw)
         revision = digest(encode(groups))[:16]
-        critical = ['assets/hub.mjs','assets/strategy-engine.mjs','assets/strategy-suite.mjs','assets/model-audit.py.txt','assets/quant-desk.mjs','assets/quant.mjs','assets/replay.py.txt','assets/studio.css','assets/studio.mjs','assets/studio-ui.mjs','assets/studio-model.mjs','assets/desk.css','assets/signal-cost.mjs','assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
+        # Independent stdlib repricing of the exact browser bundle before publishing.
+        import subprocess, runpy
+        crosscheck = runpy.run_path(str(out/'assets/model-audit.py.txt'))['gate']
+        js = """import {models} from './quant.mjs';
+const base={kind:'C',spot:100,future:103,strike:100,vol:20,days:365,steps:200,paths:200,rate:5,carry:0,borrow:0,seed:47,kappa:1,xi:.25,rho:-.5,longVol:20,dividend:0,exDay:0};
+const cases=[{},{kind:'P'},{spot:300},{spot:30},{days:0},{vol:0},{days:1},{kind:'P',dividend:1.4,exDay:100,borrow:.5},{kind:'P',days:4,carry:2}];
+console.log(JSON.stringify(cases.map(v=>{const x={...base,...v};return {x,m:models(x)}})))"""
+        cases = json.loads(subprocess.check_output(['node','--input-type=module','-e',js],cwd=out/'assets',timeout=45))
+        if len(cases)!=9 or not all(crosscheck(case) for case in cases):
+            raise ValueError('pricing gate')
+        critical = ['assets/execution.mjs','assets/hub.mjs','assets/strategy-engine.mjs','assets/strategy-suite.mjs','assets/model-audit.py.txt','assets/quant-desk.mjs','assets/quant.mjs','assets/replay.py.txt','assets/studio.css','assets/studio.mjs','assets/studio-ui.mjs','assets/studio-model.mjs','assets/desk.css','assets/signal-cost.mjs','assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
                     'assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs','assets/research-book.mjs',
                     'assets/comparison.mjs','assets/study-kit.mjs',
                     'paper/index.html','paper/daily.mjs','paper/app.mjs','paper/reflection.mjs','paper/paper.css','paper/sw.js',

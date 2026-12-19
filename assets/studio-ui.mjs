@@ -144,10 +144,16 @@ export function mount(site,anchor,title,views){
   catch(e){loading.textContent=tr('資料不齊或版本已變更。請重新讀取，缺值不會推算。','Inputs unavailable or version changed. Reload to retry.');button(page,tr('再試一次','Retry'),()=>open(i));console.warn('Research panel',e.name)}
  };
  dialog.onclose=()=>revision++;
+ const extra=views.pop();
  attachHub({site,bar,top,views,open,dialog,el,button,row,box,field,select,table,download,read,save,tr,day,activity,metrics});
+ views.push(extra);
+ const how=el('details');how.append(el('summary',tr('初次使用 · 依任務開始','Quick start')));
+ how.append(el('p',tr('使用盤後資料。先看範例，再調整金額與成本，檢查未成交原因。所有結果皆為模擬。','End-of-day examples only. Change costs and size and inspect rejected orders.')));
+ const tasks=row(how);for(const i of [1,11,17])if(views[i])button(tasks,views[i][0],()=>open(i));
+ bar.after(how);
  for(const [i,[name]] of views.entries()){
   button(nav,name,()=>open(i));
-  if(i<4||i===6)button(bar,name,()=>open(i));
+  if(i<4||i===6||i===11)button(bar,name,()=>open(i));
  }
  button(bar,tr('全部工具 ↗','All tools ↗'),()=>open(current));
  if(views.length>6)nav.style.cssText='overflow-x:auto;flex-wrap:nowrap;white-space:nowrap';

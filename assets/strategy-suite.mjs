@@ -1,10 +1,11 @@
+import {displayMoney,positionDiff,auditJournal,auditBatch,riskExceptions,flowStress,resolveFinal} from './execution.mjs';
 import {readJSON as load} from './release.mjs';
-import {row,el,box,field,button,table,select,stat,num,pct,graph,csv,download,read,save,tr as t} from './studio-ui.mjs';
+import {row,el,box,link,field,button,table,select,stat,num,pct,graph,csv,download,read,save,tr as t} from './studio-ui.mjs';
 import {controls,runner,sheet,plot} from './quant-desk.mjs';
 import {interval,expiryOf,hv} from './studio-model.mjs';
 import {dateOK,seriesCSV,dated,risk,exposures,tail} from './quant.mjs';
 import {legsFor,setupTape,replay,density,lossMethods,capitalStudy,hedgeRatio,optionLine,termQuality,calibrate,finite,sum} from './strategy-engine.mjs';
-const fmt=v=>num(v,2),items=a=>a.map(k=>[k,k]),say=(p,s)=>p.append(el('p',s,{class:'rs-note'}));
+const fmt=displayMoney,items=a=>a.map(k=>[k,k]),say=(p,s)=>p.append(el('p',s,{class:'rs-note'}));
 const plansKey='insight-runs-88';
 const strategies=['vertical','straddle','strangle','condor','call'];
 function selector(p){
@@ -26,14 +27,15 @@ async function complexes(p){
   const start=dates.find(d=>d>=dates.at(-20)&&ctx.spot?.rows?.[d])||dates.at(-20)||dates[0];
   const g=row(body),from=select(g,t('觀察起日','Anchor'),items(dates),start),to=select(g,t('回放末日','Cutoff'),items(dates.slice().reverse()));
   const matches=(refs?.settlements||[]).filter(r=>r.contract==='TXO'&&String(r.month)===month.value&&dateOK(r.date)&&r.price>0);
-  const official=matches.length===1?matches[0]:null;
+  const official=resolveFinal(matches,month.value,to.value);
   const expiry=field(g,official?t('公告到期日','Reported expiry'):t('估計到期日','Expiry estimate'),official?.date||expiryOf('',month.value).expiry,{type:'date'});
   const final=field(g,t('結算指數覆寫（選填）','Settlement override'),'',{type:'number',min:.01});
   const status=el('small');body.append(status);
   function describe(){
    status.textContent=official&&official.date<=to.value&&expiry.value===official.date&&!final.value?t('套用公告結算 ','Reported settlement ')+official.date+' · '+official.price:t('覆寫值為自訂假設。缺同月結算時保留待確認。','Manual overrides are assumptions. Missing settlement stays pending.');
   }
-  describe();to.onchange=expiry.onchange=final.oninput=describe;
+  describe();expiry.onchange=final.oninput=describe;
+  to.onchange=()=>{expiry.value=resolveFinal(matches,month.value,to.value)?.date||expiryOf('',month.value).expiry;describe()};
   say(body,t('費稅按每腿固定金額及權利金比例估算，結算亦用相同假設。實際交易及履約費稅可能不同。','Same flat fee and premium rate on fills and settlement. Actual charges may differ.'));
   const use=select(g,t('缺邊時','Missing side'),[['strict',t('只用雙邊報價','Require bid & ask')],['fallback',t('容許有量收盤','Allow traded last')]]);
   const strike=select(g,t('基準履約價','Strike'),[]);
@@ -48,7 +50,7 @@ async function complexes(p){
   defaults();from.onchange=defaults;
   const args=controls(body,[['qty',t('組數','Packages'),2,1,1000,1],['days',t('持有日','Hold'),4,1,180,1],['cash',t('本金','Capital'),1000000,1],['participation',t('日量上限 %','Participation %'),3,.01,100],['slip',t('滑價點／腿','Slip / leg'),1,0],['fee',t('費用／口','Fee'),20,0],['tax',t('稅率 %','Tax %'),.1,0,10],['mult',t('乘數','Multiplier'),50,.01]]);
   const advanced=el('details');advanced.append(el('summary',t('賣方保證金與動態 Delta 避險','Short margin & dynamic Delta hedging')));body.append(advanced);
-  const riskArgs=controls(advanced,[['initial',t('每賣方原始額','Initial per short'),120000,1],['maint',t('維持額','Maintenance'),90000,1],['stop',t('停損 %（0 關）','Stop % (0 off)'),0,0,100],['hedge',t('避險間隔日（0 關）','Hedge interval (0 off)'),0,0,60,1],['cost',t('避險每 Delta 成本','Cost per Delta unit'),.1,0],['rate',t('利率 %','Rate %'),2,-10,30],['carry',t('股息 %','Yield %'),0,0,30]]);
+  const riskArgs=controls(advanced,[['lot',t('避險單位','Hedge lot'),1,.001],['band',t('殘餘 Δ 門檻','Delta band'),0,0],['initial',t('每賣方原始額','Initial per short'),120000,1],['maint',t('維持額','Maintenance'),90000,1],['stop',t('停損 %（0 關）','Stop % (0 off)'),0,0,100],['hedge',t('避險間隔日（0 關）','Hedge interval (0 off)'),0,0,60,1],['cost',t('避險每 Delta 成本','Cost per Delta unit'),.1,0],['rate',t('利率 %','Rate %'),2,-10,30],['carry',t('股息 %','Yield %'),0,0,30]]);
   say(advanced,t('賣方每口固定保證金假設，不抵減跨腿風險。收盤權益低於維持額，下一可成交日嘗試平倉。避險為連續單位指數曝險，以當日結算 IV 計算。缺指數或 IV 不調整。','Illustrative flat margin per short without offsets. Next tradable exit after a breach. Hedge with index exposure at settlement IV. Skip missing marks.'));
   const run=runner(body,o=>{
    const x={...args(),...riskArgs(),from:from.value,to:to.value,expiry:expiry.value,final:final.value===''?(official&&official.date<=to.value&&expiry.value===official.date?+official.price:null):final.valueAsNumber,settlementSource:final.value?'manual':official&&official.date<=to.value&&expiry.value===official.date?'reported':'pending',quotesOnly:use.value==='strict'};
@@ -61,16 +63,27 @@ async function complexes(p){
    const keys=legs.map(l=>l.n+' × '+l.k+l.cp);
    say(o,keys.join('   /   '));
    graph(o,v.path.map(q=>q.eq==null?null:q.eq-x.cash),t('含避險損益的權益變動','Equity change with hedge'));
-   plot(o,['Date','Action','Qty','Debit','Fees',...keys],v.ledger,'fills');
+   plot(o,['Date','Action','Qty','Debit','Fees',...keys],v.ledger.map(r=>[...r.slice(0,3),fmt(r[3]),fmt(r[4]),...r.slice(5)]),'fills');
+   say(o,t('按每組各腿計費後四捨五入至分，費率為自訂演練。賣方保證金逐腿加總，未採組合折抵。','Illustrative costs per leg per group rounded to cents. Gross short margin without offsets.')+' · '+x.settlementSource);
+   plot(o,['Date','Capacity','Unfilled','Residual Δ','Leg / basis / fill / cost per set'],v.path.map(q=>[q.date,q.capacity,q.remainder,fmt(q.residual),q.detail.map(r=>r.join(' / ')).join(' · ')]),'execution');
    plot(o,['Date','Open','Fill','Equity','Margin','Call','Δ','Hedge','Status'],v.path.map(q=>[q.date,q.held,q.filled,fmt(q.eq),fmt(q.margin),fmt(q.call),fmt(q.delta),fmt(q.hedgeUnits),q.tag]),'daily');
    const grid=box(o,t('參數敏感度','Sensitivity grid'),t('橫向為滑價倍數，縱向為持有天數。無完整平倉結果保留空白。','Slippage multiples across and holding periods down. Only closed results.'));
    const matrix=[...new Set([1,2,3,x.days,5,10])].sort((a,b)=>a-b).map(days=>[days,...[0,.5,1,2,3].map(f=>replay(tape,legs,{...x,days,slip:x.slip*f}).net)]);
+   const drill=el('div');grid.append(drill);
    const tableEl=table(grid,['Days','0×','0.5×','1×','2×','3×'],matrix.map(r=>r.map(fmt)));
-   for(const [i,r] of tableEl.querySelectorAll('tbody tr').entries())for(const [j,td] of [...r.cells].entries())if(j&&matrix[i][j]!=null)td.style.boxShadow='inset 0 -4px '+(matrix[i][j]>=0?'#0c907e':'#c76646');
+   for(const [i,r] of tableEl.querySelectorAll('tbody tr').entries())for(const [j,td] of [...r.cells].entries())if(j){
+    const variant={...x,days:matrix[i][0],slip:x.slip*[0,.5,1,2,3][j-1]},z=replay(tape,legs,variant);
+    td.replaceChildren();button(td,z.closed?fmt(z.net):z.entry?t('未結清','Open'):t('無成交','Empty'),()=>{
+     drill.replaceChildren();say(drill,variant.days+' d · '+variant.slip+' pt');
+     plot(drill,['Date','Action','Qty','Debit','Fees',...keys],z.ledger,'variant');
+    });if(z.closed)td.style.boxShadow='inset 0 -4px '+(z.net>=0?'#0c907e':'#c76646');
+   }
    const bar=row(o),name=field(bar,t('比較名稱','Run name'),month.value+' '+strategy.value,{maxlength:45});
-   const record={at:new Date().toISOString(),legs,x,month:month.value,strategy:strategy.value,result:v};
+   const record={version:2,source:'TXO daily',at:new Date().toISOString(),legs,x,month:month.value,strategy:strategy.value,result:v};
    button(bar,t('加入策略組合','Save to portfolio'),()=>{
-    const prior=read(plansKey,[]);if(!name.value.trim()||prior.length>=60)return alert(t('最多 60 組，請輸入名稱。','Name required. Limit 60.'));
+    const prior=read(plansKey,[]);
+    if(prior.some(r=>r.month===record.month&&JSON.stringify([r.legs,r.x])===JSON.stringify([legs,x])))return alert(t('已存入相同試算，避免重複本金。','Already saved.'));
+    if(!name.value.trim()||prior.length>=60)return alert(t('最多 60 組，請輸入名稱。','Name required. Limit 60.'));
     if(save(plansKey,[{...record,name:name.value.trim(),id:crypto.randomUUID()},...prior]))say(o,t('已加入「策略與績效」。','Saved to Performance.'));
    });
    button(bar,t('匯出完整回放','Export full run'),()=>download('complex.json','application/json',JSON.stringify({...record,tape:tape.filter(r=>r.date>=x.from&&r.date<=x.to)})));
@@ -80,13 +93,21 @@ async function complexes(p){
  month.onchange=()=>refresh().catch(()=>say(body,t('資料無法載入','Data unavailable')));await refresh();
 }
 function performance(p){
+ replayFile(p);
  const runs=read(plansKey,[]);
  const a=box(p,t('策略與績效','Performance'),t('勾選同期間已結清的研究結果，按投入資金合併。每組使用獨立資本，缺少權益值會中斷加總。','Combine closed tests with identical date ranges and independent capital. Missing equity breaks aggregation.'));
  if(!runs.length)say(a,t('請先在多腿回放儲存試算。','Save a multi-leg run first.'));
+ if(runs.length>=2){
+  const choices=runs.map((r,i)=>[String(i),r.name+' · '+r.at]);
+  const g=row(a),left=select(g,'A',choices),right=select(g,'B',choices,'1'),result=el('div');a.append(result);
+  const compare=()=>{result.replaceChildren();const item=i=>{const {legs,x,month}=runs[+i.value];return {month,legs,x}};plot(result,['Field','A','B'],positionDiff(item(left),item(right)),'versions')};
+  left.onchange=right.onchange=compare;compare();
+ }
  const pick=[],out=el('div');
  for(const r of runs){
   const bar=row(a),c=field(bar,r.name+' · '+r.x.from+' → '+r.x.to,'',{type:'checkbox'});
   c.checked=!!r.result.closed&&r.x.from===runs[0].x.from&&r.x.to===runs[0].x.to;c.disabled=!r.result.closed;
+  if(c.disabled)say(bar,t('尚未結清或無成交，排除','Open or empty, excluded'));
   pick.push([c,r]);stat(bar,'P/L',fmt(r.result.net),t('回撤 ','DD ')+fmt(r.result.maxDD));
   button(bar,t('刪除','Delete'),()=>{if(confirm(t('刪除此紀錄？','Delete run?'))&&save(plansKey,read(plansKey,[]).filter(s=>s.id!==r.id))){p.replaceChildren();performance(p)}});
  }
@@ -112,7 +133,10 @@ function performance(p){
  const raw=sheet(b,t('交易 CSV','Journal CSV'),'date,asset,pnl,fees,exposure\n2025-01-02,A,100,20,500\n2025-01-02,A,-70,15,500\n2025-01-03,B,-50,12,200');
  const args=controls(b,[['count',t('單日交易上限','Trades per day'),5,1,10000,1],['losses',t('連虧警示','Loss streak'),2,1,100,1],['weight',t('集中度上限 %','Concentration %'),50,0,100]]);
  runner(b,o=>{
-  const x=args(),list=seriesCSV(raw.value,['date','asset','pnl','fees','exposure']),dates=new Map(),assets=new Map();
+  const x=args(),fields=['date','asset','pnl','fees','exposure'];if(raw.value.split('\n')[0].trim().endsWith(',id'))fields.push('id');
+   const {rows:list,duplicates}=auditJournal(seriesCSV(raw.value,fields)),dates=new Map(),assets=new Map();
+   say(o,t('可在末欄附加 id 防止重複。重複列 ','Append id for deduplication. Duplicate rows ')+(duplicates.join(', ')||'—'));
+   plot(o,['Line','ID','Date','Gross','Fees','Net'],list.map(r=>[r.line,r.id,r.date,r.pnl,r.fees,fmt(r.pnl-r.fees)]),'journal');
   let n=0,longest=0,win=0,net=0;
   for(const [i,r] of list.entries()){
    if(!dateOK(r.date)||i&&r.date<list[i-1].date||![+r.pnl,+r.fees,+r.exposure].every(finite)||+r.fees<0)throw Error('row '+(i+2));
@@ -158,10 +182,10 @@ async function volatility(p){
      const ds=density(line,rate,days/365);
      say(frame,ds.valid?t('區間內風險中立權重合計 ','Interior risk-neutral mass ')+pct(ds.total*100)+t('。不涵蓋尾端，不能當作實際勝率。',' • excludes tails. No real-world forecast.'):t('價格違反單調、價差界限或凸性，僅列原始斜率差，暫停機率估算。','Slope or convexity failure. Raw differences only.'));
      plot(frame,['K','Δ slope','Mass %'],ds.points.map(([k,w,v])=>[k,num(w,6),v==null?'—':num(v*100,4)]),'neutral');
-     if(atm)runner(frame,o=>{
+     if(atm&&ds.valid&&line.length>=4)runner(frame,o=>{
       const log=calibrate(line,{spot:s[d],future:s[d],kind:'C',rate,carry,days,vol:atm.iv,kappa:2,borrow:0,dividend:0,exDay:0});
-      say(o,t('近價平最多五檔，固定亂數、24 步、800 路徑。僅比較網格樣本內誤差。','Up to 5 strikes, fixed seed, 24 steps, 800 paths. In-sample grid RMSE only.'));
-      table(o,['ρ','ξ','Long σ','RMSE','N'],log.map(r=>[r.rho,r.xi,fmt(r.longVol),fmt(r.rmse),r.observations]));
+      say(o,t('近價平最多五檔校準，另保留一至四檔驗證，依訓練誤差排序。24 步、800 路徑。','Separate validation strikes. Ranked by training RMSE. 24 steps, 800 paths.'));
+      table(o,['ρ','ξ','Long σ','RMSE','N','Holdout RMSE','N'],log.map(r=>[r.rho,r.xi,fmt(r.longVol),fmt(r.rmse),r.observations,fmt(r.validation),r.validationN]));
      },t('以中價校準 Heston','Fit Heston to mids'),false);
     }
     plot(frame,['K','Mid','IV %','Spread %','Volume'],line.map(q=>[q.k,fmt(q.price),fmt(q.iv),fmt(q.spread),q.volume]),'smile');
@@ -175,7 +199,7 @@ async function volatility(p){
     b.replaceChildren();const iv=d=>history.find(h=>h.d===d)?.atm?.iv;
     const rows=(ctx.events?.rows||[]).filter(r=>r.date>=history[0].d&&r.date<=history.at(-1).d&&[r.code,r.subject].join(' ').toLowerCase().includes(keyword.value.toLowerCase()));
     plot(b,['Date','ID',t('公告','Event'),'IV −1','IV +1','Δ'],rows.map(r=>{
-     const prev=iv(idx.dates.filter(d=>d<r.date).at(-1)),next=iv(idx.dates.find(d=>d>r.date));
+     const prev=iv(idx.dates.filter(d=>d<r.date).at(-1)),next=iv(idx.dates.find(d=>d>r.date)) || null;
      return [r.date,r.code,r.subject,fmt(prev),fmt(next),fmt(prev&&next?next-prev:null)];
     }),'iv-events');
    };keyword.oninput();
@@ -195,6 +219,7 @@ async function volatility(p){
 function budgets(p){
  const a=box(p,t('現金流避險與風險限額','Hedge and risk limits'),t('請用同幣別、同日期的每日營運損益及一單位避險損益。正數為收益。範例為合成演練資料，所有計算在本機。','Use aligned daily business P/L and one hedge unit P/L in one currency. Gains positive. Synthetic example, processed locally.'));
  const s=sheet(a,t('同日損益','Daily P/L'),'date,cash,hedge\n'+Array.from({length:200},(_,i)=>[new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),Math.round(760*Math.sin(i*.71)+300*Math.cos(i)),Math.round(-600*Math.sin(i*.71)+200*Math.cos(i*.2))].join(',')).join('\n'));
+ const sampleText=s.value;
  const book=field(row(a),t('部門／帳簿','Book'),'A',{maxlength:40}),key='insight-budgets-v1';
  const limits=read(key,[]),b=box(p,t('已儲存限額','Saved limits'),t('同名帳簿保留最近 50 筆版本。僅存限額、計算假設與結果摘要。','Last 50 revisions across books. Limits, assumptions and summary only.'));
  function display(){
@@ -202,11 +227,18 @@ function budgets(p){
   table(b,['Book','Time','N','Hedge %','ES','Limit','Status'],limits.map(z=>[z.name,z.date,z.n,z.x.ratio,fmt(z.es),fmt(z.x.cap),z.status]));
  }
  if(limits.length)display();
- const args=controls(a,[['ratio',t('避險比例 %','Hedge %'),50,-500,500],['cost',t('每單位每日成本','Unit cost/day'),0,0],['cl',t('信賴水準 %','Confidence %'),95,80,99.9],['cap',t('每日 ES 限額','Daily ES cap'),1000,0],['cash',t('可用資金','Capital'),10000,1],['periods',t('模擬日數','Simulated days'),60,1,500,1],['seed',t('亂數種子','Seed'),56,1,1000000,1]]);
+ const args=controls(a,[['ratio',t('避險比例 %','Hedge %'),50,-500,500],['cost',t('每單位每日成本','Unit cost/day'),0,0],['cl',t('信賴水準 %','Confidence %'),95,80,99.9],['cap',t('每日 ES 限額','Daily ES cap'),1000,0],['cash',t('可用資金','Capital'),10000,1],['block',t('循環抽樣區塊日數','Block length'),5,1,100,1],['periods',t('模擬日數','Simulated days'),60,1,500,1],['seed',t('亂數種子','Seed'),56,1,1000000,1]]);
  runner(a,o=>{
   const data=dated(s.value,['cash','hedge']),x=args(),c=x.cl/100;
+  if(data.length<100||data.length*(1-c)<4.99999999){say(o,t('樣本不足。需至少 100 日且不少於五筆尾端觀測。','Insufficient sample. Need 100 days and 5 tail observations.'));return}
   const pnl=ratio=>data.map(d=>d.cash+ratio/100*d.hedge-Math.abs(ratio/100)*x.cost);
   const arr=pnl(x.ratio),r=lossMethods(arr,c,x.seed),sample=r.history.count>=5&&arr.length>=100;
+  const basis=sampleText===s.value?'示例演練 / Demo':'自訂輸入 / Custom';
+  say(o,basis);
+  if(!sample){say(o,t('至少 100 日且尾端至少五筆才能估計風險及判定限額。','Need 100 days and 5 tail observations.'));return}
+  const split=Math.floor(data.length*.7),ratio=hedgeRatio(data.slice(0,split).map(r=>r.cash),data.slice(0,split).map(r=>r.hedge));
+  const rms=vs=>Math.sqrt(sum(vs.map(v=>v*v))/vs.length);
+  table(o,['Training','Validation','Hedge','OOS RMS','OOS hedged RMS'],[[data[0].date+' → '+data[split-1].date,data[split].date+' → '+data.at(-1).date,fmt(ratio),fmt(rms(pnl(0).slice(split))),ratio!=null?fmt(rms(pnl(100*ratio).slice(split))):'—']]);
   const status=!sample?t('樣本不足','Thin tail'):r.history.es>x.cap?t('超額','Breach'):t('限額內','Within');
   const g=row(o),optimal=hedgeRatio(data.map(r=>r.cash),data.map(r=>r.hedge));
   stat(g,t('歷史 ES','Historical ES'),fmt(r.history.es),status);stat(g,t('樣本內最小變異比','In-sample min variance'),optimal==null?'—':pct(optimal*100),t('忽略交易成本','Before costs'));
@@ -215,14 +247,18 @@ function budgets(p){
   table(o,[t('方法','Method'),'VaR','ES'],[['Historical',r.history],['Gaussian',r.normal],['Monte Carlo',r.mc]].map(([name,v])=>[name,fmt(v.var),fmt(v.es)]));
   table(o,['Hedge %','P/L','VaR','ES','Δ ES'],[...new Set([0,25,50,75,100,x.ratio])].map(k=>{const v=pnl(k),l=tail(v,c);return [k,fmt(sum(v)),fmt(l.var),fmt(l.es),fmt(l.es-tail(pnl(0),c).es)]}));
   let v=0;graph(o,arr.map(q=>v+=q),t('累計損益','Cumulative net'));
-  const val=r.validation,sim=capitalStudy(arr,x.cash,x.periods,x.seed);
-  stat(row(o),t('模擬資金耗盡比例','Simulated ruin'),pct(sim.prob),t('3,000 次獨立重抽，耗盡即停止。未保留自相關。','3,000 IID resamples, stop at ruin. No autocorrelation.'));
+  const val=r.validation,sim=capitalStudy(arr,x.cash,x.periods,x.seed,x.block);
+  const ex=riskExceptions(val);
+  say(o,t('超越群數 / 最長連續日 ','Clusters / longest ')+ex.clusters+' / '+ex.longest);
+  link(o,t('Python 風險驗算程式','Python risk check'),'assets/replay.py.txt');
+  button(o,t('下載風險驗算','Download risk audit'),()=>download('limits.json','application/json',JSON.stringify({basis,x,arr,history:r.history,sim,ex,status})));
+  stat(row(o),t('模擬資金耗盡比例','Simulated ruin'),pct(sim.prob),'3000 × '+x.block+'d · SE '+pct(sim.se));
   table(o,['Percentile','P/L'],sim.distribution.map(([i,v])=>[i,fmt(v)]));
   say(o,t('前 100 筆估計下一日 VaR，超越次數 ','Trailing 100 VaR exceptions ')+val.filter(v=>v[3]).length+' / '+val.length);
   plot(o,['Date','P/L','VaR (t−1)','Breach'],val.map(([i,a,v,h])=>[data[i].date,fmt(a),fmt(v),h?'⚠':'—']),'exceptions');
   button(o,t('保留限額與結果','Save policy'),()=>{
    if(!book.value.trim())return;
-   const next=[{name:book.value.trim(),date:new Date().toISOString(),n:data.length,x,es:r.history.es,status},...limits].slice(0,50);
+   const next=[{name:basis+' · '+book.value.trim(),date:new Date().toISOString(),n:data.length,x,es:r.history.es,status},...limits].slice(0,50);
    if(save(key,next)){limits.splice(0,limits.length,...next);display()}
   });
  });
@@ -230,14 +266,15 @@ function budgets(p){
 }
 async function liquidity(p){
  const book=await load('studio'),a=box(p,t('發行商報價覆蓋率','Issuer coverage'),t('各日有效價差筆數除以樣本數。可比較穩定度，未控制各家商品組成。','Spread observations / sample count. Product mix varies.'));
- const args=controls(a,[['days',t('最近資料日數','Recent sessions'),30,2,300,1],['min',t('最低樣本','Min observations'),1,1,500000,1]]);
+ const args=controls(a,[['days',t('最近資料日數','Recent sessions'),90,2,300,1],['validDays',t('最低有效日','Minimum days'),5,1,300,1],['min',t('最低樣本','Min observations'),1,1,500000,1]]);
  runner(a,o=>{
-  const {days,min}=args(),entries=Object.entries(book.issuerHistory||{}),dates=[...new Set(entries.flatMap(([,rs])=>rs.map(r=>r[0])))].sort().slice(-days);
+  const {days,min,validDays}=args(),entries=Object.entries(book.issuerHistory||{}),dates=[...new Set(entries.flatMap(([,rs])=>rs.map(r=>r[0])))].sort().slice(-days);
   const result=entries.map(([k,rs])=>{
    const r=rs.filter(a=>dates.includes(a[0])),n=sum(r.map(b=>b[1])),sp=r.map(b=>b[4]).filter(finite);
    const mean=sp.length?sum(sp)/sp.length:null;
-   return [k,r.length,n,n?sum(r.map(b=>b[3]))*100/n:null,mean,sp.length>1?Math.sqrt(sum(sp.map(v=>(v-mean)**2))/(sp.length-1)):null];
-  }).filter(r=>r[2]>=min).sort((a,b)=>b[3]-a[3]);
+   return [k,sp.length,n,n?sum(r.map(b=>b[3]))*100/n:null,mean,sp.length>1?Math.sqrt(sum(sp.map(v=>(v-mean)**2))/(sp.length-1)):null];
+  }).filter(r=>r[2]>=min&&r[1]>=validDays).sort((a,b)=>b[3]-a[3]);
+  say(o,dates.length+t(' 個封存日。排除有效日不足者，無法推論盤中掛單穩定性。',' archived days. Minimum valid days enforced. Intraday quality unknown.'));
   table(o,t(['發行商','日數','檔次','覆蓋 %','日中位價差均值','標準差'],['Issuer','Days','N','Coverage %','Mean median','SD']),result.map(([k,...v])=>[k,...v.map(fmt)]));
  });
  const f=box(p,t('臺指期換月情境','TX roll scenario'),t('以近月賣出、遠月買入的結算價差試算。價差代表換月價格差異，實際損益另受基差收斂影響。','Sell near, buy next at settlement. Roll differential only. Basis convergence may change P/L.'));
@@ -245,14 +282,69 @@ async function liquidity(p){
  runner(f,o=>{
   const x=settings(),rows=Object.entries(book.futures).sort(([a],[b])=>a.localeCompare(b)).map(([d,r])=>{
    const [near,far]=r.filter(v=>v[1]>0&&/^\d{6}$/.test(v[0])).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
-   if(!far)return null;
+   if(!far)return [d,near?.[0]??'—','—',null,'—','—','missing'];
    const spread=far[1]-near[1],oi=near[2]+far[2];
-   return [d,near[0],far[0],spread,fmt((spread*x.mult+2*x.fee)*x.qty),oi?pct(far[2]*100/oi):'—'];
+   return [d,near[0],far[0],spread,fmt(2*x.fee*x.qty),oi?pct(far[2]*100/oi):'—',fmt(spread*x.qty*x.mult)];
   }).filter(Boolean);
-  graph(o,rows.map(r=>r[3]),t('次月減近月','Next − front'));plot(o,['Date','Near','Next','Spread','Gap + fees','Next OI %'],rows.reverse(),'roll');
+  graph(o,rows.map(r=>r[3]),t('次月減近月','Next − front'));plot(o,['Date','Near','Next','Spread','Fees','Next OI %','Gap (not P/L)'],rows.reverse(),'roll');
  });
 }
+function replayFile(p){
+ const panel=box(p,t('核對回放與帳本','Reconcile a run'),t('選取匯出的 complex.json，在此裝置重算。匯入不變更既有交易。','Open a complex.json to replay locally without changing your accounts.'));
+ const file=field(row(panel),'complex.json','',{type:'file',accept:'.json'}),out=el('div');panel.append(out);
+ file.onchange=async()=>{
+  out.replaceChildren();
+  try{
+   const source=file.files[0];if(!source||source.size>4000000)throw Error('4 MB');
+   const {version,tape,x,legs,result,month}=JSON.parse(await source.text());
+   if(version!==2||!Array.isArray(tape)||!tape.length||tape.length>5000||!result?.ledger||!Array.isArray(legs)||legs.length>8||!/^\d{6}$/.test(month)||!x||tape.some(d=>!Array.isArray(d.bars)||d.bars.length!==legs.length))throw Error('schema / source');
+   const rebuilt=replay(tape,legs,x);
+   if(JSON.stringify(result)!==JSON.stringify(rebuilt))throw Error('mismatch');
+   say(out,t('重算相符 · 本機重播，不代表來源經認證。','Reproduced. Source not authenticated.')+' TXO '+month+' · '+(x.quotesOnly?'bid/ask':'last override'));
+   plot(out,['Date','Action','Qty','Debit','Fees',...legs.map(l=>l.cp+l.k)],rebuilt.ledger,'restored');
+   plot(out,['Date','Equity','Status'],rebuilt.path.map(r=>[r.date,fmt(r.eq),r.tag]),'restored-path');
+  }catch(e){say(out,t('缺來源、版本不合或結果有差異，無法重現。','Missing source or mismatched result.'))}
+ };
+}
+function joint(p){
+ const demo=['date,id,type,currency,amount,unit,fx,quote,shock,rate,reset,end,basis',
+ '2025-01-01,A,income,USD,50000,sale,32,direct,,,,,',
+ '2025-01-01,B,expense,TWD,500000,labor,1,direct,,,,,',
+ '2025-01-01,C,raw,USD,5000,copper,32,direct,,,,,',
+ '2025-01-01,D,raw,JPY,200000,oil,5,inverse,-4,,,,',
+ '2025-01-01,E,floating,TWD,2000000,loan,1,direct,,3,2025-07-01,2026-01-01,365',
+ '2025-01-01,F,fixed,TWD,1000000,loan,1,direct,,3,,2026-01-01,360'].join('\n');
+ const a=box(p,t('企業聯合壓力測試','Business stress test'),t('本機試算。amount 為原幣金額或本金，direct 為每原幣換多少基準幣，inverse 相反。raw 的 shock 可逐項覆寫漲跌 %，留白使用整體假設。利息採單利，毛利不含融資。','Local only. Amount is positive cash or principal. Direct FX = base per unit. Raw shock overrides the basket. Simple interest outside gross margin.'));
+ const area=sheet(a,t('收入、支出、原料與貸款','Cash flows and debt'),demo);
+ const g=row(a),day=field(g,t('基準日','As of'),'2025-01-01',{type:'date'}),base=field(g,t('基準幣','Base'),'TWD',{maxlength:3});
+ const args=controls(a,[['fx',t('外幣漲跌 %','FX %'),-5,-99,500],['raw',t('原料漲跌 %','Raw %'),10,-99,500],['bp',t('浮息變動 bp','Floating bp'),100,-5000,5000],['hedge',t('避險 %','Hedge %'),50,0,100],['fee',t('名目成本 bp','Cost bp'),5,0,10000]]);
+ const flat=field(row(a),t('零衝擊核對（停用個別漲跌和成本）','Zero shock incl. overrides and fees'),'',{type:'checkbox'});
+ runner(a,o=>{
+  const x={...args(),base:base.value,day:day.value};
+  let src=area.value;if(flat.checked){Object.assign(x,{fx:0,raw:0,bp:0,fee:0});src=src.split('\n').map((s,i)=>{let r=s.split(',');if(i&&r.length===13)r[8]='';return r.join(',')}).join('\n')}
+  const result=flowStress(src,x),{lines,margin,stressedMargin,summary}=result;
+  const basis=area.value===demo?'示例演練 / Demo':'自訂情境 / Scenario';
+  say(o,basis+' · '+x.day+' · '+x.base+t('。先換匯，再套用原料及利率變動。假設等比例抵銷衝擊，成本按避險名目收取。',' · FX first, then raw material and rates. Proportional offset less notional costs.'));
+  const stats=row(o);stat(stats,t('原毛利率','Margin'),pct(margin));stat(stats,t('壓力毛利率','Stressed'),pct(stressedMargin));stat(stats,t('淨變動','Net change'),fmt(summary.net),x.base);
+  const grid=[...new Set([0,25,50,75,100,x.hedge])].sort((a,b)=>a-b).map(hedge=>{const z=flowStress(src,{...x,hedge});return [hedge,z.summary.gross,z.summary.offset,z.summary.cost,z.summary.net,z.stressedMargin]});
+  table(o,['Hedge %','Gross','Offset','Cost','Net','Margin %'],grid.map(r=>r.map(fmt)));
+  table(o,['CCY','Revenue','Costs','New revenue','New costs'],result.by.map(([k,...r])=>[k,...r.map(fmt)]));
+  plot(o,['ID','Type','CCY','Unit','FX','Initial','Δ FX','Δ raw','Δ rate','Offset','Cost','Net','Days','Basis'],lines.map(r=>[r.id,r.type,r.ccy,r.unit,...[r.exchange,r.initial,r.fxChange,r.materialChange,r.interest,r.offset,r.cost,r.net].map(fmt),r.reprice,r.basis]),'stress');
+  button(o,t('下載遮蔽報告','Anonymized report'),()=>download('report.json','application/json',JSON.stringify({version:1,basis,assumptions:x,sourceCount:lines.length,overrides:src.split('\n').slice(1).filter(s=>s.split(',')[8]).length,summary,margin,stressedMargin,columns:['hedge','gross','offset','cost','net','margin'],grid},null,2)));
+ });
+ const b=box(p,t('批次對帳演練','Batch reconciliation'),t('先填帳戶與批次，再貼上唯一分錄 ID 和帶正負號的金額。本機對帳與模擬下單帳本分開。','Unique entry IDs and signed amounts. Local reconciliation, separate from trading.'));
+ const id=field(row(b),t('帳戶','Account'),'A',{maxlength:36}),batch=field(row(b),t('批次','Batch'),'01',{maxlength:36}),raw=sheet(b,t('對帳檔','Statement'),'id,amount\nA001,126.20\nA002,-20.10');
+ runner(b,o=>{
+  const account=id.value.trim(),key='insight-check-'+account;
+  const rows=seriesCSV(raw.value,['id','amount']).map(r=>({id:r.id,amount:+r.amount}));
+  if(!rows.length||rows.some(r=>!r.id))throw Error('ID');
+  const z=auditBatch(read(key,null),account,{id:batch.value.trim(),account,entries:rows});
+  if(!save(key,z))throw Error('storage');
+  say(o,[account,z.skipped?t('已入帳，跳過','Duplicate skipped'):t('已核對','Reconciled'),z.ids.length,fmt(z.cents/100)].join(' · '));
+ },t('核對並保存在本機','Reconcile & save locally'),false);
+}
+
 export const strategyViews=()=>[
  [t('多腿回放','Multi-leg replay'),complexes],[t('策略與績效','Performance'),performance],
- [t('波動率回放','Smile replay'),volatility],[t('企業風險限額','Hedge limits'),budgets],[t('報價與換月','Liquidity & roll'),liquidity]
+ [t('波動率回放','Smile replay'),volatility],[t('企業風險限額','Hedge limits'),budgets],[t('報價與換月','Liquidity & roll'),liquidity],[t('聯合壓力與對帳','Stress & reconcile'),joint]
 ];

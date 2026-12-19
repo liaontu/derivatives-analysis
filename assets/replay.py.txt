@@ -8,45 +8,91 @@ from pathlib import Path
 
 
 def replay(payload):
-    if payload['version'] != 1:
+    if payload['version'] not in (1,2):
         raise ValueError('schema')
     p = payload['x']
     rows = [r for r in payload['history'] if r['date'] <= p['cutoff']]
     if [r['date'] for r in rows] != sorted(set(r['date'] for r in rows)):
         raise ValueError('dates')
+    modern = payload['version']==2
+    def price_for(r,buy):
+        if not modern:
+            return r['price']
+        if min(r.get('bid') or 0,r.get('ask') or 0)>0:
+            if r['bid']>r['ask']:
+                return 0
+            return r['ask' if buy else 'bid']
+        return r.get('price') if p.get('allowLast') else 0
     def traded(r):
-        return (r.get('price') or 0)>0 and (r.get('volume') or 0)>0
+        return (r.get('price') or 0)>0 and (r.get('volume') or 0)>0 and price_for(r,True)>0 and not (r.get('stale') or r.get('halted') or r.get('age',0)>0 or r.get('availableOn','')>r['date'] or r.get('asOf',r['date'])!=r['date'])
+    def money(x):
+        return math.copysign(math.floor(abs(x)*(1+sys.float_info.epsilon)*100+.5)/100,x) if modern else x
     cash, held, due = p['cash'], 0, 0
+    cash=money(cash)
     journal = []
     for i, r in enumerate(rows):
+        if modern and r.get('expiry'):
+            if held and r.get('settlement') is not None and r['settlement']>=0 and r.get('known','')<=r['date']:
+                cash=money(cash+money(held*r['settlement']*p['mult'])-money(held*p['fee']))
+                journal.append([r['date'],'settle',held,r['settlement'],cash])
+            break
         if not traded(r):
             continue
         size = math.floor(r['volume'] * p['participation'] / 100)
         if held:
-            if i < due or r['price'] <= p['slip'] or not size:
+            if i < due or price_for(r,False) <= p['slip'] or not size:
                 continue
-            side, price, qty = 'sell', r['price']-p['slip'], min(size,held)
+            side, price, qty = 'sell', price_for(r,False)-p['slip'], min(size,held)
             held -= qty
-            cash += qty*(price*p['mult']-p['fee'])
+            cash = money(cash+money(qty*price*p['mult'])-money(qty*p['fee']))
         else:
             if i <= p['look']:
                 continue
             prior = rows[i-1-p['look']:i]
             if not all(map(traded,prior)) or (prior[-1]['price']/prior[0]['price']-1)*100 < p['threshold']:
                 continue
-            side, price = 'buy', r['price']+p['slip']
+            side, price = 'buy', price_for(r,True)+p['slip']
             unit = price*p['mult']+p['fee']
             qty = min(p['qty'], size, math.floor(cash/unit))
             if qty < 1:
                 continue
-            cash -= qty*price*p['mult']+qty*p['fee']
+            cash = money(cash-money(qty*price*p['mult'])-money(qty*p['fee']))
             held, due = qty, i+p['hold']
         journal.append([r['date'],side,qty,price,cash])
     return journal
 
 
+def risk_check(data):
+    p, v = data['x'], data['arr']
+    if not (100<=len(v)<=10000 and 1<=p['periods']<=500 and 1<=p['block']<=len(v)):
+        raise ValueError('sample')
+    losses=sorted((-x for x in v),reverse=True)
+    weight=round(len(v)*(1-p['cl']/100),9)
+    n=int(weight)
+    var=losses[math.ceil(weight)-1]
+    es=(math.fsum(losses[:n])+(weight-n)*losses[n])/weight
+    seed=p['seed']
+    hits=0
+    for _ in range(3000):
+        balance=p['cash']
+        for day in range(p['periods']):
+            if day%p['block']==0:
+                seed=(1664525*seed+1013904223)%2**32
+                start=int((seed+.5)*len(v)/2**32)
+            balance+=v[(start+day%p['block'])%len(v)]
+            if balance<=0:
+                hits+=1
+                break
+    for x,y in [(var,data['history']['var']),(es,data['history']['es']),(hits/30,data['sim']['prob'])]:
+        if not math.isclose(x,y,abs_tol=1e-7,rel_tol=1e-10):
+            raise ValueError('risk mismatch')
+    print('Matched VaR, ES, ruin %:',var,es,hits/30)
+
 if __name__ == '__main__':
     doc = json.loads(Path(sys.argv[1]).read_bytes())
+    if 'sim' in doc:
+        risk_check(doc)
+        sys.exit(0)
     result = replay(doc)
     if len(result)!=len(doc['ledger']) or any(a[:3]!=b[:3] or
             any(not math.isclose(x,y,rel_tol=1e-12,abs_tol=1e-7)

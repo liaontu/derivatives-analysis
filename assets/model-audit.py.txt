@@ -6,7 +6,7 @@ def reference(x):
     t, r = x['days']/365, x['rate']/100
     q, vol = (x['carry']+x['borrow'])/100, x['vol']/100
     k, n, div, ex = x['strike'], x['steps'], x['dividend'], x['exDay']/365
-    if not isinstance(n, int) or not 10 <= n <= 800 or not 0 < t <= 10 or x['kind'] not in ('C','P'):
+    if not isinstance(n, int) or not 10 <= n <= 800 or not 0 <= t <= 10 or x['kind'] not in ('C','P'):
         raise ValueError("settings")
     sign = 1 if x['kind']=='C' else -1
     s = x['spot'] - div*math.exp(-r*ex)
@@ -17,6 +17,11 @@ def reference(x):
         return math.exp(-r*t)*sign*(forward*phi(sign*d)-k*phi(sign*(d-scale)))
     def payoff(v):
         return max(0., sign*(v-k))
+    if not t or not vol:
+        disc=math.exp(-r*t)
+        bs=disc*payoff(s*math.exp((r-q)*t))
+        early=max(math.exp(-r*a)*payoff(s*math.exp((r-q)*a)+(div*math.exp(-r*(ex-a)) if a<=ex else 0)) for a in [ex]+[i*t/n for i in range(n+1)])
+        return dict(bs=bs,black=disc*payoff(x['future']),tree=bs,american=max(bs,early))
     dt = t/n
     u = math.exp(vol*math.sqrt(dt))
     disc = math.exp(-r*dt)
@@ -30,10 +35,43 @@ def reference(x):
         nodes = [max(payoff(s*u**(i-2*j)+extra),disc*(prob*nodes[j]+(1-prob)*nodes[j+1])) for j in range(i+1)]
     return dict(bs=price(s*math.exp((r-q)*t)),black=price(x['future']),tree=european,american=nodes[0])
 
+def differences(x):
+    t=x['days']/365
+    if not x['vol'] or not t:
+        return {}
+    s=x['spot']-x['dividend']*math.exp(-x['rate']*.01*x['exDay']/365)
+    def value(S=s,T=t,R=x['rate']/100,V=x['vol']/100):
+        q=(x['carry']+x['borrow'])/100
+        f=S*math.exp((R-q)*T)
+        k=x['strike']
+        d=math.log(f/k)/(V*math.sqrt(T))+V*math.sqrt(T)/2
+        call=f*NormalDist().cdf(d)-k*NormalDist().cdf(d-V*math.sqrt(T))
+        return (call if x['kind']=='C' else call-f+k)*math.exp(-R*T)
+    a,h,k=s*1e-4,1e-5,min(1e-5,t*.001)
+    r,v=x['rate']/100,x['vol']/100
+    return dict(delta=(value(S=s+a)-value(S=s-a))/(2*a),
+                gamma=(value(S=s+a)+value(S=s-a)-2*value())/a**2,
+                theta=(value(T=t-k)-value(T=t+k))/(730*k),
+                vega=(value(V=v+h)-value(V=v-h))/(200*h),
+                rho=(value(R=r+h)-value(R=r-h))/(200*h))
+
+def gate(data):
+    for key,expected in reference(data['x']).items():
+        tol=max(data['x']['spot'],data['x']['future'],data['x']['strike'])*3e-7 if key in ('bs','black') else max(1,expected)*1e-8
+        if not abs(data['m'][key]-expected)<=tol:
+            raise ValueError('failed '+key)
+    for key,expected in differences(data['x']).items():
+        if not math.isclose(data['m']['greeks'][key],expected,abs_tol=2e-6,rel_tol=2e-4):
+            raise ValueError('Greek '+key)
+    return True
+
 if __name__ == '__main__':
     data=json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
     if data['version'] != 1:
         raise ValueError('schema')
+    if 'greeks' in data['m']:
+        gate(data)
+        print('Greeks checked',list(differences(data['x'])))
     ref=reference(data['x'])
     failed=[]
     for name, expected in ref.items():

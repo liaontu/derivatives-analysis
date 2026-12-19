@@ -1,3 +1,4 @@
+import {resolveFinal,reactionDay,intervalVol,displayMoney} from './execution.mjs';
 import {el,row,box,field,select,button,table,num,pct,stat,graph,read,save,csv,download,link,tr as t} from './studio-ui.mjs';
 import {readJSON as load} from './release.mjs';
 import {expiryOf,hv,interval} from './studio-model.mjs';
@@ -7,7 +8,7 @@ import {models,quote,smile,dated,percentile,lagPairs,attribution,risk,exposures,
 const options=a=>a.map(v=>[String(v),String(v)]);
 const f=(p,s,v,min=-1e10,max=1e10,step='any')=>field(p,s,v,{type:'number',min,max,step});
 const val=n=>n.validity.valid&&n.value!==''?n.valueAsNumber:NaN;
-const money=x=>num(x,2);
+const money=displayMoney;
 export function controls(parent,list){
  const r=row(parent),fields={};
  for(const [k,label,v,min,max,step] of list)fields[k]=f(r,label,v,min,max,step);
@@ -46,7 +47,7 @@ export function runner(p,fn,name=t('重新計算','Calculate'),initial=true){
 function pricing(p){
  const a=box(p,t('定價比較','Model comparison'),t('範例數值，可自行修改。連續股息率加借券成本作為持有收益率假設。單次現金股息由現價扣除折現值，二項樹提前履約時加回未除息部分。避免重複計入股息。','Illustrative inputs. Carry = yield + borrow. Deduct PV of one cash dividend. Do not double-count dividends.'));
  const side=select(row(a),t('方向','Right'),options(['C','P']));
- const args=controls(a,[['spot',t('現貨','Spot'),100,.001],['strike',t('履約','Strike'),100,.001],['future',t('期貨（Black-76）','Futures'),105,.001],['days',t('剩餘日','Days'),365,1,3650,1],['vol','IV %',20,.01,300],['rate',t('利率 %','Rate %'),5,-20,50],['carry',t('股息率 %','Yield %'),0,0,50],['borrow',t('借券成本 %','Borrow %'),0,0,50],['dividend',t('現金股息','Cash dividend'),0,0],['exDay',t('幾日後除息','Ex-day offset'),0,0,3650,1]]);
+ const args=controls(a,[['spot',t('現貨','Spot'),100,.001],['strike',t('履約','Strike'),100,.001],['future',t('期貨（Black-76）','Futures'),105,.001],['days',t('剩餘日','Days'),365,0,3650,1],['vol','IV %',20,0,300],['rate',t('利率 %','Rate %'),5,-20,50],['carry',t('股息率 %','Yield %'),0,0,50],['borrow',t('借券成本 %','Borrow %'),0,0,50],['dividend',t('現金股息','Cash dividend'),0,0],['exDay',t('幾日後除息','Ex-day offset'),0,0,3650,1]]);
  const detail=el('details');detail.append(el('summary',t('數值方法與 Heston 假設','Numerical settings & Heston')));a.append(detail);
  const sim=controls(detail,[['steps',t('樹步數','Tree steps'),200,10,800,1],['paths',t('路徑數','Paths'),5000,100,50000,1],['seed','Seed',173,1,4294967295,1],['kappa','κ',2,0,20],['longVol','√θ %',20,.1,200],['xi','ξ',.3,0,3],['rho','ρ',-.6,-1,1]]);
  runner(a,out=>{
@@ -58,6 +59,10 @@ function pricing(p){
    ['GBM MC',m.mc,'± 1.96 SE',1.96*m.se],['Heston MC',m.heston,'± 1.96 SE',1.96*m.hse]
   ].map(([k,v,q,d])=>[k,num(v,6),q,num(d,6)]),'pricing');
   out.append(el('p',t('Black-76 採獨立期貨價。其餘模型採現貨。Heston 使用截斷歐拉離散，未自動校準，誤差帶只反映抽樣不確定性。','Black-76 uses the futures price. Heston uses full truncation Euler with uncalibrated inputs. Bands reflect sampling only.')+' MC steps '+m.steps));
+  out.append(el('p',t('年率欄填 5 代表 5%，填 0.05 代表 0.05%。折現後現貨 ','Rates in percentage points. Prepaid spot ')+num(m.prepaid,6)+' · r='+x.rate/100+' · q='+(x.carry+x.borrow)/100+' · MC − BS '+num(m.mc-m.bs,6)));
+  table(out,['CRR N','American'],m.levels.map(([n,v])=>[n,num(v,6)]));
+  if(!m.converged)out.append(el('strong',t('步數比較尚未收斂，請調高步數並重新檢查。','Tree not converged. Increase steps.')));
+  const labels=['delta','gamma','vega','theta','rho'];table(out,labels,[labels.map(k=>num(m.greeks[k],7))]);
   button(out,t('保存參數與結果','Export run'),()=>download('pricing.json','application/json',JSON.stringify({version:1,x,m})));
   link(out,t('下載 Python 定價驗算程式','Python cross-check'),'assets/model-audit.py.txt');
  });
@@ -112,19 +117,21 @@ async function volatility(p){
   const summary=months.map((month,i)=>{
    const data=monthly.filter(r=>r.month===month&&r.cp===side.value).map(r=>[r.strike,r.cp,r.last,r.volume,r.oi,r.price,r.bid,r.ask]);
    const pts=smile(data,book.date,calendar[i].value,x.spot,x.rate,x.carry,basis.value);
-   all.push(...pts);const valid=pts.filter(v=>v.iv!=null);
+   all.push(...pts.map(v=>({...v,month})));const valid=pts.filter(v=>v.iv!=null);
    curves.push({label:month,strikes,nodes:strikes.map(k=>pts.find(q=>q.strike===k))});
    const near=valid.sort((a,b)=>Math.abs(a.strike-x.spot)-Math.abs(b.strike-x.spot))[0];
    return [month,calendar[i].value,valid.length+'/'+data.length,near?.strike,pct(near?.iv),pts.filter(q=>q.q.issue.length).length];
   });
   surface(o,curves);
+  const point=select(row(o),t('查詢曲面報價','Inspect a quote'),all.map((v,i)=>[String(i),v.month+' · '+v.kind+' '+v.strike+' · '+pct(v.iv)]));
+  const inspect=el('p');o.append(inspect);point.onchange=()=>{const v=all[+point.value];inspect.textContent=v?['TXO',book.date,v.month,v.expiry,basis.value,v.price??'—',v.q.issue.join(', ')].join(' · '):'—'};point.onchange();
   table(o,t(['期別','到期','可用','最近價平','IV','待核對'],['Month','Expiry','Valid','Near ATM','IV','Flagged']),summary);
-  plot(o,['Expiry','K','Bid / ask mid','Last','IV','Flags'],all.sort((a,b)=>Math.abs(a.strike-x.spot)-Math.abs(b.strike-x.spot)).map(q=>[q.expiry,q.strike,num(q.q.mid),num(q.q.last),pct(q.iv),q.q.issue.join(', ')]),'IV-surface');
+  plot(o,['Date','TXO','Side','Basis','Expiry','K','Bid / ask mid','Last','IV','Flags'],all.sort((a,b)=>Math.abs(a.strike-x.spot)-Math.abs(b.strike-x.spot)).map(q=>[book.date,q.month,q.kind,basis.value,q.expiry,q.strike,num(q.q.mid),num(q.q.last),pct(q.iv),q.q.issue.join(', ')]),'IV-surface');
  });
 }
 
 async function replay(p){
- const [index,ctx]=await Promise.all([load('option-history'),load('research-context')]);
+ const [index,ctx,refs]=await Promise.all([load('option-history'),load('research-context'),load('market-completion').then(v=>load(v.references.path.replace(/\.json$/,''))).catch(()=>null)]);
  const a=box(p,t('逐日鏈與樣本外檢驗','Chain replay & walk-forward'),t('只使用截至所選日期的收盤紀錄。日盤 TXO，單一合約動能，下一交易日收盤模擬買進。成交量上限為日量乘參與率，缺價不成交，期末持倉不計入已實現損益。','Only closes up to the selected date. TXO long momentum, next close, volume-capped fills, no synthetic exits.'));
  const r=row(a),month=select(r,t('期別','Month'),options(index.contracts.TXO.map(q=>q.month).filter(s=>/^\d{6}$/.test(s)).sort().reverse()),index.dates.at(-1).slice(0,7).replace('-',''));
  const holder=el('div');a.append(holder);let seq=0;
@@ -144,15 +151,21 @@ async function replay(p){
   };
   form.append(el('small',t('履約價依截至回放日的有價且日量至少 50 口天數排序。事後選約有偏差，請在驗證前固定契約。到期當日收盤不代替正式結算。','Strikes ranked by days with price and ≥50 volume through cutoff. Ex-post selection bias applies. Last trade is not final settlement.')));
   cut.onchange=side.onchange=keys;keys();
-  const expiry=field(line,t('到期日（估計，請核對）','Expiry (estimate)'),expiryOf('',month.value).expiry,{type:'date'});
+  const official=()=>resolveFinal(refs?.settlements||[],month.value,cut.value);
+  const mode=select(line,t('成交依據','Execution'),[['strict',t('雙邊報價','Bid/ask')],['last',t('缺邊時允許最後成交價（假設）','Allow last if missing side')]]);
+  const expiry=field(line,t('到期日（估計，請核對）','Expiry (estimate)'),official()?.date||expiryOf('',month.value).expiry,{type:'date'});
+  cut.onchange=()=>{keys();expiry.value=official()?.date||expiryOf('',month.value).expiry};
+  const clock=field(line,t('公告時間（台北）','Time Asia/Taipei'),'13:30',{type:'time'});
   const ev=field(line,t('財報或法說日期','Event date'),'',{type:'date'});
   const params=controls(form,[['look',t('回看','Lookback'),2,1,60,1],['threshold',t('漲幅門檻 %','Trigger %'),5,0],['hold',t('持有日','Hold'),2,1,60,1],['qty',t('口數','Size'),2,1,10000,1],['participation',t('參與率 %','Participation %'),2,.001,100],['slip',t('滑價點','Slip'),1,0],['fee',t('單邊總費稅／口','Cost per side'),25,0],['mult',t('乘數','Unit'),50,.01],['cash',t('本金','Cash'),1000000,1],['train',t('訓練日','Train'),30,10,240,1],['test',t('測試日','Test'),10,4,90,1]]);
   runner(form,o=>{
-   const x={...params(),cutoff:cut.value},k=+strike.value,cp=side.value;
+   const x={...params(),allowLast:mode.value==='last',cutoff:cut.value},k=+strike.value,cp=side.value;
    if(!dateOK(expiry.value)||!k)throw Error('expiry / strike');
    const ds=sessions.filter(d=>d<=cut.value&&d<=expiry.value);
    const spots=ctx.spot?.rows??{},last=data.days[cut.value];
    const quotes=last.map(b=>{const q=quote(b,cut.value);return [b[0],b[1],q.last,q.settlement,b[6],b[7],b[3],b[4],q.issue.join(' ')]});
+   const stamp=official(),verified=stamp&&stamp.date===expiry.value;
+   o.append(el('p',verified?t('公告結算指數 ','Reported settlement ')+stamp.price:t('截至所選日期無相符公告，到期未結算將保留持倉。','No matching final. Expired positions stay open.')));
    const history=ds.map(d=>{
     const b=data.days[d]?.find(b=>b[0]===k&&b[1]===cp);
     const set=data.days[d]?.filter(b=>b[1]===cp&&Math.abs(b[0]-spots[d])<spots[d]*.12)||[];
@@ -160,14 +173,15 @@ async function replay(p){
     const near=ratio=>line.filter(v=>Math.abs(v.strike/spots[d]-ratio)<.012).sort((a,b)=>Math.abs(a.strike-spots[d]*ratio)-Math.abs(b.strike-spots[d]*ratio))[0]?.iv;
     const low=near(.95),high=near(1.05),iv=near(1),idx=index.dates.indexOf(d);
     const realized=hv(index.dates.slice(Math.max(0,idx-20),idx+1).map(t=>spots[t]));
-    return {date:d,price:b?.[2],volume:b?.[3],iv,low,high,realized,skew:high!=null&&low!=null?high-low:null,spread:iv!=null&&realized!=null?iv-realized:null};
+    return {date:d,expiry:d===expiry.value,settlement:verified&&d===stamp.date?Math.max(0,(cp==='C'?1:-1)*(stamp.price-k)):null,bid:b?.[6],ask:b?.[7],price:b?.[2],volume:b?.[3],iv,low,high,realized,skew:high!=null&&low!=null?high-low:null,spread:iv!=null&&realized!=null?iv-realized:null};
    });
    const ranks=percentile(history.map(d=>d.iv)),bar=row(o);
    stat(bar,'ATM IV',pct(history.at(-1)?.iv),ds.at(-1));stat(bar,'IV Rank',pct(ranks.rank));stat(bar,'IV Percentile',pct(ranks.percent));stat(bar,'IV − HV20',pct(history.at(-1)?.spread));
    o.append(el('p',t('同到期別，取 K/S 95%、100%、105% 附近 1.2 百分點內的最近結算價，利率 2%、股息 0。缺同日指數則留白。','Nearest K/S within 1.2pp of 95/100/105%, settlement, 2% rate and zero yield. Missing data left blank.')));
    graph(o,history.map(d=>d.skew),'IV 105 − IV 95');
    if(ev.value){
-    const i=history.findIndex(q=>q.date>=ev.value);
+    const i=history.findIndex(q=>q.date===reactionDay(ds,ev.value,clock.value));
+    o.append(el('p',t('採台指選擇權 IV，13:30 起事件順延至次一觀察日。非個股波動率。','Index IV only. Events from 13:30 roll forward.')));
     const event=box(o,t('事件前後（首個同日或後續交易日）','Event window (next available session)'));
     if(i>0&&ev.value>=ds[0])table(event,['Date','IV','HV20','IV − HV','Δ IV (pp)'],history.slice(Math.max(0,i-3),i+4).map(d=>[d.date,pct(d.iv),pct(d.realized),pct(d.spread),d.iv&&history[i-1].iv?num(d.iv-history[i-1].iv):'—']));
     else event.append(el('p',t('缺少事件前後資料','Insufficient event window')));
@@ -179,11 +193,16 @@ async function replay(p){
     table(b,t(['滑價倍數','平倉','部分成交','未平倉','缺報日','已實現','最大回撤'],['Slip ×','Trades','Partial','Open','Gaps','Realized','Drawdown']),variants.map((s,i)=>[[0,.5,1,2][i],s.exits,s.partial,s.position,s.missing,s.exits?money(s.profit):'—',s.exits?money(s.maxLoss):'—']));
     b.append(el('p',t('每輪依訓練期已平倉淨利選 0、半倍、一倍或兩倍門檻。測試期獨立起算，未平倉或無交易不填寫績效。','Train on closed P/L across 0, 0.5, 1 and 2× thresholds. Independent test folds. Suppress open or empty results.')));
     plot(b,['Train','End','Test','End','%','Fit','N','Open','Test P/L'],walk(history,x,x.train,x.test),'walk');
-    plot(b,['Date','Side','Qty','Fill','Cash'],variants[2].ledger,'fills');
-    button(b,t('匯出 Python 重現檔','Export Python input'),()=>download('replay.json','application/json',JSON.stringify({version:1,month:month.value,k,cp,x,history,ledger:variants[2].ledger})));
+    const details=el('div');b.append(details);
+    const show=s=>{details.replaceChildren();plot(details,['Date','Side','Qty','Fill','Cash'],s.ledger.map(r=>[...r.slice(0,4),money(r[4])]),'fills');plot(details,['Date','Quality','Held'],s.checks,'rejections')};
+    [0,.5,1,2].forEach((m,i)=>button(b,t('查看滑價 ','Inspect slip ')+m+'×',()=>show(variants[i])));show(variants[2]);
+    button(b,t('匯出 Python 重現檔','Export Python input'),()=>download('replay.json','application/json',JSON.stringify({version:2,month:month.value,k,cp,x,history,ledger:variants[2].ledger})));
     link(b,t('Python 驗算程式','Python verification'),'assets/replay.py.txt');
    }
    plot(o,['Date','K/S 95','ATM','K/S 105','Skew','HV20'],history.map(d=>[d.date,...[d.low,d.iv,d.high,d.skew,d.realized].map(pct)]).reverse(),'skew');
+   const series=ds.map(d=>[d,spots[d]]),n=history.filter(d=>Number.isFinite(d.iv)).length;
+   o.append(el('p','N = '+n+t(' · 百分位含同值，短樣本請審慎解讀。以下為事後觀察，不進入回放。',' · Percentile includes ties. Ex-post only.')));
+   plot(o,['Date','DTE','IV','RV → expiry','IV − RV'],history.slice().reverse().map(d=>{const rv=intervalVol(series,d.date,expiry.value);return [d.date,interval(d.date,expiry.value),pct(d.iv),rv==null?t('待觀察／缺值','Pending'):pct(rv),d.iv!=null&&rv!=null?pct(d.iv-rv):'—']}),'matched-rv');
    plot(o,['K','Side','Last','Settle','Bid','Ask','Volume','OI','Flags'],quotes,'TXO-'+cut.value);
   });
  }
@@ -207,7 +226,8 @@ function versions(p){
  runner(m,o=>{const r=margin(v());table(o,t(['結算權益','原始需求','補繳缺口'],['Equity','Initial','Call']),[[r.equity,r.required,r.shortfall].map(money)])});
  const e=box(p,t('權證與選擇權等效曝險','Delta equivalents'),t('同一標的，每張 1,000 單位。以使用者輸入的每單位 Delta 計算，正負方向分開。','Same underlying. Enter per-unit delta before ratio. 1,000 units per warrant lot.'));
  const z=controls(e,[['lots',t('權證張數','Warrant lots'),10],['delta','Δ W',.45,-1,1],['ratio',t('行使比例','Ratio'),.1,.000001],['option','Δ O',.5,-1,1],['size',t('每口單位','Units'),1000,1]]);
- runner(e,o=>{const x=z(),units=x.lots*x.delta*1000*x.ratio;table(o,['Δ W','Δ O',t('等效口數','Contracts')],[[num(units),num(x.option*x.size),x.option?num(units/(x.option*x.size),5):'—']])});
+ runner(e,o=>{const x=z(),units=x.lots*x.delta*1000*x.ratio,each=x.option*x.size,contracts=each?units/each:null,whole=each?Math.sign(contracts)*Math.round(Math.abs(contracts)):null;
+  table(o,['Δ W','Δ O',t('等效口數','Contracts'),t('整口','Whole'),t('剩餘 Δ','Residual Δ')],[[num(units),num(each),num(contracts,5),num(whole),each?num(units-whole*each):'—']])});
 }
 
 function enterprise(p){

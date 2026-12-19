@@ -196,11 +196,15 @@ async function warrants(p){
    const t=map.get(q.code);
    const aligned=good&&t&&t.underlying===code&&q.underlying===code&&t.termsDate===date&&t.date===date&&q.date===date&&t.cp===q.cp&&t.strike===q.strike&&t.ratio===q.ratio&&t.expiry===q.expiry;
    const model=aligned?warrantValue(q,t.underlyingPrice,interval(date,q.expiry),value(vol),2,0):null;
-   return {q,t,model,score:model?quality(q,studio.issuers[q.issuer],weights.map(value),model):null};
+   const reason=!aligned?tr('條款或日期不符','Terms/date'):!model?tr('模型不適用','Model'):!(q.askVolume>0&&q.bidVolume>0&&Number.isFinite(q.spreadPct)&&q.spreadPct>=0)?tr('缺雙邊量或價差','Missing sides'):'';
+   return {q,t,model,reason,score:model&&!reason?quality(q,studio.issuers[q.issuer],weights.map(value),model):null};
   }).sort((a,b)=>(b.score??-1)-(a.score??-1)||a.q.days-b.q.days);
   const top=row(view);stat(top,tr('報價日','Quotes'),date);stat(top,tr('符合條件','Matched'),details.length);stat(top,tr('可評分','Scored'),details.filter(x=>x.score!=null).length);
   const h=tr(['代號','發行商','剩餘天數（來源）','型式','價差 %','買量 / 賣量','買 IV / 賣 IV','收盤','模型價','每日 Theta','分數'],['Code','Issuer','DTE','Style','Spread %','Bid / ask size','Bid / ask IV','Close','Model','Theta','Score']);
-  const values=details.map(({q,t,model,score})=>[q.code,q.issuer,q.days,t?.style??'—',num(q.spreadPct),num(q.bidVolume)+' / '+num(q.askVolume),num(q.bidIv)+' / '+num(q.askIv),num(q.close),fmt(model?.theo),num(model?.theta,5),num(score,1)]);
+  h.push(tr('排除原因','Exclusion'));
+  const values=details.map(({q,t,model,score,reason})=>[q.code,q.issuer,q.days,t?.style??'—',num(q.spreadPct),num(q.bidVolume)+' / '+num(q.askVolume),num(q.bidIv)+' / '+num(q.askIv),num(q.close),fmt(model?.theo),num(model?.theta,5),num(score,1),reason||(score==null?tr('資料待核','Check data'):'—')]);
+  const compared=new Set(details.filter(r=>r.score!=null).map(r=>r.q.issuer));
+  if(compared.size<2)warn(view,tr('有完整資料的發行商不足兩家，無法比較跨商排名。','Insufficient comparable issuers.'));
   table(view,h,values.slice(0,100));button(view,tr('匯出完整比較','Export all'),()=>csv('warrant-'+code+'-'+date,[['date',date,'vol',value(vol),'weights',...weights.map(value)],h,...values]));
   const ok=details.filter(t=>t.model&&t.q.close>0);
   if(ok.length){
@@ -233,7 +237,7 @@ async function warrants(p){
   table(stats,tr(['發行商','樣本','雙邊量占比','價差中位 %','近月買 IV Δ','近月賣 IV Δ'],['Issuer','Sample','Coverage','Spread %','Bid Δ','Ask Δ']),Object.entries(studio.issuers).map(([k,v])=>[k,v.count,pct(100*v.depth/v.count),num(v.spread[0]),num(v.bid[0]),num(v.ask[0])]));
   const archives=studio.issuerHistory??{};
   if(Object.keys(archives).length){
-   const b=box(view,tr('報價品質歷史','Issuer history'),tr('最近 20 個有歸檔的日期。按發行商原始報表統計，與上表配對樣本不同。缺檔不補值。','Up to 20 archived dates, all issuer rows before catalogue matching. Missing days are skipped.'));
+   const b=box(view,tr('報價品質歷史','Issuer history'),tr('最近 90 個有歸檔的日期。按發行商原始報表統計，與上表配對樣本不同。缺檔不補值。','Up to 90 archived dates, all issuer rows before catalogue matching. Missing days are skipped.'));
    const bar=row(b),picker=select(bar,tr('發行商','Issuer'),Object.keys(archives).sort().map(k=>[k,k])),out=el('div');
    b.append(out);
    const show=()=>{

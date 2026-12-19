@@ -1,3 +1,4 @@
+import {execution,money2} from './execution.mjs';
 import {european} from './risk-lab.mjs';
 import {implied,interval,expiryOf,hv,stats} from './studio-model.mjs';
 const finite=Number.isFinite, positive=n=>finite(n)&&n>0;
@@ -28,14 +29,23 @@ export function dated(text,fields){
 export function models(x){
  const {spot,strike,days,rate,carry,borrow,vol,kind,steps,paths,seed,kappa,longVol,xi,rho,future,dividend,exDay}=x;
  const q=carry+borrow,r=rate/100,b=q/100,T=days/365,v=vol/100,side=kind==='C'?1:-1;
- check(['P','C'].includes(kind)&&[spot,strike,vol,future,longVol].every(positive)&&[rate,carry,borrow,xi,kappa,rho,dividend].every(finite)&&
-  [steps,paths,seed,days,exDay].every(Number.isInteger)&&Math.abs(rho)<=1&&steps>=10&&steps<=800&&paths>=100&&paths<=50000&&days>0&&days<=3650&&dividend>=0&&exDay>=0&&exDay<=days&&xi>=0&&xi<=3&&kappa>=0&&kappa<=20&&longVol<=200&&seed>0,'bounds');
+ check(['P','C'].includes(kind)&&[spot,strike,future,longVol].every(positive)&&finite(vol)&&vol>=0&&vol<=500&&[rate,carry,borrow,xi,kappa,rho,dividend].every(finite)&&
+  [steps,paths,seed,days,exDay].every(Number.isInteger)&&Math.abs(rho)<=1&&steps>=10&&steps<=800&&paths>=100&&paths<=50000&&days>=0&&days<=3650&&dividend>=0&&exDay>=0&&exDay<=days&&xi>=0&&xi<=3&&kappa>=0&&kappa<=20&&longVol<=200&&seed>0,'bounds');
  const prepaid=spot-dividend*Math.exp(-r*exDay/365);
- const exact=european({...x,spot:prepaid,carry:q});
- const black=european({...x,spot:future,carry:rate});
+ check(!dividend||(!carry&&exDay>0),'現金股息不可重複計入股息率，除息日需在期間內');
+ check(prepaid>0&&rate>=-20&&rate<=50&&q>=-20&&q<=50,'yield');
+ const fixed=(f)=>Math.exp(-r*T)*Math.max(side*(f-strike),0);
+ const exact=!v?{price:fixed(prepaid*Math.exp((r-b)*T))}:european({...x,spot:prepaid,carry:q});
+ const black=!v?{price:fixed(future)}:european({...x,spot:future,carry:rate});
  check(exact&&black&&prepaid>0,'spot / yield');
  const payoff=s=>Math.max(side*(s-strike),0);
  function tree(american,n){
+  if(!T)return payoff(spot);
+  if(!v){
+   if(!american)return exact.price;
+   const times=[...Array.from({length:n+1},(_,i)=>T*i/n),exDay/365];
+   return Math.max(...times.map(t=>Math.exp(-r*t)*payoff(prepaid*Math.exp((r-b)*t)+(t<=exDay/365?dividend*Math.exp(r*(t-exDay/365)):0))),exact.price);
+  }
   const dt=T/n,u=Math.exp(v*Math.sqrt(dt)),dn=1/u,discount=Math.exp(-r*dt),p=(Math.exp((r-b)*dt)-dn)/(u-dn);
   check(p>=0&&p<=1,'CRR probability');
   const vals=Array.from({length:n+1},(_,j)=>payoff(prepaid*u**(2*j-n)));
@@ -66,7 +76,8 @@ export function models(x){
  const error=(s,t)=>Math.sqrt(Math.max(0,t-s*s/paths)/(paths*(paths-1)));
  const result={bs:exact.price,black:black.price,tree:tree(false,steps),american:tree(true,steps),coarse:tree(true,steps>>1),
   mc:sx/paths,se:error(sx,sx2),heston:sh/paths,hse:error(sh,sh2),steps:n};
- check(Object.values(result).every(finite),'overflow');return result;
+ check(Object.values(result).every(finite),'overflow');const levels=[steps>>2,steps>>1,steps].map(n=>[n,tree(true,n)]);
+ return {...result,levels,greeks:exact,converged:levels.slice(1).every(([,v],i)=>Math.abs(v-levels[i][1])<=Math.max(.01,.005*Math.abs(v))),prepaid};
 }
 export function quote(b,date,age=0){
  const [, ,last,volume,oi,settlement,bid,ask]=b;
@@ -192,35 +203,41 @@ export function runBook(rows,o){
  check([look,hold,qty].every(n=>Number.isInteger(n)&&n>0)&&[participation,slip,fee,mult,cash,threshold].every(finite)&&
   participation>0&&participation<=100&&mult>0&&slip>=0&&fee>=0&&cash>0&&threshold>=0,'book');
  const days=rows.filter(r=>!cutoff||r.date<=cutoff);
- let balance=cash,position=0,left=0,cost=0,amount=0,paid=0,last=null,missing=0,partial=0,exits=0;
+ check(days.every((r,i)=>dateOK(r.date)&&(!i||r.date>days[i-1].date)),'sessions');
+ const checks=[],order=(r,s)=>execution(r,r.date,s,slip,o.allowLast===true);
+ let balance=money2(cash),position=0,left=0,cost=0,amount=0,paid=0,last=null,missing=0,partial=0,exits=0;
  const ledger=[],pnl=[];
  const size=r=>Math.floor((positive(r.volume)?r.volume:0)*participation/100);
  for(let i=0;i<days.length;i++){
-  const r=days[i],mark=positive(r.price)&&positive(r.volume);
+  const r=days[i],q=order(r,position?-1:1),mark=q.fill!=null;
+  if(r.expiry&&position&&(!finite(r.settlement)||r.settlement<0||r.known>r.date)){checks.push([r.date,'pending settlement',position]);break}
+  if(!r.expiry&&(q.reason||q.basis!=='bid/ask'))checks.push([r.date,q.reason||q.basis,position]);
   if(!mark)missing++;
   if(position){
    if(--left<=0||r.expiry){
-    const price=r.expiry?r.settlement:r.price-slip;
+    const price=r.expiry?r.settlement:q.fill;
     const fill=r.expiry?position:Math.min(position,size(r));
     if((r.expiry?!finite(price)||price<0:!mark||!positive(price))||!fill)continue;
-    balance+=fill*(price*mult-fee);paid+=fill*fee;position-=fill;amount+=fill*price*mult;
+    const proceeds=money2(fill*price*mult),charges=money2(fill*fee);
+    balance=money2(balance+proceeds-charges);paid=money2(paid+charges);position-=fill;amount=money2(amount+proceeds);
     if(position)partial++;
     ledger.push([r.date,r.expiry?'settle':'sell',fill,price,balance]);
-    if(!position){exits++;pnl.push(amount-cost-paid);amount=0;paid=0;last=null}
+    if(!position){exits++;pnl.push(money2(amount-cost-paid));amount=0;paid=0;last=null}
    }
    continue;
   }
-  if(i<look+1||!mark||r.expiry)continue;
+  if(r.expiry)break;
+  if(i<look+1||!mark)continue;
   const prior=days.slice(i-look-1,i);
-  if(prior.some(d=>!positive(d.price)||!positive(d.volume)))continue;
+  if(prior.some(d=>order(d,1).reason))continue;
   if((prior.at(-1).price/prior[0].price-1)*100<threshold)continue;
-  const price=r.price+slip,fill=Math.min(qty,size(r),Math.floor(balance/(price*mult+fee)));
+  const price=q.fill,fill=Math.min(qty,size(r),Math.floor(balance/(price*mult+fee)));
   if(fill<1)continue;
   if(fill<qty)partial++;
-  cost=fill*price*mult;paid=fill*fee;balance-=cost+paid;position=fill;left=hold;last=r.date;
+  cost=money2(fill*price*mult);paid=money2(fill*fee);balance=money2(balance-cost-paid);position=fill;left=hold;last=r.date;
   ledger.push([r.date,'buy',fill,price,balance]);
  }
- return {...stats(pnl),ledger,position,partial,missing,exits,balance,last};
+ return {...stats(pnl),checks,ledger,position,partial,missing,exits,balance,last};
 }
 export function walk(rows,params,train,test){
  check(Number.isInteger(train)&&Number.isInteger(test)&&train>=10&&test>=4,'window');

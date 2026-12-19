@@ -15,7 +15,7 @@ def load(path):
     return json.loads(gzip.decompress(path.read_bytes()) if path.suffix == '.gz' else path.read_bytes())
 
 
-def issuer_history(root, cutoff, limit=20):
+def issuer_history(root, cutoff, limit=90):
     """Recompute only from independently archived daily files, with integrity and date checks."""
     days = root/'warrant-liquidity/days'
     history = defaultdict(list)

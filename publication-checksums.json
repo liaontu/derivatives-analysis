@@ -132,6 +132,11 @@
       "sha256": "f4e60ffde771d1030c45b2654b1886269a4f7243848e0199e40042254cb6ba97"
     },
     {
+      "path": "assets/execution.mjs",
+      "bytes": 7093,
+      "sha256": "ca4d1ecddce50ca876f3768bf237b834f2325b58e38228c3d64373c2e3b892ef"
+    },
+    {
       "path": "assets/focus.mjs",
       "bytes": 15009,
       "sha256": "3bd817cb9fe30451bb03daf3000a2ab1a03a9510d47fe0959a630bd94abb5f14"
@@ -188,8 +193,8 @@
     },
     {
       "path": "assets/model-audit.py.txt",
-      "bytes": 2143,
-      "sha256": "0e604cfd887dfd5464f3a39e8522854d7629b65907c2158cc16b81586819877c"
+      "bytes": 3962,
+      "sha256": "946c97d69e1affd2e3912fe8bea37d19215eb9e47b47d991b42a06aea63b1de1"
     },
     {
       "path": "assets/model.mjs",
@@ -208,13 +213,13 @@
     },
     {
       "path": "assets/quant-desk.mjs",
-      "bytes": 27110,
-      "sha256": "e657c9c091bf36721ab69a82373dea2a751999b59090cb7bcc8a58dc0292c6eb"
+      "bytes": 30507,
+      "sha256": "c6d1483baf668bb1281fa091684a22f8b81bbbb3e80cdc35d25b48f8f954638c"
     },
     {
       "path": "assets/quant.mjs",
-      "bytes": 13023,
-      "sha256": "9fb67a05bececf4c593a42c61a05eb08e656e573cdcee038059ae266155340d1"
+      "bytes": 14427,
+      "sha256": "42db9b7a21888220ad74a20913db35f3d89310326db176fc26a158e13cb7792c"
     },
     {
       "path": "assets/release.mjs",
@@ -223,8 +228,8 @@
     },
     {
       "path": "assets/replay.py.txt",
-      "bytes": 2081,
-      "sha256": "c270a09ee09737e680a30a4486a4b4fe58421cfa84f44b60e28673081a77a22d"
+      "bytes": 4241,
+      "sha256": "ea4e354f8b2590501d7a602c71b8236fcbab90380e26f28ff76fef9f81dd5ac8"
     },
     {
       "path": "assets/report-evidence.mjs",
@@ -298,13 +303,13 @@
     },
     {
       "path": "assets/strategy-engine.mjs",
-      "bytes": 10181,
-      "sha256": "6420601a56cf742b7e03c1b3c599db31470bd010744d84256dea535082ee8f15"
+      "bytes": 11687,
+      "sha256": "22110b2b349b69ab495d4d697ceb928e2a87158ebc184ea606cece325a2ba6eb"
     },
     {
       "path": "assets/strategy-suite.mjs",
-      "bytes": 26428,
-      "sha256": "7e30f0c4c18ae66965e92944ca55b3486c8758230751c1991dc82809444c7c70"
+      "bytes": 36663,
+      "sha256": "c9dccc711693d6ccc461a5ad1b7ca8145fdad0d1e080483e630535b58c7937dd"
     },
     {
       "path": "assets/studio-model.mjs",
@@ -313,8 +318,8 @@
     },
     {
       "path": "assets/studio-ui.mjs",
-      "bytes": 9162,
-      "sha256": "477cad400445f302025fee357376b8898caf87fd7d6b077a221a295ff40b68a7"
+      "bytes": 9657,
+      "sha256": "497861edbd37d72c132a5e2604c783c9f9a9c11be7fda7a86d1dabda2c75c802"
     },
     {
       "path": "assets/studio.css",
@@ -323,8 +328,8 @@
     },
     {
       "path": "assets/studio.mjs",
-      "bytes": 31769,
-      "sha256": "b2d6b79d975d0ef9b260dc24aeeec8acfe1b77a53e0151751d1230b54b118c6b"
+      "bytes": 32346,
+      "sha256": "3fb7095f740e727f63be15f72445676a27c4e1e7e0a7314b2fab54dba31b2504"
     },
     {
       "path": "assets/study-kit.mjs",
@@ -798,8 +803,8 @@
     },
     {
       "path": "scripts/build_insight_release.py",
-      "bytes": 30068,
-      "sha256": "05d5acbf524411dc4901412a7c02baecf7a606aa0593eec9f43820b0404e0897"
+      "bytes": 30997,
+      "sha256": "15511fbfc488a4376ac432772ee5a8376950fa2253a8762efb520981a081953a"
     },
     {
       "path": "scripts/check_insight.py",
@@ -839,7 +844,7 @@
     {
       "path": "scripts/research_snapshot.py",
       "bytes": 6878,
-      "sha256": "6bff0c07b60d373bef3d4cdfbd5e444b050cb648b0bb1c0ecc2fd0c1689b3de4"
+      "sha256": "877fadec4e826e153e9eefddb15174d44a1f2affecbdb495a365b4ec1252ea2d"
     },
     {
       "path": "scripts/verify_insight_day.py",
