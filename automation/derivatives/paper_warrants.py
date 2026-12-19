@@ -260,6 +260,13 @@ def book_rows(day, following, previous, listed, otc, listed_quotes, otc_quotes, 
     if (set(daily) - set(otc) and not recovered) or set(listed) & set(otc):
         raise ValueError('Warrant register and dated quote universe do not reconcile')
     result = {}
+    # Distinguish an absent quotation from a zero-volume trade or official halt.
+    # Both dated tables must be present. Reject broad outages and contradictions.
+    missing = {code for code, term in otc.items() if term['listedDate'] <= day
+               and code not in daily and code not in board
+               and not (term['lastTrade'] and term['lastTrade'] < day)}
+    if len(missing) > max(1, len(otc) // 100):
+        raise ValueError('Broad OTC quotation gap, refusing partial book')
     for code, term in [*listed.items(), *otc.items()]:
         if term['listedDate'] > day:
             # An issuer can register a warrant before its first trading session.
@@ -269,6 +276,9 @@ def book_rows(day, following, previous, listed, otc, listed_quotes, otc_quotes, 
         quote_missing = code not in (li if term['market'] == 'TWSE' else daily)
         if quote_missing and ((term['lastTrade'] and term['lastTrade'] < day) or all_day_halt):
             bar = dict(open=None,high=None,low=None,close=None,bid=None,ask=None,volume=0)
+        elif code in missing:
+            bar = dict(open=None, high=None, low=None, close=None, bid=None, ask=None,
+                       volume=None, quoteUnavailable=True)
         elif term['market'] == 'TWSE':
             q = li.get(code)
             if not q or q['證券名稱'] != term['name']:
@@ -439,7 +449,7 @@ def archive(output, day, following, previous, listed, otc, listed_quotes, otc_qu
     items, markets = [], Counter()
     for code, r in sorted(rows.items()):
         buckets[bucket_name(code,'hex16')].append(r)
-        if not r.get('settlementOnly') and not r.get('nextHalt') and r.get('lastTrade') and r['lastTrade'] >= following:
+        if not r.get('quoteUnavailable') and not r.get('settlementOnly') and not r.get('nextHalt') and r.get('lastTrade') and r['lastTrade'] >= following:
             items.append([code,r['name'],r['market'],r['underlying'],r['underlyingName']])
             markets[r['market']] += 1
     pending = sum(bool(t.get('termsPending')) for t in otc.values())
@@ -449,6 +459,9 @@ def archive(output, day, following, previous, listed, otc, listed_quotes, otc_qu
     for suffix, group in buckets.items():
         pack(folder/(suffix+'.json.gz'),{'date':day,'rows':group})
     flags = {}
+    unavailable = sorted(k for k,v in rows.items() if v.get('quoteUnavailable'))
+    if unavailable:
+        flags['unavailableQuotes'] = unavailable
     if recovered:
         flags['historicalRecovery'] = True
     if pending:
@@ -495,7 +508,7 @@ def publish(output, session, prior_session=None, get=fetch_doc, get_report=settl
         if (not markets['TWSE'] or not (markets['TPEX'] or catalog.get('termsPendingCount')) or
                 {bucket_name(item[0],scheme) for item in catalog['items']} - set(buckets)):
             raise ValueError('Archived warrant book is incomplete')
-        flags = {k:catalog[k] for k in ('historicalRecovery','termsPendingCount','schedulePending') if k in catalog}
+        flags = {k:catalog[k] for k in ('historicalRecovery','termsPendingCount','schedulePending','unavailableQuotes') if k in catalog}
         if ref.exists() and (flags.get('termsPendingCount') or flags.get('schedulePending')):
             register = dated_register(day,get)
         if not register:

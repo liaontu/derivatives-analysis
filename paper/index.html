@@ -54,6 +54,12 @@
         </section>
         <p id="estimate-error" role="status" hidden></p>
         <p id="estimate-locked" role="status" hidden></p>
+        <details id="order-plan" hidden translate="no">
+          <summary id="plan-title">交易計畫與預期（選填）</summary>
+          <label><span id="plan-tag-label">策略分類</span><input id="plan-tag" maxlength="45" autocomplete="off"></label>
+          <label><span id="plan-target-label">預期單位出場價</span><input id="plan-target" type="number" min="0" step="any" autocomplete="off"></label>
+          <label><span id="plan-note-label">交易理由與失效條件</span><textarea id="plan-reason" maxlength="600" rows="3"></textarea></label>
+        </details>
         <button class="primary" type="submit" id="submit-order" disabled>送出模擬委託</button>
         <p class="fill-info">次一交易日起，市價用開盤價，限價若開盤已符合就用開盤價，否則觸及限價時按限價模擬。每日帳戶缺開盤價、零量或停牌不成交。未達限價的有效行情累計 5 期後失效。日線無法還原排隊、深度或部分成交。</p>
       </fieldset></form>

@@ -282,6 +282,8 @@ def extra_views(data):
                 reason = '僅供結算'
             elif r.get('lastTrade') and r['lastTrade'] < session['nextSession']:
                 reason = '已過下次撮合可用的最後交易日'
+            elif r.get('quoteUnavailable'):
+                reason = '缺少當日報價，不可下單'
             elif r.get('nextHalt'):
                 reason = '下期暫停交易'
             elif not r.get('lastTrade'):
@@ -404,6 +406,13 @@ def build(source, target):
         hashes['root']['source-archive'] = digest(evidence_raw)
         report.update(evidenceFiles=len(evidence), evidenceBytes=sum(i['size'] for i in evidence.values()))
         share_views(out)
+        if __package__:
+            from .research_snapshot import snapshot
+        else:
+            from research_snapshot import snapshot
+        study = encode(snapshot(data))
+        (out/'data/derivatives/studio.json').write_bytes(study)
+        hashes['root']['studio'] = digest(study)
         # Small, per-section integrity maps, fetched on demand.
         groups = {}
         (out/'checks').mkdir()
@@ -412,10 +421,10 @@ def build(source, target):
             groups[group] = digest(raw)
             (out/'checks'/(group+'.json')).write_bytes(raw)
         revision = digest(encode(groups))[:16]
-        critical = ['assets/desk.css','assets/signal-cost.mjs','assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
+        critical = ['assets/studio.css','assets/studio.mjs','assets/studio-ui.mjs','assets/studio-model.mjs','assets/desk.css','assets/signal-cost.mjs','assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
                     'assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs','assets/research-book.mjs',
                     'assets/comparison.mjs','assets/study-kit.mjs',
-                    'paper/index.html','paper/daily.mjs','paper/app.mjs','paper/paper.css','paper/sw.js',
+                    'paper/index.html','paper/daily.mjs','paper/app.mjs','paper/reflection.mjs','paper/paper.css','paper/sw.js',
                     'paper/engine/accounting.js','paper/engine/combinations.js','paper/engine/ticket.js']
         manifest = dict(revision=revision, packed=sorted(PACK), groups=groups, commit=os.environ.get('GITHUB_SHA'),
                         entrypoints={p:digest((out/p).read_bytes()) for p in critical})

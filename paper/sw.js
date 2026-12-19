@@ -1,6 +1,6 @@
 const prefix = 'paper-replay-' + self.registration.scope + '-';
-const cacheName = prefix + 'v11-order-estimate';
-const assets = ['index.html', 'paper.css', 'app.mjs', 'account.mjs', 'daily.mjs','cloud.mjs','warrants.mjs','history.json', 'manifest.webmanifest',
+const cacheName = prefix + 'v12-research';
+const assets = ['index.html', 'paper.css', 'app.mjs', 'reflection.mjs', 'account.mjs', 'daily.mjs','cloud.mjs','warrants.mjs','history.json', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', ...['engine', 'rules', 'money', 'combinations', 'positions', 'accounting','ticket'].map(name => 'engine/' + name + '.js')];
 if (new URL(self.location.href).searchParams.get('account') !== 'standalone')
   assets.push(...['language.css','i18n.mjs','en-copy.mjs','en-catalog.mjs','en-text.mjs'].map(file=>'../assets/'+file));

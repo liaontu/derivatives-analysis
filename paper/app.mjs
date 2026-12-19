@@ -1,5 +1,7 @@
 const confirmAction = message => window.confirm(globalThis.insightLanguage?.text(message) ?? message);
 import {practiceMarket, openLedger} from './account.mjs';
+import {installBooks,reviewAccount} from './reflection.mjs';
+let suffix='';
 import {fetchDaily,replayJournal} from './daily.mjs';
 import {cloudRequest, exportJournal} from './cloud.mjs';
 import {archiveFile} from './warrants.mjs';
@@ -274,6 +276,9 @@ async function change(operation, reset = false, command) {
       message = operation(account);
       return account;
     });
+    if(!cloud&&message?.startsWith('已保存委託')){
+      $('plan-target').value='';$('plan-reason').value='';$('plan-tag').value='';
+    }
     notify(message);
   } catch (error) {
     notify(error.message, true);
@@ -302,6 +307,7 @@ function products() {
   $('warrant-browser').hidden = !daily || !book;
   if (book) {
     $('warrant-summary').textContent = '查找上市、上櫃權證（' + fmt(book.count) + ' 檔）';
+    if (book.unavailableQuotes?.length) $('warrant-summary').textContent += ticketText(' · 缺價暫停委託 ',' · Orders disabled, quote missing: ') + book.unavailableQuotes.join(', ');
     if ($('warrant-browser').open && catalogDay !== market.latest) loadCatalog();
   }
 }
@@ -413,7 +419,10 @@ async function start() {
     if (!result.ok) throw new Error('行情載入失敗，請重新開啟 App。');
     data = await result.json();
   }
-  if (!cloud) ledger = await openLedger(daily ? 'daily' : 'replay');
+  if (!cloud) {
+    suffix=installBooks(ticketText,()=>busy||!!refreshing,notify);
+    ledger=await openLedger((daily?'daily':'replay')+suffix);
+  }
   rules = {fees:data.fees, margin:data.margin, fill:{expire_after_days:5}};
   $('mode-label').textContent = daily ? '每日盤後行情' : '歷史行情回放';
   $('daily-rules').hidden = !daily;
@@ -475,7 +484,12 @@ $('ticket').addEventListener('submit', event => {
   const key = $('product').value;
   const spec = ticketSpec();
   tradeAction(a => {
+    const instrument=market.orderInstrument?.(key)??market.contracts.find(x=>x.key===key);
+    const estimate=estimateTicket(a,{...spec,instrument},market.snapshot(a.lastProcessed),rules);
     const o = market.order(a, key, spec);
+    o.review={strategy:$('plan-tag').value.trim(),target:$('plan-target').value===''?null:$('plan-target').valueAsNumber,
+      reason:$('plan-reason').value.trim(),date:a.lastProcessed,price:estimate.price,fees:estimate.fees,
+      required:estimate.reserved,breakeven:estimate.open?.target??estimate.close?.target??null,available:estimate.available};
     return '已保存委託 ' + o.id + (daily ? '。等待 ' + market.nextSession + ' 的官方盤後資料撮合。' : '。按「下一交易日」檢查成交。');
   }, {action:'order', key, ...spec});
 });
@@ -553,7 +567,7 @@ function practiceReview(a,s) {
   const amount=x=>Number.isFinite(x)?fmt(x):'—';
   const mode=$('practice-mode'),host=$('practice-log');
   if(!mode||!host)return;
-  const key=daily?(cloud?'cloud':'browser'):'replay';
+  const key=(daily?(cloud?'cloud':'browser'):'replay')+suffix;
   const owner=cloud?text('私人雲端','Private cloud'):daily?text('本機帳戶','Local account'):text('歷史練習','Historical replay');
   mode.textContent=owner+' · '+a.lastProcessed+' · '+text('起始資金','Starting cash')+' NT$'+amount(a.initialCash)+' · '+
    (cloud?(cloudReady?text('已同步','Synced'):text('等待同步','Awaiting sync')):text('資料只留在此瀏覽器','Saved only in this browser'));
@@ -593,6 +607,7 @@ function practiceReview(a,s) {
   box.append(el('p',text('保證金占用不列為損失。低於維持需求時由模擬引擎檢查追繳與待處理狀態。費稅取原入帳數，畫面最多顯示小數兩位。','Margin held is separate from losses. The simulation checks for margin calls below maintenance. Fees come from the posted ledger and display up to two decimals.')));
   const hist=(a.history||[]).filter(x=>x.date<=a.lastProcessed).map(x=>({...x,equity:x.complete===false||x.stale?null:x.equity}));
   const valid=hist.filter(x=>Number.isFinite(x.equity));
+  reviewAccount({a,lots,valid,table,text,amount,el,box,section,sumMoney});
   if(valid.length>1){
     const min=Math.min(...valid.map(x=>x.equity)),max=Math.max(...valid.map(x=>x.equity));
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');

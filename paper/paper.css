@@ -42,3 +42,9 @@ fieldset{border:0;margin:0;padding:0;min-width:0}label{display:grid;gap:6px;font
 .account-table :is(th,td){text-align:start;padding:9px;white-space:nowrap;border-bottom:1px solid #d4e4df}
 .account-table th{position:sticky;top:0;background:#e7f2ee}
 .account-table tr td:last-child{text-align:right}
+#paper-profiles,#order-plan{margin:.6rem 0;padding:.65rem .8rem;border:1px solid #879d9a66;border-radius:12px;min-width:0}
+#paper-profiles summary,#order-plan summary{font-weight:600;cursor:pointer}
+#paper-profiles :is(label,input,button),#order-plan label{margin-top:.65rem;display:block;max-width:100%}
+#order-plan textarea{display:block;width:100%;font:inherit;resize:vertical;color:inherit;background:transparent;border:1px solid #849d9b;border-radius:8px;padding:.7rem}
+#paper-profiles input{font-size:1rem;min-height:44px;padding:.55rem}
+#order-plan input{min-width:0;width:100%}

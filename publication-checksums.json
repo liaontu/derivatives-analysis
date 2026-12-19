@@ -13,8 +13,8 @@
     },
     {
       "path": ".github/workflows/derivatives-daily.yml",
-      "bytes": 9456,
-      "sha256": "15e50f9f944007aa13d56883e15033a572d5a5b11d24ba1b821d7b731f530f12"
+      "bytes": 9699,
+      "sha256": "038ef9521f151c28a52d9ee2ea62ef25aa2398148f07da9654cc284a43edf875"
     },
     {
       "path": ".github/workflows/derivatives-series-reports.yml",
@@ -272,6 +272,26 @@
       "sha256": "fa6fdfaea346bf22c58f7d33a5e6d7aa3de44f1186b20f559b8012d3a546d8cd"
     },
     {
+      "path": "assets/studio-model.mjs",
+      "bytes": 5609,
+      "sha256": "63a89494b0d2a57708ecdfba222b5fa46628fdcb5f48a1f10ef6c82a1316251d"
+    },
+    {
+      "path": "assets/studio-ui.mjs",
+      "bytes": 7356,
+      "sha256": "ef5e0f11d3580cd68673331dffe2574a8a696e456858ae36ed836213b519949a"
+    },
+    {
+      "path": "assets/studio.css",
+      "bytes": 5454,
+      "sha256": "b37937d58cec308903d8f0f82fc6ecbfbb25c054257e760e8fa6f4bf8b526e07"
+    },
+    {
+      "path": "assets/studio.mjs",
+      "bytes": 28150,
+      "sha256": "4ef155f16ea1ee8cfd947dd0ef4b3863d85f58bce25c037b3af9713392ed7901"
+    },
+    {
       "path": "assets/study-kit.mjs",
       "bytes": 15628,
       "sha256": "ab2a14538c6bcb33b6608cf8670825793ac6726c85cc5582fc3b995420c22b18"
@@ -443,8 +463,8 @@
     },
     {
       "path": "automation/derivatives/paper_warrants.py",
-      "bytes": 28260,
-      "sha256": "3e2c0d42a5799b05a0edfa958ff321b1faf6e717afaa61b506195d9d135c8253"
+      "bytes": 29135,
+      "sha256": "a141da15d78e40dbd7bd2af66b3efe353cc00bd5974ff100e2ee132eb7dc6fcd"
     },
     {
       "path": "automation/derivatives/publication.py",
@@ -460,6 +480,11 @@
       "path": "automation/derivatives/report_evidence.py",
       "bytes": 19890,
       "sha256": "b2a749dac6c964b8993b51a733bbca196767c122a2761ec8af1a3ebd731a23af"
+    },
+    {
+      "path": "automation/derivatives/research_context.py",
+      "bytes": 5597,
+      "sha256": "23ca6dd6df204a14ca6dad7d0578ae12846301abb36cee6ebf08bebecd6eb56e"
     },
     {
       "path": "automation/derivatives/research_inputs.py",
@@ -628,8 +653,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 9629,
-      "sha256": "152d8c1d7da143d3dc4855e64edf4bc92e9fa05e209734c0b7d242705c9e70f7"
+      "bytes": 9734,
+      "sha256": "c999cbed5965791d667da44d9c61f724fc3cd1a3fa26a282982ba258472f5bf3"
     },
     {
       "path": "paper/account.mjs",
@@ -638,8 +663,8 @@
     },
     {
       "path": "paper/app.mjs",
-      "bytes": 40020,
-      "sha256": "7a4e63bbe4a3146b561e1172dcb9a0672cf89d4847acc7df95bfc399be55eaa8"
+      "bytes": 41136,
+      "sha256": "c47f29267d84eeec871febe1dab94b8a5f7f7ba87a25e6e9c565ab9a2bb67a60"
     },
     {
       "path": "paper/cloud.mjs",
@@ -648,8 +673,8 @@
     },
     {
       "path": "paper/daily.mjs",
-      "bytes": 8029,
-      "sha256": "dd461d747888461cfa3a79e6b806b79a6635ba7f8026b903e6f70567f7a9cbfc"
+      "bytes": 8052,
+      "sha256": "75398778d1373e4984f2204f86a1af982f18b541d4020d5ddca1892d0aea3a7c"
     },
     {
       "path": "paper/engine/accounting.js",
@@ -703,8 +728,8 @@
     },
     {
       "path": "paper/index.html",
-      "bytes": 8523,
-      "sha256": "3f91b84c15a3ecec26081e22770276d43315fe36e6a766dc5d9a5d265ed72762"
+      "bytes": 9112,
+      "sha256": "c53cfd5101d3d6cc05dba0f63d98bf146322e3e5e8e8fe99af9c725704ee04b6"
     },
     {
       "path": "paper/manifest.webmanifest",
@@ -713,13 +738,18 @@
     },
     {
       "path": "paper/paper.css",
-      "bytes": 7911,
-      "sha256": "e7848d21870408e24f5e821eae81fd59080186a2e4abf1299c7e8517e4a5a902"
+      "bytes": 8497,
+      "sha256": "f1f6f29555c5e19c95822f92cfd8277bb86069a81cffa453b6b6792c599c0196"
+    },
+    {
+      "path": "paper/reflection.mjs",
+      "bytes": 6213,
+      "sha256": "28b83c0715561e855450973ab4fbc002613b8352b6eb999c493a1f4d01bed33a"
     },
     {
       "path": "paper/sw.js",
-      "bytes": 1802,
-      "sha256": "d86af0e34037aa53e6e7ecf2437a335a9142fecba62c24dddd6d25620451db74"
+      "bytes": 1814,
+      "sha256": "57d1d27bfb4c1ef061b0939b49f53aec52564246efdc36ca8d9c6da33b4b21cf"
     },
     {
       "path": "paper/warrants.mjs",
@@ -733,8 +763,8 @@
     },
     {
       "path": "scripts/build_insight_release.py",
-      "bytes": 28498,
-      "sha256": "7cf654c141d6476f3cbbb26e9eeaec30f5fc30ef0b8fc071b6087f510ff59099"
+      "bytes": 29008,
+      "sha256": "a30aa6a89941cbd2f184c55e8c06412b059559ab7da02703be60fc2290cc92d8"
     },
     {
       "path": "scripts/check_insight.py",
@@ -770,6 +800,11 @@
       "path": "scripts/report_archive.py",
       "bytes": 10977,
       "sha256": "81ef07b4528db9474eac07e06d7d95513781e68de4b2eeb4b86d6d2fbe0f0081"
+    },
+    {
+      "path": "scripts/research_snapshot.py",
+      "bytes": 4190,
+      "sha256": "8a6808745e3eae20b0889eec2ebb6957f0ac3faf056f43f5092bde12b58e2326"
     },
     {
       "path": "scripts/verify_insight_day.py",

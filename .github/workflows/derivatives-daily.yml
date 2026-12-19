@@ -133,6 +133,11 @@ jobs:
       - name: Measure data storage without rewriting history
         if: steps.gate.outputs.run == 'true'
         run: python automation/derivatives/storage_health.py
+      - name: Refresh public research context with independent source dates
+        if: steps.gate.outputs.run == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python automation/derivatives/research_context.py
       - name: Publish dated mobile paper trading prices
         id: paper_daily
         if: steps.gate.outputs.run == 'true'
