@@ -273,8 +273,8 @@
     },
     {
       "path": "assets/studio-model.mjs",
-      "bytes": 5609,
-      "sha256": "63a89494b0d2a57708ecdfba222b5fa46628fdcb5f48a1f10ef6c82a1316251d"
+      "bytes": 6376,
+      "sha256": "83fffaa3ea7a2cb2755bdaaf5a5ca1947b423d3108529706489e238cac092020"
     },
     {
       "path": "assets/studio-ui.mjs",
@@ -288,8 +288,8 @@
     },
     {
       "path": "assets/studio.mjs",
-      "bytes": 28150,
-      "sha256": "4ef155f16ea1ee8cfd947dd0ef4b3863d85f58bce25c037b3af9713392ed7901"
+      "bytes": 30734,
+      "sha256": "842f775ab3b0f2588b702313470c4cbbe60d54bcb232b10cb785da4e48331ff1"
     },
     {
       "path": "assets/study-kit.mjs",
@@ -763,8 +763,8 @@
     },
     {
       "path": "scripts/build_insight_release.py",
-      "bytes": 29008,
-      "sha256": "a30aa6a89941cbd2f184c55e8c06412b059559ab7da02703be60fc2290cc92d8"
+      "bytes": 29900,
+      "sha256": "0dfd6432eaf8c48f62facae901d7b3e7423c5836eced5224417369450cc6c427"
     },
     {
       "path": "scripts/check_insight.py",
@@ -803,8 +803,8 @@
     },
     {
       "path": "scripts/research_snapshot.py",
-      "bytes": 4190,
-      "sha256": "8a6808745e3eae20b0889eec2ebb6957f0ac3faf056f43f5092bde12b58e2326"
+      "bytes": 6878,
+      "sha256": "6bff0c07b60d373bef3d4cdfbd5e444b050cb648b0bb1c0ecc2fd0c1689b3de4"
     },
     {
       "path": "scripts/verify_insight_day.py",

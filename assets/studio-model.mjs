@@ -81,6 +81,19 @@ export function simulate(days,{lookback,hold,threshold,direction,slip,cost,mult=
  }
  return {trades,excluded,...stats(trades.map(t=>t.net))};
 }
+export function historicalTerms(archive,history,code,date){
+ const same=(history?.underlyingPrices??[]).filter(row=>row[0]===date);
+ const map=new Map();
+ if(same.length!==1||!pos(same[0][1])||history.underlying!==code||!archive?.dates?.[date])return map;
+ for(const [id,versions] of Object.entries(archive.codes||{})){
+  const matches=versions.filter(v=>v.observations.some(([when,asof])=>when===date&&asof===date));
+  if(matches.length!==1)continue;
+  const [cp,strike,ratio,expiry,lastTrade,style]=matches[0].values;
+  if(!['C','P'].includes(cp)||!pos(strike)||!pos(ratio)||!(expiry>date)||!(lastTrade>=date))continue;
+  map.set(id,{code:id,underlying:code,date,termsDate:date,cp,strike,ratio,expiry,lastTrade,style,underlyingPrice:same[0][1]});
+ }
+ return map;
+}
 export function quality(q,issuer,weights=[25,20,20,15,10,10],analysis={}){
  if(!q||!issuer||weights.length!==6||weights.some(w=>!valid(w)||w<0))return null;
  const total=weights.reduce((s,w)=>s+w,0);

@@ -1,6 +1,6 @@
 import {readJSON as load} from './release.mjs';
 import {el,box,row,button,link,stat,field,select,table,graph,read,save,num,pct,csv,metrics,activity,mount,tr} from './studio-ui.mjs';
-import {roll,hv,implied,quality,warrantValue,expiryOf,interval,portfolioAt,simulate} from './studio-model.mjs';
+import {roll,hv,implied,historicalTerms,quality,warrantValue,expiryOf,interval,portfolioAt,simulate} from './studio-model.mjs';
 const key='insight-plans-v2',site='insight',fmt=v=>num(v,3),warn=(p,s)=>p.append(el('p',s,{class:'rs-alert'}));
 const optional=file=>load(file).catch(()=>null);
 function value(x){return x.validity.valid&&x.value!==''?x.valueAsNumber:NaN}
@@ -178,37 +178,65 @@ async function warrants(p){
   const [data,terms]=await Promise.all([optional('warrant-liquidity/stocks/'+code),optional('warrants-by-underlying/'+code)]);
   if(id!==seq)return;view.replaceChildren();
   if(!data?.rows?.length||!terms?.rows?.length){warn(view,tr('此代碼缺少報價或條款。','No matched quotes.'));return}
-  const map=new Map(terms.rows.map(t=>[t.code,t]));
+  let map=new Map(terms.rows.map(t=>[t.code,t]));
   const quotes=data.rows.filter(q=>q.cp===cp.value&&q.days>0&&q.days<=value(days));
   const date=data.date,docDate=terms.rows[0].date;
-  const good=qualityIndex.date===date&&studio.quoteDate===date&&date===docDate&&!qualityIndex.pendingIssuers?.length;
+  if(date!==docDate){
+   const [archive,history]=await Promise.all([optional('observed-terms/'+code),optional('warrant-history/'+code)]);
+   if(id!==seq)return;
+   map=historicalTerms(archive,history,code,date);
+   warn(view,tr('歷史比較，僅採報價當天留存的條款與標的收盤價。最新名錄日 ','Historical comparison using archived same-day terms and spot only. Latest catalogue ')+docDate);
+  }
+  const good=qualityIndex.date===date&&studio.quoteDate===date&&!qualityIndex.pendingIssuers?.length&&map.size>0;
   if(!good)warn(view,tr('報價待查，僅列歷史觀測。','Historical data only. ')+date+' / '+docDate);
   const details=quotes.map(q=>{
    const t=map.get(q.code);
-   const aligned=good&&t&&t.termsDate===date&&t.date===date&&q.date===date&&t.cp===q.cp&&t.strike===q.strike&&t.ratio===q.ratio&&t.expiry===q.expiry;
+   const aligned=good&&t&&t.underlying===code&&q.underlying===code&&t.termsDate===date&&t.date===date&&q.date===date&&t.cp===q.cp&&t.strike===q.strike&&t.ratio===q.ratio&&t.expiry===q.expiry;
    const model=aligned?warrantValue(q,t.underlyingPrice,interval(date,q.expiry),value(vol),2,0):null;
    return {q,t,model,score:model?quality(q,studio.issuers[q.issuer],weights.map(value),model):null};
   }).sort((a,b)=>(b.score??-1)-(a.score??-1)||a.q.days-b.q.days);
   const top=row(view);stat(top,tr('報價日','Quotes'),date);stat(top,tr('符合條件','Matched'),details.length);stat(top,tr('可評分','Scored'),details.filter(x=>x.score!=null).length);
-  const h=tr(['代號','發行商','天數','價差 %','買量 / 賣量','買 IV / 賣 IV','收盤','模型價','每日 Theta','分數'],['Code','Issuer','DTE','Spread %','Bid / ask size','Bid / ask IV','Close','Model','Theta','Score']);
-  const values=details.map(({q,model,score})=>[q.code,q.issuer,q.days,num(q.spreadPct),num(q.bidVolume)+' / '+num(q.askVolume),num(q.bidIv)+' / '+num(q.askIv),num(q.close),fmt(model?.theo),num(model?.theta,5),num(score,1)]);
+  const h=tr(['代號','發行商','剩餘天數（來源）','型式','價差 %','買量 / 賣量','買 IV / 賣 IV','收盤','模型價','每日 Theta','分數'],['Code','Issuer','DTE','Style','Spread %','Bid / ask size','Bid / ask IV','Close','Model','Theta','Score']);
+  const values=details.map(({q,t,model,score})=>[q.code,q.issuer,q.days,t?.style??'—',num(q.spreadPct),num(q.bidVolume)+' / '+num(q.askVolume),num(q.bidIv)+' / '+num(q.askIv),num(q.close),fmt(model?.theo),num(model?.theta,5),num(score,1)]);
   table(view,h,values.slice(0,100));button(view,tr('匯出完整比較','Export all'),()=>csv('warrant-'+code+'-'+date,[['date',date,'vol',value(vol),'weights',...weights.map(value)],h,...values]));
   const ok=details.filter(t=>t.model&&t.q.close>0);
   if(ok.length){
-   const b=box(view,tr('權證壓力試算','Warrant stress'),tr('一張 1,000 單位，假設買入價為收盤，費用為自行輸入的來回總額。年利率 2%。','1,000 units at close. Enter total round-trip costs. Rate 2%.'));
-   const bar=row(b),choice=select(bar,tr('代號','Code'),ok.map(({q})=>[q.code,q.code])),pass=input(bar,tr('經過天數','Days elapsed'),1,0,1000,1),cost=input(bar,tr('費稅與滑價','All costs'),0);
+   const b=box(view,tr('權證壓力試算','Warrant stress'),tr('一張 1,000 單位，以收盤買入，年利率 2%。費率與滑價為試算假設，未含手續費低消。美式權證以歐式近似。','1,000 units at close. Assumed fees and slippage, no minimum. Rate 2%. European proxy for American-style warrants.'));
+   const bar=row(b),choice=select(bar,tr('代號','Code'),ok.map(({q})=>[q.code,q.code])),pass=input(bar,tr('經過天數','Days elapsed'),1,0,1000,1),cost=input(bar,tr('其他費用（元）','Extra TWD'),0);
+   const fees=row(b),units=input(fees,tr('張數','Lots'),1,1,10000,1),fee=input(fees,tr('單邊手續費 %','Fee %'),0,0,10),tax=input(fees,tr('賣出稅率 %','Sale tax %'),0,0,10),slip=input(fees,tr('單邊滑價（元／單位）','Slippage / unit'),0);
+   const result=el('p','',{role:'status'});b.append(result);
    const d=el('div');b.append(d);
    const run=()=>{d.replaceChildren();const {q,t}=ok.find(x=>x.q.code===choice.value);
     const remain=interval(date,q.expiry)-value(pass);
-    if(!(remain>=0&&value(cost)>=0))return;
+    if(!(remain>=0&&[cost,units,fee,tax,slip].every(n=>Number.isFinite(value(n))))){
+     result.textContent=tr('請核對到期日、張數及費稅。','Check expiry and costs.');return
+    }
+    const n=value(units)*1000,buy=q.close+value(slip),factor=1-(value(fee)+value(tax))/100;
+    const paid=buy*n*(1+value(fee)/100)+value(cost);
+    result.textContent=tr('含額外費用的投入金額 NT$','Initial cost TWD ')+num(paid)+tr(' · 每單位損益兩平報價 ',' · Break-even quote ')+num(paid/n/factor+value(slip),5);
     table(d,['Δ S','IV −5','IV','IV +5'],[-10,-5,0,5,10].map(m=>[pct(m),...[-5,0,5].map(j=>{
      const z=warrantValue(q,t.underlyingPrice*(1+m/100),remain,value(vol)+j,2,0);
-     return z?num((z.theo-q.close)*1000-value(cost)):'—';
+     return z?num(Math.max(0,z.theo-value(slip))*n*factor-paid):'—';
     })]));metrics(site,'calc')};
-   bind([choice,pass,cost],run);run();
+   bind([choice,pass,cost,units,fee,tax,slip],run);run();
   }
   const stats=box(view,tr('發行商報價覆蓋','Issuer observations'),tr('全體已配對樣本，近月 IV 最大變化取中位數。商品組成不同，無法代表可成交機率。','Matched sample. Median monthly IV maximum change. Not fill probability.'));
   table(stats,tr(['發行商','樣本','雙邊量占比','價差中位 %','近月買 IV Δ','近月賣 IV Δ'],['Issuer','Sample','Coverage','Spread %','Bid Δ','Ask Δ']),Object.entries(studio.issuers).map(([k,v])=>[k,v.count,pct(100*v.depth/v.count),num(v.spread[0]),num(v.bid[0]),num(v.ask[0])]));
+  const archives=studio.issuerHistory??{};
+  if(Object.keys(archives).length){
+   const b=box(view,tr('報價品質歷史','Issuer history'),tr('最近 20 個有歸檔的日期。按發行商原始報表統計，與上表配對樣本不同。缺檔不補值。','Up to 20 archived dates, all issuer rows before catalogue matching. Missing days are skipped.'));
+   const bar=row(b),picker=select(bar,tr('發行商','Issuer'),Object.keys(archives).sort().map(k=>[k,k])),out=el('div');
+   b.append(out);
+   const show=()=>{
+    out.replaceChildren();
+    const rows=archives[picker.value];
+    const head=tr(['報價日','樣本數','雙邊量占比','有效價差數','價差中位 %'],['Date','Sample','Depth %','Spread count','Median spread %']);
+    const body=rows.map(([d,n,depth,count,spread])=>[d,n,pct(100*depth/n),count,num(spread,4)]).reverse();
+    graph(out,rows.map(x=>x[4]),tr('各日價差中位數 %','Daily median spread %'));
+    table(out,head,body);button(out,tr('匯出發行商歷史','Export issuer history'),()=>csv('issuer-'+date,[[picker.value],head,...body]));
+   };
+   picker.onchange=show;show();
+  }
  }
  button(r,tr('更新比較','Compare'),draw,{class:'rs-primary'});bind([cp,...weights],draw);await draw();
 }

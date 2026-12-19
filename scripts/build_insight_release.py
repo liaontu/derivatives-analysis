@@ -239,6 +239,17 @@ def extra_views(data):
              None,branch.get('updatedAt'),'公開排行 HTML，買賣各前 15 名')
     register('權證報價品質','https://warrants.twse.com.tw/Query.aspx',quality.get('date'),
              quality.get('checkedAt'),'逐家公開表單 CSV')
+    if (data/'research-context.json').exists():
+        context = read('research-context')
+        for key, title, url in [
+            ('spot','加權指數收盤','https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST'),
+            ('margin','上市融資融券','https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN'),
+            ('borrow','上市借券賣出餘額','https://www.twse.com.tw/rwd/zh/marginTrading/TWT93U'),
+            ('events','上市公司重大訊息','https://openapi.twse.com.tw/v1/opendata/t187ap04_L'),
+            ('usd','Frankfurter · EUR per USD','https://api.frankfurter.dev/v1/'),
+            ('wti','EIA · WTI 現貨','https://www.eia.gov/dnav/pet/hist/rwtcd.htm')]:
+            register(title,url,context.get(key,{}).get('date'),None,
+                     '來源暫缺，保留上次資料' if key in context.get('unavailable',[]) else '公開日資料')
     terms={
         'taifex.com.tw':'https://www.taifex.com.tw/cht/6/iTRule',
         'tpex.org.tw':'https://www.tpex.org.tw/zh-tw/service/data/product/regulation.html',

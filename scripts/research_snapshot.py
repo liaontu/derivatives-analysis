@@ -1,5 +1,9 @@
 """Versioned public research inputs. Missing cells stay null. No account or private files."""
+import csv
 import gzip
+import hashlib
+import io
+import math
 import json
 import re
 from collections import defaultdict
@@ -9,6 +13,57 @@ from statistics import median
 
 def load(path):
     return json.loads(gzip.decompress(path.read_bytes()) if path.suffix == '.gz' else path.read_bytes())
+
+
+def issuer_history(root, cutoff, limit=20):
+    """Recompute only from independently archived daily files, with integrity and date checks."""
+    days = root/'warrant-liquidity/days'
+    history = defaultdict(list)
+    available = sorted(p for p in days.glob('*') if p.is_dir() and
+                       re.fullmatch(r'\d{4}-\d{2}-\d{2}', p.name) and p.name <= cutoff)
+    def number(value):
+        value = value.strip().replace(',', '').rstrip('%')
+        if value in ('', '--', '-', 'N/A'):
+            return None
+        n = float(value)
+        return n if math.isfinite(n) and n >= 0 else None
+    for folder in available[-limit:]:
+        seen = set()
+        for path in sorted(folder.glob('*.json*')):
+            issuer = path.name.split('.')[0]
+            if issuer in seen:
+                continue
+            try:
+                doc = load(path)
+                src = doc['source']
+                sha = src['sha256']
+                if (doc['date'] != folder.name or src['date'] != folder.name or str(src['issuer']) != issuer
+                        or not re.fullmatch('[0-9a-f]{64}', sha)
+                        or src['path'] != f'warrant-liquidity/raw/{sha}.csv.gz'):
+                    continue
+                raw = gzip.decompress((root/src['path']).read_bytes())
+                if hashlib.sha256(raw).hexdigest() != sha:
+                    continue
+                codes, names, spread, depth = set(), set(), [], 0
+                for r in csv.DictReader(io.StringIO(raw.decode('utf-8-sig'))):
+                    code = r['權證代號'].strip()
+                    if code in codes or not re.fullmatch('[A-Z0-9]{6}', code):
+                        raise ValueError('Issuer identity')
+                    codes.add(code)
+                    names.add(r['發行人'].strip())
+                    diff = number(r['買賣價差比'])
+                    if diff is not None:
+                        spread.append(diff)
+                    if (number(r['委託買量']) or 0) > 0 and (number(r['委託賣量']) or 0) > 0:
+                        depth += 1
+                if len(names) == 1 and len(codes) == doc['rowCount'] and codes:
+                    name = names.pop()
+                    history[name].append([folder.name, len(codes), depth, len(spread),
+                                          round(median(spread), 4) if spread else None])
+                    seen.add(issuer)
+            except (KeyError, ValueError, TypeError, OSError, EOFError, csv.Error, AttributeError):
+                continue
+    return dict(history)
 
 
 def snapshot(root):
@@ -76,6 +131,7 @@ def snapshot(root):
     index = root/'warrant-liquidity.json'
     if index.exists():
         out['quoteDate'] = load(index)['date']
+        out['issuerHistory'] = issuer_history(root, out['quoteDate'])
         for path in (root/'warrant-liquidity/stocks').glob('*.json*'):
             doc = load(path)
             if doc['date'] != out['quoteDate']:
