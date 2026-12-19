@@ -1,3 +1,4 @@
+import {quantViews} from './quant-desk.mjs';
 import {readJSON as load} from './release.mjs';
 import {el,box,row,button,link,stat,field,select,table,graph,read,save,num,pct,csv,metrics,activity,mount,tr} from './studio-ui.mjs';
 import {roll,hv,implied,historicalTerms,quality,warrantValue,expiryOf,interval,portfolioAt,simulate} from './studio-model.mjs';
@@ -165,6 +166,7 @@ async function warrants(p){
  const a=box(p,tr('同標的權證比較','Warrant quality'),tr('同日、同代號、履約價及行使比例相符才計分。歐式近似模型採自訂年化波動與零股息，不適用特殊條款或提前履約。分數只描述輸入條件。','Matched same-day terms only. European approximation, assumed volatility and zero carry. Excludes special features and early exercise.'));
  const r=row(a),stock=field(r,tr('股票代碼','Stock'),'2330',{maxlength:6}),cp=select(r,tr('方向','Side'),[['C',tr('認購','Call')],['P',tr('認售','Put')]]);
  const days=input(r,tr('最多剩餘天數','Max DTE'),365,1,2000,1),vol=input(r,tr('模型波動率 %','Model IV %'),30,.1,300);
+ const match=row(a),targetK=input(match,tr('目標履約價（0 不限）','Target strike (0 all)'),0),tolerance=input(match,tr('容許差 %','Tolerance %'),5,0,100),minDays=input(match,tr('最少剩餘天數','Min DTE'),1,1,2000,1);
  const weight=el('details');weight.append(el('summary',tr('評分公式與權重','Scoring weights')));a.append(weight);
  const labels=tr(['雙邊量','價差','定價偏差','IV 穩定','時間衰減','發行商雙邊率'],['Depth','Spread','Pricing','Stability','Decay','Issuer']);
  const form=row(weight),weights=labels.map((v,i)=>input(form,v,[25,20,20,15,10,10][i],0,100));
@@ -179,7 +181,7 @@ async function warrants(p){
   if(id!==seq)return;view.replaceChildren();
   if(!data?.rows?.length||!terms?.rows?.length){warn(view,tr('此代碼缺少報價或條款。','No matched quotes.'));return}
   let map=new Map(terms.rows.map(t=>[t.code,t]));
-  const quotes=data.rows.filter(q=>q.cp===cp.value&&q.days>0&&q.days<=value(days));
+  const quotes=data.rows.filter(q=>q.cp===cp.value&&q.days>=value(minDays)&&q.days<=value(days)&&Number.isFinite(value(targetK))&&(!value(targetK)||Math.abs(q.strike-value(targetK))<=value(targetK)*value(tolerance)/100));
   const date=data.date,docDate=terms.rows[0].date;
   if(date!==docDate){
    const [archive,history]=await Promise.all([optional('observed-terms/'+code),optional('warrant-history/'+code)]);
@@ -217,7 +219,13 @@ async function warrants(p){
     table(d,['Δ S','IV −5','IV','IV +5'],[-10,-5,0,5,10].map(m=>[pct(m),...[-5,0,5].map(j=>{
      const z=warrantValue(q,t.underlyingPrice*(1+m/100),remain,value(vol)+j,2,0);
      return z?num(Math.max(0,z.theo-value(slip))*n*factor-paid):'—';
-    })]));metrics(site,'calc')};
+    })]));
+    const path=[...new Set([0,1,3,5,10,20,remain].filter(v=>v<=remain))].sort((a,b)=>a-b);
+    const intrinsic=Math.max(0,(t.underlyingPrice-q.strike)*(q.cp==='C'?1:-1))*q.ratio;
+    table(d,tr(['再經過日數','理論價格','相對立即履約價差','每日 Theta'],['Further days','Model','Less intrinsic','Theta/day']),path.map(v=>{
+     const z=warrantValue(q,t.underlyingPrice,remain-v,value(vol),2,0);
+     return [v,fmt(z?.theo),fmt(z?z.theo-intrinsic:null),num(z?.theta,5)];
+    }));metrics(site,'calc')};
    bind([choice,pass,cost,units,fee,tax,slip],run);run();
   }
   const stats=box(view,tr('發行商報價覆蓋','Issuer observations'),tr('全體已配對樣本，近月 IV 最大變化取中位數。商品組成不同，無法代表可成交機率。','Matched sample. Median monthly IV maximum change. Not fill probability.'));
@@ -238,7 +246,7 @@ async function warrants(p){
    picker.onchange=show;show();
   }
  }
- button(r,tr('更新比較','Compare'),draw,{class:'rs-primary'});bind([cp,...weights],draw);await draw();
+ button(r,tr('更新比較','Compare'),draw,{class:'rs-primary'});bind([cp,targetK,tolerance,minDays,days,vol,...weights],draw);await draw();
 }
 async function backtest(p){
  const [index,ctx]=await Promise.all([load('option-history'),optional('research-context')]);
@@ -324,5 +332,5 @@ async function events(p){
 }
 const open=mount(site,document.querySelector('#content'),tr('衍生視界 · 策略研究','Strategy research'),[
  [tr('策略實驗室','Option chain'),chain],[tr('權證品質','Warrant quality'),warrants],[tr('組合壓力','Portfolio'),stressView],
- [tr('自訂回測','Backtest'),backtest],[tr('期貨基差','Futures'),futures],[tr('跨站事件','Events'),events]
+ [tr('自訂回測','Backtest'),backtest],[tr('期貨基差','Futures'),futures],[tr('跨站事件','Events'),events],...quantViews()
 ]);

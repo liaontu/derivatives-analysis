@@ -127,9 +127,11 @@ export function mount(site,anchor,title,views){
  dialog.onclose=()=>revision++;
  for(const [i,[name]] of views.entries()){
   button(nav,name,()=>open(i));
-  if(i<4)button(bar,name,()=>open(i));
+  if(i<4||i===6)button(bar,name,()=>open(i));
  }
  button(bar,tr('全部工具 ↗','All tools ↗'),()=>open(current));
+ if(views.length>6)nav.style.cssText='overflow-x:auto;flex-wrap:nowrap;white-space:nowrap';
+ for(const n of nav.children)n.style.flexShrink='0';
  metrics(site,'visit');
  const requested=new URLSearchParams(location.search).get('studio');
  if(requested&&/^\d+$/.test(requested)&&views[+requested])open(+requested);

@@ -1,0 +1,55 @@
+"""Python 3.10+ standard library. python replay.py.txt replay.json
+Compare an independently recomputed trade ledger to an exported TXO simulation.
+"""
+import json
+import math
+import sys
+from pathlib import Path
+
+
+def replay(payload):
+    if payload['version'] != 1:
+        raise ValueError('schema')
+    p = payload['x']
+    rows = [r for r in payload['history'] if r['date'] <= p['cutoff']]
+    if [r['date'] for r in rows] != sorted(set(r['date'] for r in rows)):
+        raise ValueError('dates')
+    def traded(r):
+        return (r.get('price') or 0)>0 and (r.get('volume') or 0)>0
+    cash, held, due = p['cash'], 0, 0
+    journal = []
+    for i, r in enumerate(rows):
+        if not traded(r):
+            continue
+        size = math.floor(r['volume'] * p['participation'] / 100)
+        if held:
+            if i < due or r['price'] <= p['slip'] or not size:
+                continue
+            side, price, qty = 'sell', r['price']-p['slip'], min(size,held)
+            held -= qty
+            cash += qty*(price*p['mult']-p['fee'])
+        else:
+            if i <= p['look']:
+                continue
+            prior = rows[i-1-p['look']:i]
+            if not all(map(traded,prior)) or (prior[-1]['price']/prior[0]['price']-1)*100 < p['threshold']:
+                continue
+            side, price = 'buy', r['price']+p['slip']
+            unit = price*p['mult']+p['fee']
+            qty = min(p['qty'], size, math.floor(cash/unit))
+            if qty < 1:
+                continue
+            cash -= qty*price*p['mult']+qty*p['fee']
+            held, due = qty, i+p['hold']
+        journal.append([r['date'],side,qty,price,cash])
+    return journal
+
+
+if __name__ == '__main__':
+    doc = json.loads(Path(sys.argv[1]).read_bytes())
+    result = replay(doc)
+    if len(result)!=len(doc['ledger']) or any(a[:3]!=b[:3] or
+            any(not math.isclose(x,y,rel_tol=1e-12,abs_tol=1e-7)
+                for x,y in zip(a[3:],b[3:],strict=True)) for a,b in zip(result,doc['ledger'])):
+        raise ValueError('ledger mismatch')
+    print('Matched fills:',len(result))
