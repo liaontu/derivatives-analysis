@@ -1,3 +1,4 @@
+import {peers} from './execution.mjs';
 import {strategyViews} from './strategy-suite.mjs';
 import {quantViews} from './quant-desk.mjs';
 import {readJSON as load} from './release.mjs';
@@ -202,7 +203,12 @@ async function warrants(p){
   const top=row(view);stat(top,tr('報價日','Quotes'),date);stat(top,tr('符合條件','Matched'),details.length);stat(top,tr('可評分','Scored'),details.filter(x=>x.score!=null).length);
   const h=tr(['代號','發行商','剩餘天數（來源）','型式','價差 %','買量 / 賣量','買 IV / 賣 IV','收盤','模型價','每日 Theta','分數'],['Code','Issuer','DTE','Style','Spread %','Bid / ask size','Bid / ask IV','Close','Model','Theta','Score']);
   h.push(tr('排除原因','Exclusion'));
-  const values=details.map(({q,t,model,score,reason})=>[q.code,q.issuer,q.days,t?.style??'—',num(q.spreadPct),num(q.bidVolume)+' / '+num(q.askVolume),num(q.bidIv)+' / '+num(q.askIv),num(q.close),fmt(model?.theo),num(model?.theta,5),num(score,1),reason||(score==null?tr('資料待核','Check data'):'—')]);
+  const values=details.slice().sort((a,b)=>a.q.code.localeCompare(b.q.code)).map(({q,t,model,score,reason})=>[q.code,q.issuer,q.days,t?.style??'—',num(q.spreadPct),num(q.bidVolume)+' / '+num(q.askVolume),num(q.bidIv)+' / '+num(q.askIv),num(q.close),fmt(model?.theo),num(model?.theta,5),num(score,1),reason||(score==null?tr('資料待核','Check data'):'—')]);
+  const peerRows=peers(details);
+  warn(view,tr('同型式、履約價、比例、到期與最後交易日的雙邊報價才納入跨商比較。美式權證以歐式近似，未計提前履約。','Exact peers only. European approximation excludes early exercise.'));
+  if(peerRows.length)table(view,['Terms','Issuer','ID','Spread %','Score'],peerRows);
+  else warn(view,tr('同條件不足兩家。下表僅列各券評估，不作跨商排名。','No exact pair. Individual diagnostics only.'));
+  details.sort((a,b)=>a.q.code.localeCompare(b.q.code));
   const compared=new Set(details.filter(r=>r.score!=null).map(r=>r.q.issuer));
   if(compared.size<2)warn(view,tr('有完整資料的發行商不足兩家，無法比較跨商排名。','Insufficient comparable issuers.'));
   table(view,h,values.slice(0,100));button(view,tr('匯出完整比較','Export all'),()=>csv('warrant-'+code+'-'+date,[['date',date,'vol',value(vol),'weights',...weights.map(value)],h,...values]));

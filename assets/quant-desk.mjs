@@ -1,4 +1,4 @@
-import {resolveFinal,reactionDay,intervalVol,displayMoney} from './execution.mjs';
+import {syncMarkets,resolveFinal,reactionDay,intervalVol,displayMoney} from './execution.mjs';
 import {el,row,box,field,select,button,table,num,pct,stat,graph,read,save,csv,download,link,tr as t} from './studio-ui.mjs';
 import {readJSON as load} from './release.mjs';
 import {expiryOf,hv,interval} from './studio-model.mjs';
@@ -140,6 +140,7 @@ async function replay(p){
   const data=await load('option-history/TXO/'+month.value);if(seq!==id)return;
   const dates=Object.keys(data.days).sort(),sessions=index.dates.filter(d=>d>=dates[0]&&d<=dates.at(-1));
   const form=box(holder,month.value),line=row(form),cut=select(line,t('回放至','As of'),options(dates.slice().reverse()));
+  const listDate=field(line,t('查核掛牌日（選填）','Verified listing date'),'',{type:'date'});
   const side=select(line,t('方向','Right'),options(['C','P'])),strike=select(line,t('履約價','Strike'),[]);
   const keys=()=>{
    const counts=new Map();
@@ -163,6 +164,11 @@ async function replay(p){
    if(!dateOK(expiry.value)||!k)throw Error('expiry / strike');
    const ds=sessions.filter(d=>d<=cut.value&&d<=expiry.value);
    const spots=ctx.spot?.rows??{},last=data.days[cut.value];
+   if(listDate.value&&listDate.value>ds[0])throw Error('掛牌日與封存衝突 / listing conflict');
+   const calendar=index.dates.filter(d=>d<=cut.value&&d>=month.value.slice(0,4)-1+'-01-01');
+   const absent=calendar.filter(d=>!data.days[d]);
+   o.append(el('p',t('封存首見非掛牌日。當期缺報 ','First archive is not listing. Missing ')+absent.filter(d=>d>=(listDate.value||ds[0])).length));
+   if(absent.length)plot(o,['Date','Archive'],absent.map(d=>[d,listDate.value&&d<listDate.value?t('未掛牌','Not listed'):d<(listDate.value||ds[0])?t('未確認','Unknown'):t('缺報','Missing')]),'archive');
    const quotes=last.map(b=>{const q=quote(b,cut.value);return [b[0],b[1],q.last,q.settlement,b[6],b[7],b[3],b[4],q.issue.join(' ')]});
    const stamp=official(),verified=stamp&&stamp.date===expiry.value;
    o.append(el('p',verified?t('公告結算指數 ','Reported settlement ')+stamp.price:t('截至所選日期無相符公告，到期未結算將保留持倉。','No matching final. Expired positions stay open.')));
@@ -172,7 +178,7 @@ async function replay(p){
     const line=smile(set,d,expiry.value,spots[d],2,0,'settlement').filter(v=>v.iv);
     const near=ratio=>line.filter(v=>Math.abs(v.strike/spots[d]-ratio)<.012).sort((a,b)=>Math.abs(a.strike-spots[d]*ratio)-Math.abs(b.strike-spots[d]*ratio))[0]?.iv;
     const low=near(.95),high=near(1.05),iv=near(1),idx=index.dates.indexOf(d);
-    const realized=hv(index.dates.slice(Math.max(0,idx-20),idx+1).map(t=>spots[t]));
+    const win=index.dates.slice(Math.max(0,idx-20),idx+1);const realized=win.length===21&&win.every(d=>spots[d]>0)?hv(win.map(t=>spots[t])):null;
     return {date:d,expiry:d===expiry.value,settlement:verified&&d===stamp.date?Math.max(0,(cp==='C'?1:-1)*(stamp.price-k)):null,bid:b?.[6],ask:b?.[7],price:b?.[2],volume:b?.[3],iv,low,high,realized,skew:high!=null&&low!=null?high-low:null,spread:iv!=null&&realized!=null?iv-realized:null};
    });
    const ranks=percentile(history.map(d=>d.iv)),bar=row(o);
@@ -237,6 +243,14 @@ function enterprise(p){
  const bar=row(a),base=field(bar,t('本位幣','Base currency'),'TWD',{maxlength:3}),individual=field(bar,t('各幣變動 %（可留空）','FX overrides %'),'',{placeholder:'USD=-5,JPY=3'});
  const inputs=controls(a,[['fx',t('外幣 %','FX %'),-5,-100,500],['raw',t('原物料 %','Commodity %'),10,-100,500],['stock',t('市值 %','Market %'),-10,-100,500],['vol',t('IV 百分點','IV pp'),3,-100,500],['bp',t('利率變化 bp','Rates bp'),100,-2000,5000],['days',t('融資天數','Loan days'),90,1,3650,1],['hedge',t('避險 %','Hedge %'),40,0,100],['fee',t('避險成本 bp','Cost bp'),10,0,5000],['limit',t('損失限額','Loss limit'),100000,0],['confidence',t('信心水準 %','Confidence %'),95,90,99.9]]);
  a.append(el('p',t('避險假設為按比例抵銷各項衝擊，按避險名目額收取成本。利率影響單利融資成本。毛利以匯入收入減支出與採購估算，利息及金融部位另列。','Hedging offsets each shock proportionally. Fees apply to hedged notional. Simple interest, operating margin before interest and investment P/L.')));
+ const alignment=box(p,t('跨市場收盤對時','Close alignment'),t('兩欄時間須附時區，依 UTC 同日配對。正期數為 A 領先，日內時差仍須留意。相關不代表因果。','Offset timestamps, same UTC date. Positive lag means A leads. Correlation only.'));
+ const pairs=sheet(alignment,'ISO 8601 · IV Δ','A,ivA,B,ivB\n2026-01-05T13:30+08:00,1,2026-01-05T16:00-05:00,2');
+ runner(alignment,o=>{
+  const rows=syncMarkets(pairs.value);
+  table(o,['UTC','IV Δ A','IV Δ B','B − A min'],rows.map(r=>Object.values(r)));
+  if(rows.length<10)throw Error('至少 10 對 / 10 pairs');
+  table(o,['Lag','N','r'],Array.from({length:11},(_,i)=>{const v=lagPairs(rows.map(r=>r.ivA),rows.map(r=>r.ivB),i-5);return [i-5,v.n,num(v.r,4)]}));
+ },t('核對兩市場','Check pairs'),false);
  const details=el('details');details.append(el('summary',t('匯入歷史壓力樣本，計算 VaR、ES 與波動傳導','Historical scenarios, VaR / ES and volatility lags')));a.append(details);
  const sample=sheet(details,t('同期間衝擊，依日期遞增。ivA、ivB 為兩市場 IV 變化百分點','Aligned shocks in ascending dates. ivA / ivB are IV changes in pp.'),'date,fx,raw,stock,vol,bp,ivA,ivB\n2026-01-02,-1,2,-2,1,15,1,2\n2026-01-05,2,0.5,1,-1,-5,-1,-2');
  details.append(el('p',t('上方只有兩筆格式範例。至少 100 筆且尾部至少 5 筆才顯示歷史風險。每筆的 FX 衝擊適用全部外幣，不套用個別覆寫。','Two example rows only. At least 100 observations and 5 in the tail. Scenario FX applies to all foreign currencies.')));

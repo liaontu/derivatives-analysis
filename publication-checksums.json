@@ -133,8 +133,8 @@
     },
     {
       "path": "assets/execution.mjs",
-      "bytes": 7093,
-      "sha256": "ca4d1ecddce50ca876f3768bf237b834f2325b58e38228c3d64373c2e3b892ef"
+      "bytes": 12570,
+      "sha256": "2e22ccabbdb2f476e8026b525bb30200aabb76fc26bf4a7213bc6955242a2f3d"
     },
     {
       "path": "assets/focus.mjs",
@@ -213,8 +213,8 @@
     },
     {
       "path": "assets/quant-desk.mjs",
-      "bytes": 30507,
-      "sha256": "c6d1483baf668bb1281fa091684a22f8b81bbbb3e80cdc35d25b48f8f954638c"
+      "bytes": 32104,
+      "sha256": "492a3b2abdc9bb58ad010fa79908bef229f07d859ca07985c9fc2581f24490f8"
     },
     {
       "path": "assets/quant.mjs",
@@ -303,18 +303,18 @@
     },
     {
       "path": "assets/strategy-engine.mjs",
-      "bytes": 11687,
-      "sha256": "22110b2b349b69ab495d4d697ceb928e2a87158ebc184ea606cece325a2ba6eb"
+      "bytes": 12970,
+      "sha256": "62d7d01189c5ff73d7442f9af75c4c9da27f33ba35ab4daa28d8b460fa7b8ea5"
     },
     {
       "path": "assets/strategy-suite.mjs",
-      "bytes": 36663,
-      "sha256": "c9dccc711693d6ccc461a5ad1b7ca8145fdad0d1e080483e630535b58c7937dd"
+      "bytes": 44095,
+      "sha256": "4599387b4065e35de62e276480e37341690bfd6c2087458cdef87351dfa0af91"
     },
     {
       "path": "assets/studio-model.mjs",
-      "bytes": 6376,
-      "sha256": "83fffaa3ea7a2cb2755bdaaf5a5ca1947b423d3108529706489e238cac092020"
+      "bytes": 7026,
+      "sha256": "ec9f2bbf72475185b060d23207ad88fe312890452f36fee96f71f9f7af70b0b9"
     },
     {
       "path": "assets/studio-ui.mjs",
@@ -328,8 +328,8 @@
     },
     {
       "path": "assets/studio.mjs",
-      "bytes": 32346,
-      "sha256": "3fb7095f740e727f63be15f72445676a27c4e1e7e0a7314b2fab54dba31b2504"
+      "bytes": 32995,
+      "sha256": "543f6db290e7820f9505f9be91f8f52b1c1d65d08efcbe024011acb1d1e6a027"
     },
     {
       "path": "assets/study-kit.mjs",

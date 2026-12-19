@@ -27,7 +27,11 @@ export function expiryOf(date,month,sessions){
  // Indicative third Wednesday only. Not used by the settlement engine.
  const d=new Date(Date.UTC(+month.slice(0,4),+month.slice(-2)-1,1));
  d.setUTCDate(15+(3-d.getUTCDay()+7)%7);
- return {expiry:d.toISOString().slice(0,10),source:'estimate'};
+ // TWSE scheduled closures only. Reported settlements take precedence over this estimate.
+ const holidays={2026:'0101 0212 0213 0216 0217 0218 0219 0220 0227 0403 0406 0501 0619 0925 0928 1009 1026 1225',2027:'0101 0202 0203 0204 0205 0208 0209 0210 0301 0405 0406 0430 0609 0915 0928 1011 1025 1224 1231'}[month.slice(0,4)]?.split(' ');
+ const original=d.getUTCDate();
+ while([0,6].includes(d.getUTCDay())||holidays?.includes(d.toISOString().slice(5,10).replace('-','')))d.setUTCDate(d.getUTCDate()+1);
+ return {expiry:d.toISOString().slice(0,10),source:d.getUTCDate()===original?'estimate':'calendar'};
 }
 export function portfolioAt(legs,spot,move,shock,elapsed,hedge=0){
  if(!legs.length||![spot,move,shock,elapsed,hedge].every(valid)||spot<=0||move<=-100||elapsed<0||!Number.isInteger(elapsed))return null;
@@ -106,6 +110,7 @@ export function quality(q,issuer,weights=[25,20,20,15,10,10],analysis={}){
 }
 export function warrantValue(q,spot,days,vol,rate,carry){
  if(!pos(q.ratio)||!pos(spot)||!['C','P'].includes(q.cp))return null;
+ if(days===0&&pos(q.strike))return {theo:Math.max(0,(q.cp==='C'?1:-1)*(spot-q.strike))*q.ratio,theta:null};
  const v=european({kind:q.cp,spot,days,vol,rate,carry,strike:q.strike});
  return v?{theo:v.price*q.ratio,theta:v.theta==null?null:v.theta*q.ratio}:null;
 }

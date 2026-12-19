@@ -9,7 +9,7 @@ function check(a){test(a.every(x=>finite(x)&&Math.abs(x)<1e14),'number')}
 export const legKey=l=>l.cp+'-'+l.k;
 export function legsFor(name,k,gap){
  const c=(k,n=1)=>({k,cp:'C',n}),p=(k,n=1)=>({k,cp:'P',n});
- const specs={call:[c(k)],vertical:[c(k),c(k+gap,-1)],straddle:[c(k),p(k)],
+ const specs={bear:[c(k,-1),c(k+gap)],call:[c(k)],vertical:[c(k),c(k+gap,-1)],straddle:[c(k),p(k)],
  strangle:[p(k-gap),c(k+gap)],condor:[p(k-2*gap),p(k-gap,-1),c(k+gap,-1),c(k+2*gap)]};
  test(specs[name]?.every(l=>l.k>0&&finite(l.k))&&gap>0,'strikes');
  return specs[name];
@@ -19,6 +19,21 @@ export function setupTape(days,calendar,legs,spot){
   const wanted=legs.map(l=>days[date]?.find(b=>b[0]===l.k&&b[1]===l.cp));
   return {date,spot:spot?.[date],bars:wanted};
  });
+}
+// TAIFEX index options. This model assumes all legs share one TXO expiry.
+export function marginPlan(legs,x){
+ const shorts=sum(legs.map(l=>Math.max(0,-l.n))),[a,b]=legs;
+ if(x.offset&&legs.length===2&&a.cp===b.cp&&a.n===-b.n){
+  const v=Math.max(0,(a.k-b.k)*a.n*(a.cp==='C'?1:-1))*x.mult;
+  return {marg:v,required:v,basis:'vertical'};
+ }
+ return {marg:x.initial*shorts,required:x.maint*shorts,basis:shorts?'gross':'long'};
+}
+export function txoCost(price,final,settlement,fee,settleFee,n){
+ test([price,fee,settleFee].every(v=>finite(v)&&v>=0)&&Number.isInteger(n)&&n>0&&(!settlement||final>0&&finite(final)),'TXO fees');
+ const tax=settlement?(price>0?Math.round(final/1000):0):Math.round(price/20);
+ const commission=money2(n*(settlement?(price>0?settleFee:0):fee));
+ return [money2(commission+n*tax),commission,n*tax];
 }
 // A unit is the whole proportional complex order, never naked leftover legs.
 // Only observed quotes can fill. Valuation can use a reported settlement, never a future price.
@@ -38,11 +53,12 @@ export function replay(tape,legs,x){
  let balance=money2(cash),held=0,opened=-1,pending=false,forced=false,peak=cash,maxDD=0,totalFees=0,totalSlip=0,rebalances=0;
  let waiting=false,missing=0,stopOrder=false,hedgeUnits=0,lastSpot=null,hedgePL=0,hedgeFees=0,entry=null,partial=0;
  const ledger=[],path=[];
- const shorts=sum(legs.map(l=>Math.max(0,-l.n))),marg=initial*shorts,required=maint*shorts;
- test(!shorts||marg>0&&required>0,'short margin');
+ const {marg,required,basis}=marginPlan(legs,x);
+ test(basis!=='gross'||marg>0&&required>0,'short margin');
+ if(x.feeMode==='txo')test(mult===50&&x.settleFee>=0&&finite(x.settleFee),'TXO × 50');
  for(const [i,r] of rows.entries()){
   const exp=r.date===expiry;
-  const settlement=exp&&final!=null&&(!x.finalKnown||x.finalKnown<=r.date);
+  const settlement=exp&&final!=null&&x.settlementSource!=='pending'&&(!x.finalKnown||x.finalKnown<=r.date);
   const live=legs.map((l,j)=>{
    const b=r.bars[j],meta=typeof b?.[8]==='object'?b[8]:{};
    if(settlement){
@@ -68,6 +84,10 @@ export function replay(tape,legs,x){
    capacity=available;
    const debit=money2(sum(legs.map((l,j)=>money2(signed*l.n*live[j].fill*mult))));
    const per=money2(sum(legs.map((l,j)=>{
+    if(x.feeMode==='txo'){
+     const fees=txoCost(live[j].fill,final,settlement,fee,x.settleFee,Math.abs(l.n));
+     detail[j].push(...fees);return fees[0];
+    }
     const charge=money2(Math.abs(l.n)*(fee+tax/100*live[j].fill*mult));
     detail[j].push(charge);return charge;
    })));
@@ -202,14 +222,15 @@ export function termQuality(curves){
  });
 }
 export function calibrate(chain,settings){
- const all=chain.filter(r=>r.iv>0&&r.price>0).sort((a,b)=>Math.abs(a.k-settings.spot)-Math.abs(b.k-settings.spot)).slice(0,9);
+ const all=chain.filter(r=>finite(r.iv)&&r.iv>0&&finite(r.price)&&r.price>0&&r.k>0&&(!("days" in r)||r.days>0)).sort((a,b)=>Math.abs(a.k-settings.spot)-Math.abs(b.k-settings.spot)).slice(0,9);
  const sample=all.slice(0,Math.min(5,all.length-1)),hold=all.slice(sample.length);
  test(sample.length>=3,'IV coverage');
  const log=[];
  for(const rho of [-.8,-.3,.2])for(const xi of [.15,.45])for(const longVol of [.85,1.15].map(k=>k*settings.vol)){
-  const estimates=sample.map(r=>models({...settings,strike:r.k,rho,xi,longVol,steps:24,paths:800,seed:93}).heston);
+  const estimates=sample.map(r=>models({...settings,days:r.days??settings.days,strike:r.k,rho,xi,longVol,steps:24,paths:800,seed:93}).heston);
   const rmse=Math.sqrt(avg(estimates.map((v,i)=>(v-sample[i].price)**2)));
-  const validation=Math.sqrt(avg(hold.map(r=>(models({...settings,strike:r.k,rho,xi,longVol,steps:24,paths:800,seed:193}).heston-r.price)**2)));
+  const validation=Math.sqrt(avg(hold.map(r=>(models({...settings,days:r.days??settings.days,strike:r.k,rho,xi,longVol,steps:24,paths:800,seed:193}).heston-r.price)**2)));
+  test(finite(rmse)&&finite(validation),"calibration failed");
   log.push({rho,xi,longVol,rmse,validation,validationN:hold.length,observations:sample.length});
  }
  return log.sort((a,b)=>a.rmse-b.rmse);
