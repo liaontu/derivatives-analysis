@@ -433,7 +433,7 @@ def build(source, target):
             (out/'checks'/(group+'.json')).write_bytes(raw)
         revision = digest(encode(groups))[:16]
         # Independent stdlib repricing of the exact browser bundle before publishing.
-        import subprocess, runpy
+        import runpy
         crosscheck = runpy.run_path(str(out/'assets/model-audit.py.txt'))['gate']
         js = """import {models} from './quant.mjs';
 const base={kind:'C',spot:100,future:103,strike:100,vol:20,days:365,steps:200,paths:200,rate:5,carry:0,borrow:0,seed:47,kappa:1,xi:.25,rho:-.5,longVol:20,dividend:0,exDay:0};

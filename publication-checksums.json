@@ -803,8 +803,8 @@
     },
     {
       "path": "scripts/build_insight_release.py",
-      "bytes": 30997,
-      "sha256": "15511fbfc488a4376ac432772ee5a8376950fa2253a8762efb520981a081953a"
+      "bytes": 30985,
+      "sha256": "7b993052f096009f20696461345b91d6807afbc6d61da2db65f76eac32023359"
     },
     {
       "path": "scripts/check_insight.py",
