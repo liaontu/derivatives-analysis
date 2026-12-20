@@ -33,12 +33,12 @@ export function createUSPages(ui) {
     state[key + 'Category'] = choose(categories.map(r => r.category), state[key + 'Category'] || (group === 'financial' ? 'assetManager' : 'managedMoney'));
     const points = cotTrend(data.history, current?.contract, state[key + 'Category']);
     return `<section class="panel"><div class="panel-head"><div><span class="eyebrow">CFTC · WEEKLY POSITIONING</span><h2>${combined ? '期貨＋選擇權合併持倉' : '美國期貨 COT 持倉'}</h2></div>${dateTag(day, '部位基準日')}</div>${warning}${weeklyContext(data,day)}
-      <div class="coverage">${combined ? '期權合併報告將選擇權依 Delta 折算成期貨等值部位；這不是選擇權單獨持倉，也沒有 Call／Put 或履約價分解。' : '金融與商品期貨分開查詢。這是 CFTC 交易人分類統計，無個別機構或券商分點明細。'} CFTC 通常週五公布截至週二的部位，本站每天檢查；資料仍是週頻。</div>
+      <div class="coverage">${combined ? '期權合併報告將選擇權依 Delta 折算成期貨等值部位；這不是選擇權單獨持倉，也沒有 Call／Put 或履約價分解。' : '金融與商品期貨分開查詢。這是 CFTC 交易人分類統計，無個別機構或券商分點明細。'} CFTC 自 2026-12-14 起記錄週一、週三部位，通常在週三、週五發布，假期以公告為準。</div>
       <div class="filters compact">${select('us-cot-group', '報告類型', ['financial', 'commodity'], group, v => v === 'financial' ? '金融：股指／利率／匯率' : '商品：能源／金屬／農產品')}${select('us-cot-date', '部位基準日（每週）', dates, day)}<label>商品搜尋<input id="us-cot-search" value="${esc(state[key + 'Search'] || '')}" placeholder="S&P、NASDAQ、GOLD 或代碼"></label><button id="us-cot-apply">搜尋商品</button></div>
       <div class="filters">${select('us-cot-contract', `商品與交易所 · ${markets.length} 項`, markets.map(r => r.contract), current?.contract, c => `${c} · ${markets.find(r => r.contract === c).name}`)}</div>
       ${current ? `<p class="section-intro">${esc(current.name)}<br>未平倉 ${fmt(current.oi)} 口 · 較前週 ${signed(current.oiChange)} 口<br>契約規格：${esc(current.units)}</p>${table(['交易人分類', '多方', '空方', '價差部位', '淨部位', '淨部位週增減'], categories.map(r => tr([esc(categoryNames[r.category] || r.category), fmt(r.long), fmt(r.short), fmt(r.spread), signed(r.net), signed(r.change)])))}` : empty('沒有符合搜尋的商品，請修改搜尋文字。')}
       <p class="note">單位：${combined ? '期貨等值口數' : '口'}，依該契約規格。淨部位＝多方減空方；價差部位在多空兩側皆有貢獻，不計為淨方向。週增減取自官方變動欄位，缺值不補零；不同商品口數不可直接相加。</p>
-      <div class="panel-head trend-heading"><h2>分類淨部位・每週趨勢</h2><div class="filters compact">${select('us-cot-category', '追蹤分類', categories.map(r => r.category), state[key + 'Category'], c => categoryNames[c] || c)}</div></div>${lineChart(points, 'CFTC 每週淨部位')}
+      <div class="panel-head trend-heading"><h2>分類淨部位・各期趨勢</h2><div class="filters compact">${select('us-cot-category', '追蹤分類', categories.map(r => r.category), state[key + 'Category'], c => categoryNames[c] || c)}</div></div>${lineChart(points, 'CFTC 每週淨部位')}
       <p class="note">已載入官方最近約 4 個月週報，之後累積最多 26 個基準日。歷史圖依各週實際日期繪製；切換表格日期不會隱藏較新的歷史點。</p></section>`;
   }
 

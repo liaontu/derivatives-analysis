@@ -93,8 +93,8 @@
     },
     {
       "path": "assets/daily-table.mjs",
-      "bytes": 20070,
-      "sha256": "66bdbac19d9304f5d7c9fdba08ff6331952026323d9e8aad58427436304e35f4"
+      "bytes": 20083,
+      "sha256": "75a4ca7eafe2ff9dd9a770198263cbbde9ad69be0047cb7544ca8a5cdaa9ccbd"
     },
     {
       "path": "assets/derivative-reports.mjs",
@@ -133,8 +133,8 @@
     },
     {
       "path": "assets/execution.mjs",
-      "bytes": 12570,
-      "sha256": "2e22ccabbdb2f476e8026b525bb30200aabb76fc26bf4a7213bc6955242a2f3d"
+      "bytes": 12705,
+      "sha256": "1867c7946063cc0115008b3c35623b8a1429c9e59caae487068c98b5c73e3dda"
     },
     {
       "path": "assets/focus.mjs",
@@ -183,8 +183,8 @@
     },
     {
       "path": "assets/market-history.mjs",
-      "bytes": 11836,
-      "sha256": "dca37c09499732333c377db7a0df76519c8acf10d41f00f6537b2cf070dccca1"
+      "bytes": 12281,
+      "sha256": "83a7f45b0af04e8971cbbb6d6b0b58f5bafd34c8df82749a0954ff51acfcc5d9"
     },
     {
       "path": "assets/mobile-layout.mjs",
@@ -208,8 +208,8 @@
     },
     {
       "path": "assets/pipeline-health.mjs",
-      "bytes": 9310,
-      "sha256": "8e37f3936b89640f50c826c5c4d1423ff442db11ab765cc746d860ab9d51e350"
+      "bytes": 10486,
+      "sha256": "1c705b471defb38bb70d467164030c8a16ee08a5b181076d169b37bb685fa0d5"
     },
     {
       "path": "assets/quant-desk.mjs",
@@ -228,8 +228,8 @@
     },
     {
       "path": "assets/replay.py.txt",
-      "bytes": 4241,
-      "sha256": "ea4e354f8b2590501d7a602c71b8236fcbab90380e26f28ff76fef9f81dd5ac8"
+      "bytes": 11988,
+      "sha256": "388ff434fd70c9518967220cd8b08294c0d98d5a5bd89304676c6a346639acb0"
     },
     {
       "path": "assets/report-evidence.mjs",
@@ -243,8 +243,8 @@
     },
     {
       "path": "assets/review-model.mjs",
-      "bytes": 10249,
-      "sha256": "69d5a3e494a881a44124dc4f460270ead63803a83f8ea67c40c883eff748b26f"
+      "bytes": 10642,
+      "sha256": "e0ee9e962c5127e6c5d31fae165fa371f51901b6c9bb185b59f93facaf95b628"
     },
     {
       "path": "assets/review.css",
@@ -253,8 +253,8 @@
     },
     {
       "path": "assets/review.mjs",
-      "bytes": 76993,
-      "sha256": "8912441ea446394e01345328dc94ec672b0c547de9f39fa189a80020d42843ff"
+      "bytes": 76976,
+      "sha256": "e42cb8c6a7bb1e9138503944c6d9aa17ab9d5571868a7d2786ea13a5c28811bc"
     },
     {
       "path": "assets/risk-lab.mjs",
@@ -303,13 +303,13 @@
     },
     {
       "path": "assets/strategy-engine.mjs",
-      "bytes": 12970,
-      "sha256": "62d7d01189c5ff73d7442f9af75c4c9da27f33ba35ab4daa28d8b460fa7b8ea5"
+      "bytes": 14844,
+      "sha256": "492650ea5ced4e58b9d0f459ea3d26911e80a6cdb46e6d7c91829b57bfe26e4b"
     },
     {
       "path": "assets/strategy-suite.mjs",
-      "bytes": 44095,
-      "sha256": "4599387b4065e35de62e276480e37341690bfd6c2087458cdef87351dfa0af91"
+      "bytes": 47352,
+      "sha256": "43d743ed52550b7159fcb6dd8e55fd9ad07041da9f82af59e9a6fd924f32873d"
     },
     {
       "path": "assets/studio-model.mjs",
@@ -328,8 +328,8 @@
     },
     {
       "path": "assets/studio.mjs",
-      "bytes": 32995,
-      "sha256": "543f6db290e7820f9505f9be91f8f52b1c1d65d08efcbe024011acb1d1e6a027"
+      "bytes": 33301,
+      "sha256": "0232acac70765ca5740e86871e6431f82ce14747469e53bc6e8cc33bf09db7de"
     },
     {
       "path": "assets/study-kit.mjs",
@@ -353,8 +353,8 @@
     },
     {
       "path": "assets/us.mjs",
-      "bytes": 11366,
-      "sha256": "5e9f99d529cfd0a7183cd44512085f14b821ad2be96ba21fd7fea5f7d2b86d21"
+      "bytes": 11387,
+      "sha256": "28b8f86c8bdf3aa2d7692343d6e991893bac8b3cf5edd4b5938d4f4875b34cd2"
     },
     {
       "path": "assets/warrant-costs.mjs",
@@ -443,8 +443,8 @@
     },
     {
       "path": "automation/derivatives/derivative_reports.py",
-      "bytes": 49068,
-      "sha256": "6d6a74650afba5fa936dac505df6aec8466ee6940963caa995769269368e1598"
+      "bytes": 49077,
+      "sha256": "f638b9d5b0024ab1838bb5b195c7c7d0732c476b8064e0b1a28c48ee487b3a34"
     },
     {
       "path": "automation/derivatives/ensure_pages.py",
@@ -488,8 +488,8 @@
     },
     {
       "path": "automation/derivatives/market_history.py",
-      "bytes": 29770,
-      "sha256": "34aba8b48722606c2a5eb61882cbae40cdc4d427fa998c0d100cd644f3b28437"
+      "bytes": 30427,
+      "sha256": "5153a5eceb9af91c22900c02a4834895050bc8fa0b42447a5aac067bdcb50b4e"
     },
     {
       "path": "automation/derivatives/option_history.py",
@@ -588,13 +588,13 @@
     },
     {
       "path": "automation/derivatives/update_health.py",
-      "bytes": 7323,
-      "sha256": "0620b43851017660f166298001258b73361a283f5fe800c921301c1f302bff22"
+      "bytes": 7196,
+      "sha256": "860ced2edfc8e95c0018e23a2e9f90a187ad70f5bf40cad784903c3177f8bcdc"
     },
     {
       "path": "automation/derivatives/us_sources.py",
-      "bytes": 9125,
-      "sha256": "43416d0dcfad3e12793d7bbfeca7754d08547cc07aacb28ec14fa3540c31d621"
+      "bytes": 10093,
+      "sha256": "9a3b5e013c206491b87768a300dc2016e0afcc26da7e56b0b16202f915d1b47d"
     },
     {
       "path": "automation/derivatives/warrant-branches.json",
@@ -603,8 +603,8 @@
     },
     {
       "path": "automation/derivatives/warrant_branches.py",
-      "bytes": 27033,
-      "sha256": "7f31e19679db34104d5e18d54fa962011baf5140ca236143ed1ff85434262266"
+      "bytes": 28119,
+      "sha256": "349b2d4b8b5310af216d201e18e0fe78ae295b5a5c8a316b19c19d6579f139b5"
     },
     {
       "path": "automation/derivatives/warrant_catalog.py",
@@ -643,8 +643,8 @@
     },
     {
       "path": "automation/derivatives/warrant_lab.py",
-      "bytes": 26311,
-      "sha256": "42ecdc7ddae2c45bbbc8b79824420b427e9597f0c0ad050628d1ffae046785d2"
+      "bytes": 26837,
+      "sha256": "911984978e23cf0076c6fcc210d5c8ebf2ecac376c1fee46de76b1cf609f9a91"
     },
     {
       "path": "automation/derivatives/warrant_lab_legacy.py",
@@ -663,8 +663,8 @@
     },
     {
       "path": "automation/derivatives/warrant_liquidity.py",
-      "bytes": 14733,
-      "sha256": "189014c90cdd4c8489f514e4309879d279e03cdf0545b36a2ea2d00168c7b966"
+      "bytes": 15893,
+      "sha256": "374bd5d19e731231b76d5efae50e75bc62905d026fc4d6ad0deec89df0f1d7e8"
     },
     {
       "path": "automation/derivatives/warrant_relationship.py",

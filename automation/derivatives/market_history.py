@@ -23,12 +23,12 @@ import zlib
 
 if __package__:
     from .collect import number, iso_date, cp, FEEDS, read_response
-    from .us_sources import US_FEEDS, COT_DATASETS, options_document, normalize_us
+    from .us_sources import US_FEEDS, COT_DATASETS, cot_observation, options_document, normalize_us
     from .publication import save_text
     from .trading_calendar import load_calendar
 else:
     from collect import number, iso_date, cp, FEEDS, read_response
-    from us_sources import US_FEEDS, COT_DATASETS, options_document, normalize_us
+    from us_sources import US_FEEDS, COT_DATASETS, cot_observation, options_document, normalize_us
     from publication import save_text
     from trading_calendar import load_calendar
 
@@ -75,7 +75,11 @@ def days(start, end):
 
 def expected_days(output, name, start, end):
     if name in COT_DATASETS:
-        return [d for d in days(start,end) if date.fromisoformat(d).weekday()==1]
+        if end>'2027-12-27':return None
+        legacy=[d for d in days(start,end) if d<'2026-12-14' and date.fromisoformat(d).weekday()==1]
+        if end<'2026-12-14':return legacy
+        reports=(cot_observation(date.fromisoformat(d)) for d in days(max(start,'2026-12-14'),(date.fromisoformat(end)+timedelta(days=5)).isoformat()))
+        return legacy+sorted({d for d in reports if d and max('2026-12-14',start)<=d<=end})
     if name.startswith('us-'):
         if any(date.fromisoformat(d).year not in US_CLOSED for d in (start,end)):
             return None
@@ -411,9 +415,11 @@ def coverage(output,index,start,end):
                 return FCM_NOTE
             return '核實日期範圍內缺檔，等待後續補查'
         rows.append({'id':name,'label':label,'dates':available,'expected':len(expected) if expected is not None else None,
+                     'expectedDates':expected,'matchedDates':sorted(set(available)&set(expected)) if expected is not None else None,
+                     'extraDates':sorted(set(available)-set(expected)) if expected is not None else None,
                      'verifiedThrough':through,'gaps':[{'date':d,'reason':gap_reason(d)} for d in missing],
                      'missingDates':missing,'status':'unverified-calendar' if expected is None else 'partial' if missing else 'complete',
-                     'note':FCM_NOTE if name.endswith('fcm') else 'CFTC 週二部位；通常週五公布，非每日籌碼' if name in COT_DATASETS else
+                     'note':FCM_NOTE if name.endswith('fcm') else 'CFTC 自 2026-12-14 起按週一、週三部位及公告假期核對，部位日早於發布日' if name in COT_DATASETS else
                      'CFE 公開結算價；不含 CME 全行情' if name=='us-futures' else 'Cboe 公開統計；不含美股完整選擇權鏈' if name=='us-options' else
                      '日、夜盤分開保存；期交所交易日期歸屬，不以時鐘日期相加。缺報價不代表零價格。' if name in ('futures','options') else '',
                      'url':FCM_SOURCE if name.endswith('fcm') else US_FEEDS.get(name,('',None))[1] if name.startswith('us-') else 'https://www.taifex.com.tw/cht/3/'+DOWNLOADS[name][0] if name in DOWNLOADS else 'https://www.taifex.com.tw/cht/3/pcRatio'})

@@ -93,7 +93,7 @@ export function observationExport(rows, today = taipeiToday()) {
 }
 export const observationFields = [['underlying', '標的代碼'], ['code', '權證代碼'], ['name', '權證名稱'], ['market', '市場'], ['date', '行情日'], ['previousDate', '前次有成交價日'], ['volumeDate', '前次量比較日'], ['priceStatus', '價格狀態'], ['price', '權證收盤元'], ['priceDelta', '權證價變元'], ['pricePct', '權證漲跌%'], ['underlyingPrice', '同日標的收盤元或點'], ['underlyingPrevious', '同比較日標的收盤'], ['underlyingDelta', '標的價變'], ['underlyingPct', '標的漲跌%'], ['volume', '權證成交量張'], ['volumeDelta', '成交量增減張'], ['volumePct', '成交量變化%'], ['cp', '權別'], ['strike', '履約價'], ['expiry', '到期日'], ['lastTrade', '最後交易日'], ['style', '履約方式'], ['ratio', '行使比例'], ['termsDate', '條款日'], ['asOf', '天數計算基準日'], ['days', '剩餘日曆天數'], ['peerCode', '比較權證'], ['peerCount', '有效配對數'], ['spread', '本檔相對價差%'], ['pairId', '配對識別'], ['spreadReason', '無價差原因'], ['historyDays', '已保存資料日數'], ['completeness', '可用欄位數'], ['missing', '不足欄位'], ['warnings', '資料提醒'], ['comparison', '漲跌口徑'], ['spreadBasis', '價差口徑']];
 
-export function createWarrantDaily({ load, table, tr, select, metric, empty }) {
+export function createWarrantDaily({ load, table, tr, select, metric, empty, clock=taipeiToday }) {
   const state = { underlying: '', page: 0, sort: 'volume', cp: '', search: '', active: true, paired: false };
   let choices = [], exported = [];
   async function page() {
@@ -106,7 +106,7 @@ export function createWarrantDaily({ load, table, tr, select, metric, empty }) {
     const controls = `<section class="panel"><div class="panel-head"><div><span class="eyebrow">DAILY WARRANT MONITOR</span><h2>一張表，對照同標的權證</h2><p class="muted">最新收盤快照 · 價比前次成交日 · 量比前筆行情 · 每日免費更新</p></div><a class="text-link" href="#warrant-focus">全市場每日重點 →</a></div><div class="filters compact"><label>標的代碼或完整名稱<input id="wd-underlying" list="wd-underlyings" value="${esc(code)}" placeholder="2330 或 台積電"><datalist id="wd-underlyings">${choices.map(c => `<option value="${esc(c.label)}"></option>`).join('')}</datalist></label><button id="wd-find">查看個股權證</button></div><p id="wd-error" class="status-bad" role="status"></p><p class="note">整合目前官方清單所列的上市櫃權證，不限分點排行前 300 檔。選擇標的只用來比較權證與其標的價格；點選權證可查看逐日趨勢及已有的分點排行。</p></section>`;
     if (!selected) { exported = []; return controls + empty('找不到此標的，請輸入完整代碼或名稱。'); }
     const spreads = index?.items?.some(i => i.code === code) ? await load(`warrant-spreads/${code}`).catch(() => null) : null;
-    const today = taipeiToday(), allRows = observationRows(catalog, null, spreads, index, manifest.sources, today), rows = filterObservations(allRows, state);
+    const today = clock(), allRows = observationRows(catalog, null, spreads, index, manifest.sources, today), rows = filterObservations(allRows, state);
     exported = observationExport(rows, today);
     state.page = Math.max(0, Math.min(state.page, Math.ceil(rows.length / 40) - 1));
     const dates = [...new Set(catalog.map(r => r.date))].sort();

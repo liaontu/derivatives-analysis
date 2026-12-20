@@ -134,16 +134,16 @@ export function safeCSV(columns,rows,translate=x=>x){
 // CFTC 2026 tentative releases, including delayed Mondays. No extrapolation.
 // https://www.cftc.gov/MarketReports/CommitmentsofTraders/ReleaseSchedule/index.htm
 const cotSchedule=['05 09 16 23 30','06 13 20 27','06 13 20 27','03 10 17 24','01 08 15 22 29','05 12 22 26',
- '06 10 17 24 31','07 14 21 28','04 11 18 25','02 09 16 23 30','06 16 20 30','04 11 18 28']
+ '06 10 17 24 31','07 14 21 28','04 11 18 25','02 09 16 23 30','06 16 20 30','04 11 16 18 23 30',...["04 06 08 13 15 20 22 27 29","03 05 10 12 17 19 24 26","03 05 10 12 17 19 24 26 31","02 07 09 14 16 21 23 28 30","05 07 12 14 19 21 26 28","02 04 09 11 16 21 23 25 30","02 07 09 14 16 21 23 28 30","04 06 11 13 18 20 25 27","01 03 08 10 15 17 22 24 29","01 06 08 13 15 20 22 27 29","03 05 10 15 17 19 24 29","01 03 08 10 15 17 22 27 29"]]
  .flatMap((days,m)=>days.split(' ').map(day=>{
    const noon=Date.UTC(2026,m,+day,12);
    const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23'}).format(noon));
    const time=noon+((15-hour)*60+30)*60000;
-   const distance=(new Date(noon).getUTCDay()+5)%7;
+   const dow=new Date(noon).getUTCDay(),distance=noon<Date.UTC(2026,11,16)?(dow+5)%7:dow===1?5:2;
    return {time,asOf:new Date(noon-distance*86400000).toISOString().slice(0,10)};
  }));
 export function cotWindow(observed,now=Date.now()){
- if(!observed||!Number.isFinite(now)||now<Date.UTC(2026,0,1)||now>=Date.UTC(2027,0,1))return null;
+ if(!observed||!Number.isFinite(now)||now<Date.UTC(2026,0,1)||now>=Date.UTC(2028,0,1))return null;
  const next=cotSchedule.find(r=>r.asOf>observed);
  if(!next)return null;
  return {expected:next.asOf,scheduled:new Date(next.time).toISOString(),state:now<next.time?'Waiting':'Overdue'};

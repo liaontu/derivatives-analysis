@@ -357,8 +357,16 @@ def build_lab(old, warrants, feeds, focus, now, today, calendar=None):
     sources = [{k: feeds.get(source, {}).get(k) for k in ('date', 'status')} | {'id': source} for source in SOURCES]
     report['sources'] = sources
     market_days = {s['date'] for s in sources}
-    if any(s['status'] != 'ok' for s in sources) or len(market_days) != 1 or day_today not in market_days:
-        report['message'] = '等待三個上市權證來源提供同日當日行情；不使用過期行情自動下模擬單。'
+    detail = '、'.join(f"{s['id']} {s['date'] or '缺日期'} ({s['status'] or '未確認'})" for s in sources)
+    if any(s['status'] != 'ok' for s in sources) or len(market_days) != 1 or None in market_days:
+        report['message'] = '等待三個上市權證來源同日且成功，暫停模擬。' + detail
+        return report
+    if day_today not in market_days:
+        last = sources[0]['date']
+        if last == report['lastMarketDate'] and last < day_today and not calendar.is_open(day_today):
+            report.update(status='ok', message='休市，前次行情已入帳，不重複成交。' + detail)
+        else:
+            report['message'] = '三來源同日，但尚無 ' + day_today + ' 當日行情，不追補模擬成交。' + detail
         return report
     day = day_today
     if not calendar.is_open(day) or day < report['activationDate']:

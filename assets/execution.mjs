@@ -22,7 +22,7 @@ export function execution(row,date,side,slip=0,allowLast=false){
 export function peers(details){
  const groups=new Map();
  for(const {q,t,score,reason} of details){
-  if(reason||!Number.isFinite(score)||!q.issuer||!t?.style||t.date!==q.date||!(q.bidVolume>0&&q.askVolume>0&&q.spreadPct>=0&&Number.isFinite(q.spreadPct)))continue;
+  if(reason||!Number.isFinite(score)||!q.issuer||!q.underlying||!q.expiry||!(q.strike>0&&q.ratio>0)||!['C','P'].includes(q.cp)||!t?.style||!t.lastTrade||t.lastTrade<q.date||t.lastTrade>q.expiry||t.date!==q.date||!(q.bidVolume>0&&q.askVolume>0&&q.spreadPct>=0&&Number.isFinite(q.spreadPct)))continue;
   const k=[q.date,q.underlying,q.cp,q.strike,q.expiry,q.ratio,t.style,t.lastTrade].join(' / ');
   if(!groups.has(k))groups.set(k,[]);
   groups.get(k).push({q,score});

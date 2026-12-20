@@ -88,8 +88,167 @@ def risk_check(data):
             raise ValueError('risk mismatch')
     print('Matched VaR, ES, ruin %:',var,es,hits/30)
 
+from decimal import Decimal as D, ROUND_HALF_UP
+from pathlib import Path
+import json
+import sys
+
+def check(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def cents(v):
+    return D(v).quantize(D('.01'),rounding=ROUND_HALF_UP)
+
+from datetime import date as calendar_date
+from math import sqrt, log, exp, erf, floor
+
+def model_delta(x,row,leg,b):
+    spot=float(row['spot'])
+    k=float(leg['k'])
+    z=1 if leg['cp']=='C' else -1
+    T=(calendar_date.fromisoformat(x['expiry'])-calendar_date.fromisoformat(row['date'])).days/365
+    r,q=float(x['rate'])/100,float(x['carry'])/100
+    mark=float(b[5] if b[5] is not None else b[2])
+    def model(sigma):
+        t=sigma*sqrt(T)
+        a=(log(spot/k)+(r-q)*T)/t+t/2
+        delta=z*exp(-q*T)*(1+erf(z*a/sqrt(2)))/2
+        return spot*delta-z*k*exp(-r*T)*(1+erf(z*(a-t)/sqrt(2)))/2,delta
+    lo,hi=.0001,5.
+    if not model(lo)[0]<mark<model(hi)[0]:return None
+    for _ in range(65):
+        mid=(lo+hi)/2
+        if model(mid)[0]<mark:lo=mid
+        else:hi=mid
+    return model(mid)[1]
+
+def check_path(report,x,tape,legs):
+    ledger={r[0]:r for r in report['ledger']}
+    days=[d for d in tape if x['from']<=d<=min(x['to'],x['expiry'])]
+    path=report['path']
+    check([r['date'] for r in path]==days[:len(path)] and set(ledger)<=set(days[:len(path)]),'path dates')
+    qty=units=cost=profits=count=0
+    prev=opened=None
+    cash=cents(x['cash'])
+    lot=x.get('lot',D(1))
+    for i,p in enumerate(path):
+        day=days[i]
+        row=tape[day]
+        spot=row.get('spot') or 0
+        if units and spot>0 and prev:
+            move=cents(units*(spot-prev))
+            profits+=move
+            cash+=move
+        if spot>0:prev=spot
+        trade=ledger.get(day)
+        change=0
+        if trade:
+            change=trade[2]*(1 if trade[1]=='open' else -1)
+            if opened is None:opened=i
+            cash-=trade[3]+trade[4]
+            qty+=change
+        check(qty==p['held'] and change==p['filled'] and p['fees']==(trade[4] if trade else 0),day+' position')
+        bars=row['bars']
+        def valid(l,b):
+            if not b or b[:2]!=[l['k'],l['cp']] or (b[2] or 0)<=0 or (b[3] or 0)<=0:return False
+            m=b[8] if len(b)>8 and isinstance(b[8],dict) else {}
+            if any(m.get(k) for k in ('stale','halted','suspended')) or m.get('asOf',day)!=day or m.get('availableOn',day)>day or m.get('age',0)>0:return False
+            if (b[6] or 0)>0 and (b[7] or 0)>0:return b[6]<=b[7]
+            return not x['quotesOnly']
+        ok=all(valid(l,b) for l,b in zip(legs,bars,strict=True))
+        delta=None
+        if x['hedge'] and qty and ok and spot>0 and day<x['expiry'] and (i-opened)%x['hedge']==0:
+            ds=[model_delta(x,row,l,b) for l,b in zip(legs,bars)]
+            if None not in ds:delta=D(str(sum(float(l['n'])*v for l,v in zip(legs,ds))))*qty*x['mult']
+        check((delta==p['delta']==None) or (delta is not None and p['delta'] is not None and abs(delta-p['delta'])<D('0.00001')),day+' delta')
+        if delta is not None or (not qty and units and spot>0):
+            target=-floor(delta/lot+D('.5'))*lot if qty else 0
+            if target!=units and (not qty or abs(delta+units)>=x.get('band',0)):
+                charge=cents(abs(target-units)*x['cost'])
+                units=target
+                cost+=charge
+                cash-=charge
+                count+=1
+        check(abs(p['hedgeUnits']-units)<D('1e-8'),day+' hedge units')
+        if (qty and not ok) or (units and not spot):
+            check(p['eq'] is None,day+' missing valuation')
+        else:
+            mv=qty*x['mult']*sum(l['n']*(b[5] if b[5] is not None else b[2]) for l,b in zip(legs,bars)) if qty else 0
+            check(cents(cash+mv)==p['eq'],day+' equity')
+    closed=opened is not None and not qty and not units
+    check(closed==report['closed'] and (closed or len(path)==len(days)),'path truncated')
+    check((profits,cost,count)==(report['hedgePL'],report['hedgeFees'],report['rebalances']),'hedge totals')
+    return profits-cost,count
+
+def verify_complex(path):
+    data=json.loads(Path(path).read_text(encoding='utf-8-sig'), parse_float=D, parse_int=D)
+    check(data['version']==2 and data.get('source') and data.get('tape'),'version or source')
+    x,legs,report=data['x'],data['legs'],data['result']
+    tape={d['date']:d for d in data['tape']}
+    check(len(tape)==len(data['tape']) and list(tape)==sorted(tape),'duplicate / unordered tape')
+    check(x['hedge']>=0 and x['hedge']==int(x['hedge']),'hedge period')
+    cash=cents(x['cash'])
+    fees=held=0
+    used=set()
+    prior=''
+    for date,side,n,debit,charge,*prices in report['ledger']:
+        check(date in tape and x['from']<=date<=x['to'] and date<=x['expiry'] and date>prior,date+' timing')
+        prior=date
+        check(date not in used and n>0 and n==int(n) and len(prices)==len(legs),date+' quantity or leg mismatch')
+        used.add(date)
+        check(side in ['open','stop','forced','close','settle'],date+' action')
+        opening=side=='open'
+        check((opening and not held and n<=x['qty']) or (not opening and n<=held),date+' inventory')
+        check((side=='settle')==(date==x['expiry']),date+' expiry')
+        raw=cost=0
+        for leg,fill,b in zip(legs,prices,tape[date]['bars'],strict=True):
+            size=leg['n']*(1 if opening else -1)
+            if side=='settle':
+                check(x.get('final') is not None and n==held,'missing settlement')
+                expected=max(0,(x['final']-leg['k'])*(1 if leg['cp']=='C' else -1))
+            else:
+                check(b and b[:2]==[leg['k'],leg['cp']] and b[2] and b[2]>0 and b[3] and b[3]>0,date+' bad bar')
+                if len(b)>8 and isinstance(b[8],dict):
+                    meta=b[8]
+                    check(not any(meta.get(k) for k in ('halted','stale','suspended')) and meta.get('asOf',date)==date and meta.get('availableOn',date)<=date and meta.get('age',0)<=0,date+' stale')
+                check(n*abs(size)<=b[3]*x['participation']/100,date+' capacity')
+                bid,ask=b[6:8]
+                if bid and ask and min(bid,ask)>0:
+                    check(bid<=ask,date+' crossed')
+                    expected=ask if size>0 else bid
+                else:
+                    check(not x['quotesOnly'],date+' missing quote')
+                    expected=b[2]
+                expected+=x['slip']*(1 if size>0 else -1)
+                check(expected>0,date+' slippage')
+            check(abs(fill-expected)<D('1e-9'),date+' fill')
+            raw+=cents(size*expected*x['mult'])
+            if x.get('feeMode')=='txo':
+                check(x['mult']==50, 'TXO multiplier')
+                tax=(x['final']/1000 if expected>0 else D(0)) if side=='settle' else expected/20
+                fee=(x['settleFee'] if expected>0 else 0) if side=='settle' else x['fee']
+                cost+=abs(size)*tax.quantize(D(1), rounding=ROUND_HALF_UP)+cents(abs(size)*fee)
+            else:
+                cost+=cents(abs(size)*(x['fee']+x['tax']*expected*x['mult']/100))
+        check(debit==n*raw and charge==n*cost,date+' fees / premium')
+        held+=n if opening else -n
+        fees+=charge
+        cash-=charge+debit
+    check(report['held']==held and report['totalFees']==fees,'terminal book')
+    adjustment,count=check_path(report,x,tape,legs)
+    cash+=adjustment
+    if not report['closed']:
+        check(report['net'] is None,'non-final profit')
+    else:
+        check(report['net']==cash-cents(x['cash']),'net profit')
+    return dict(hedgeAdjustments=count,fills=len(used),fees=str(fees),cash=str(cash),held=int(held),net=str(report['net']))
+
 if __name__ == '__main__':
     doc = json.loads(Path(sys.argv[1]).read_bytes())
+    if 'legs' in doc and 'result' in doc:
+        print(verify_complex(sys.argv[1]))
+        sys.exit(0)
     if 'sim' in doc:
         risk_check(doc)
         sys.exit(0)

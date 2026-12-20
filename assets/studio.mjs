@@ -249,6 +249,9 @@ async function warrants(p){
    const show=()=>{
     out.replaceChildren();
     const rows=archives[picker.value];
+    const days=[...new Set(Object.values(archives).flatMap(a=>a.map(r=>r[0])))].sort();
+    const gaps=days.filter(d=>!rows.some(r=>r[0]===d));
+    warn(out,tr('實際封存 ','Archived ')+days.length+'/90 · '+days[0]+' → '+days.at(-1)+tr('，該商缺檔 ',' · issuer gaps ')+(gaps.join(', ')||'0'));
     const head=tr(['報價日','樣本數','雙邊量占比','有效價差數','價差中位 %'],['Date','Sample','Depth %','Spread count','Median spread %']);
     const body=rows.map(([d,n,depth,count,spread])=>[d,n,pct(100*depth/n),count,num(spread,4)]).reverse();
     graph(out,rows.map(x=>x[4]),tr('各日價差中位數 %','Daily median spread %'));

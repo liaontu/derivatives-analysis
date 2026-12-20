@@ -32,21 +32,23 @@ US_CLOSED = {
     2026: set('01-01 01-19 02-16 04-03 05-25 06-19 07-03 09-07 11-26 12-25'.split()),
     2027: set('01-01 01-18 02-15 03-26 05-31 06-18 07-05 09-06 11-25 12-24'.split()),
 }
-COT_2026 = ['05 09 16 23 30','06 13 20 27','06 13 20 27','03 10 17 24','01 08 15 22 29','05 12 22 26',
-            '06 10 17 24 31','07 14 21 28','04 11 18 25','02 09 16 23 30','06 16 20 30','04 11 18 28']
+if __package__:
+    from .us_sources import cot_observation
+else:
+    from us_sources import cot_observation
 
 
 def us_due(now, weekly=False):
     """Latest observation due at the site's evening check or CFTC scheduled release."""
     utc = now.astimezone(timezone.utc)
-    if utc.year not in US_CLOSED or (weekly and utc.year != 2026):
+    if utc.year not in US_CLOSED or (weekly and utc.year not in (2026,2027)):
         return None
     for offset in range(16):
         day = utc.date() - timedelta(days=offset)
-        if day.year not in US_CLOSED or (weekly and day.year != 2026):
+        if day.year not in US_CLOSED or (weekly and day.year not in (2026,2027)):
             return None
         if weekly:
-            if day.strftime('%d') not in COT_2026[day.month-1].split():
+            if not cot_observation(day):
                 continue
         elif day.weekday() >= 5 or day.strftime('%m-%d') in US_CLOSED[day.year]:
             continue
@@ -56,7 +58,7 @@ def us_due(now, weekly=False):
         hour = (20 if weekly else 23) - int(summer)
         due = datetime(day.year,day.month,day.day,hour,30 if weekly else 0,tzinfo=timezone.utc)
         if utc >= due:
-            return (day-timedelta(days=(day.weekday()-1)%7) if weekly else day).isoformat()
+            return cot_observation(day) if weekly else day.isoformat()
     return None
 
 
@@ -72,7 +74,7 @@ def build(output, now):
         ('tw-derivatives', '台灣期貨／選擇權', ['futures', 'options', 'futures-institutional', 'options-institutional']),
         ('tw-warrants', '台灣權證行情／條款', ['twse-warrants','twse-volume','twse-volume-put','tpex-warrants','tpex-terms']),
         ('us-daily', '美國每日統計', ['us-futures','us-options']),
-        ('us-weekly', 'CFTC 每週持倉', [k for k in sources if k.startswith('us-cot-')])]:
+        ('us-weekly', 'CFTC 定期持倉', [k for k in sources if k.startswith('us-cot-')])]:
         records = [sources.get(k, {'id':k,'status':'unavailable'}) for k in ids]
         dates = [s.get('date') for s in records if s.get('date')]
         failed = [s['id'] for s in records if s.get('status') != 'ok']

@@ -228,6 +228,20 @@ class AwaitingRankings(ValueError):
     """Validated empty page awaiting same-day official/branch publication."""
 
 
+def confirmed_empty(quote, old):
+    # A later request may already be on another day. Reuse only matching, explicit dual evidence.
+    if not old or quote.get('market') not in ('TWSE','TPEX') or type(quote.get('volume')) not in (int,float) or quote['volume']!=0:
+        return False
+    rows=old.get('history') or []
+    if not rows or old.get('date')!=quote.get('date') or old.get('code')!=quote.get('code'):
+        return False
+    row=rows[0]
+    return (row.get('date')==row.get('quoteDate')==quote['date'] and row.get('quoteVolume')==0
+            and row.get('rankingState')=='no_trade' and row.get('rows')==[]
+            and row.get('noTradeEvidence')=={k:quote[k] for k in ('market','code','date','volume')} |
+            {'branchSourceStatement':'查無券商分點-進出明細'})
+
+
 def update_warrant(quote, old, html, now, today, calendar=None):
     current = parse_page(html, quote['code'])
     day = date.fromisoformat(current['date'])
@@ -339,7 +353,12 @@ def collect(output, config, fetcher=fetch, now=None, delay=2, sleeper=time.sleep
             # A continuation reuses work already attempted in its workflow. A new
             # run must retry lagging rankings even when the quote is unchanged:
             # the broker may have published today's rankings since the first run.
-            if ((code in completed or completed_for.get(code) == version)
+            if confirmed_empty(quote,old) and calendar.fresh(quote['date'],today):
+                payload={**old,'status':'ok','error':None,'rankingState':'no_trade'}
+                completed.add(code)
+                completed_for[code]=version
+                failures.pop(code,None)
+            elif ((code in completed or completed_for.get(code) == version)
                     and old and old.get('status') == 'ok'
                     and calendar.fresh(old.get('date'), today)
                     and (continuation or old['date'] >= quote['date'])):

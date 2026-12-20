@@ -308,7 +308,7 @@ async function ratios(p,load,route){
    return {...window,id,date:d?.date,release:d?.publishedAt||null,received:d?.fetchedAt,series:id.includes('combined')?'CFTC · Futures + options':id.includes('cot')?'CFTC · Futures only':id.endsWith('options')?'Cboe · Options':'CFE · Futures'};
   }));
   append(p,note('收錄時間不代表實際發布時間。合併持倉已含期貨，不與期貨單獨加總。','Ingestion time is distinct from publication. Combined positions include futures. Never sum overlapping series.'));
-  append(p,note('CFTC 依 2026 暫定時程估算下一個週二資料日。預定時間以 UTC 顯示，逾時請核對假期或改期。時程之外留空。','CFTC estimates use the 2026 tentative calendar and Tuesday observations. Times are in UTC. Check late reports for holidays or rescheduling. No dates are projected beyond the calendar.')+
+  append(p,note('CFTC 依 2026–2027 公告日曆估算下一期部位日。預定時間以 UTC 顯示，逾時請核對假期或改期。時程之外留空。','CFTC estimates use the 2026–2027 tentative calendar. Times are in UTC. Check late reports for holidays or rescheduling. No dates are projected beyond the calendar.')+
    '<a href="https://www.cftc.gov/MarketReports/CommitmentsofTraders/ReleaseSchedule/index.htm" target="_blank" rel="noreferrer">CFTC · '+t('官方發布時程','Release schedule')+' ↗</a>');
   table(p,t('美國資料時間','US reporting dates'),[['series','統計範圍','Scope'],date,['release','實際發布（未提供留空）','Actual publication if known'],['received','收錄時間','Collected'],['expected','下期資料日（估）','Expected as of'],['scheduled','預定發布 UTC','Scheduled UTC'],['state','下期進度','Schedule status'],['id','來源','Source']],rows,'US-sources');
   if(route==='us-futures')return;

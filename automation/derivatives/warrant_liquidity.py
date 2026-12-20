@@ -84,6 +84,9 @@ def check_dates(page,day):
         raise QuotationDateMismatch(day,dates)
 
 
+class QuotationServiceError(ValueError):
+    pass
+
 class Client:
     def __init__(self):
         self.op=build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()));self.op.addheaders=[('User-Agent','DerivativeInsight public daily research')]
@@ -93,7 +96,9 @@ class Client:
         with self.op.open(url,urlencode(body).encode() if body is not None else None,timeout=120) as res:
             raw=res.read(12_000_001);final=res.url;ctype=res.headers.get('Content-Type','')
         if len(raw)>12_000_000:raise ValueError('Quotation response exceeds bounded size')
-        if '/Error' in final:raise ValueError('Official quotation site returned its error page')
+        if '/error' in final.lower() or (body and 'BtnCsv' in body and 'text/html' in ctype.lower()):
+            stage='export' if body and 'BtnCsv' in body else 'query' if body and 'BtnQuery' in body else 'entry'
+            raise QuotationServiceError('Official quotation site returned its error page ('+stage+')')
         return raw,final,ctype
     def enter(self):
         raw,url,_=self.request(URL);form=Form(raw.decode('utf-8-sig'))
@@ -104,6 +109,16 @@ class Client:
         if not values or len(set(v.strip() for v in values))!=len(values) or any(not re.fullmatch(r'[0-9A-Z]{4}',v.strip()) for v in values):raise ValueError('Invalid issuer selection values')
         return values
     def query(self,value,day):
+        try:
+            return self.export(value,day)
+        except QuotationServiceError:
+            # A failed ASP.NET export may leave the form state unusable.
+            time.sleep(4)
+            self.__init__()
+            if value not in self.enter():
+                raise ValueError('Issuer list changed during export')
+            return self.export(value,day)
+    def export(self,value,day):
         body=Form(self.page).values|{'BtnQuery':'搜尋','COMPANY':value,'Period':'30','PageSizeSelector':'50'}
         raw,url,_=self.request(URL+'Query.aspx',body);page=raw.decode('utf-8-sig')
         check_dates(page,day)
@@ -128,7 +143,16 @@ def run(output,client=None):
         raise ValueError('Older catalogue cannot replace newer quotation data')
     if len({r['code'] for r in cat})!=len(cat):
         raise ValueError('Duplicate warrant catalogue identity')
-    sources={};errors=[];all_rows=[];values=client.enter()
+    sources={};errors=[];all_rows=[]
+    try:
+        values=client.enter()
+    except (ValueError,OSError) as exc:
+        if not old.get('matched'):raise
+        result={**old,'status':'retained','checkedAt':now,'error':str(exc)[:240],
+                'attempt':{'targetDate':day,'alignment':None,'stage':'entry','verifiedIssuers':0,
+                           'pendingIssuers':sorted(old.get('sources',{})),'errors':[{'error':str(exc)[:240],'checkedAt':now}]}}
+        h.save(output/'warrant-liquidity.json',result)
+        return result
     alignment=None
     for value in values:
         issuer=value.strip();key='warrant-liquidity/days/'+day+'/'+issuer+'.json';e={}

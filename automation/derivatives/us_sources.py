@@ -7,6 +7,17 @@ from datetime import date, timedelta
 from html.parser import HTMLParser
 from urllib.parse import urlencode
 
+# https://www.cftc.gov/MarketReports/CommitmentsofTraders/ReleaseSchedule/index.htm
+COT_RELEASES = {2026:['05 09 16 23 30','06 13 20 27','06 13 20 27','03 10 17 24','01 08 15 22 29','05 12 22 26',
+            '06 10 17 24 31','07 14 21 28','04 11 18 25','02 09 16 23 30','06 16 20 30','04 11 16 18 23 30'],
+                2027:["04 06 08 13 15 20 22 27 29","03 05 10 12 17 19 24 26","03 05 10 12 17 19 24 26 31","02 07 09 14 16 21 23 28 30","05 07 12 14 19 21 26 28","02 04 09 11 16 21 23 25 30","02 07 09 14 16 21 23 28 30","04 06 11 13 18 20 25 27","01 03 08 10 15 17 22 24 29","01 06 08 13 15 20 22 27 29","03 05 10 15 17 19 24 29","01 03 08 10 15 17 22 27 29"]}
+
+def cot_observation(day):
+    if day.year not in COT_RELEASES or day.strftime('%d') not in COT_RELEASES[day.year][day.month-1].split():
+        return None
+    offset=(day.weekday()-1)%7 if day<date(2026,12,16) else (5 if day.weekday()==0 else 2)
+    return (day-timedelta(days=offset)).isoformat()
+
 COT_DATASETS = {
     "us-cot-financial": "gpe5-46if",
     "us-cot-financial-combined": "yw9f-hn96",

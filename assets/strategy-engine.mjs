@@ -235,3 +235,38 @@ export function calibrate(chain,settings){
  }
  return log.sort((a,b)=>a.rmse-b.rmse);
 }
+
+// A fixed envelope may be reserved again only after the previous position closes.
+export function pooledCapital(runs,limit){
+ test(finite(limit)&&limit>0&&runs.length>0,'capital');
+ const days=[...new Set(runs.flatMap(v=>v.result.path.map(p=>p.date)))].sort();
+ const rows=days.map(date=>{
+  let reserved=0,margin=0,change=0,realized=0;
+  for(const v of runs){
+   const path=v.result.path,first=path.find(r=>r.filled>0),last=path.at(-1);
+   test(v.result.closed&&first&&finite(v.x.cash)&&v.x.cash>0,'open book');
+   if(date<first.date)continue;
+   if(date>last.date){realized+=v.result.net;change+=v.result.net;continue}
+   const p=path.find(r=>r.date===date);
+   test(p&&finite(p.eq)&&finite(p.margin),'missing pooled mark');
+   reserved+=v.x.cash; margin+=p.margin; change+=p.eq-v.x.cash;
+  }
+  const equity=money2(limit+change),free=money2(Math.min(limit+realized-reserved,equity-margin));
+  return {date,equity,reserved,margin,free};
+ });
+ return {rows,ok:rows.every(r=>r.free>=0)};
+}
+export function quotedRoll(data,x){
+ const header='date,near,far,nearBid,nearAsk,nearQty,farBid,farAsk,farQty';
+ const [keys,...values]=data.trim().split(/\r?\n/);
+ test(keys===header&&values.length>0&&values.length<=2000&&Number.isInteger(x.qty)&&x.qty>0&&x.mult>0&&x.fee>=0,'roll input');
+ let previous='';
+ return values.map((line,i)=>{
+  const [date,near,far,...raw]=line.split(',');
+  test(dateOK(date)&&date>previous&&[near,far].every(m=>/^\d{4}(0[1-9]|1[0-2])$/.test(m))&&near<far&&date.slice(0,7).replace('-','')<=near&&raw.length===6,'row '+(i+2));
+  previous=date;
+  const [bid,ask,n,b,a,f]=raw.map(Number);
+  if(![bid,ask,b,a].every(v=>finite(v)&&v>0)||bid>ask||b>a||![n,f].every(v=>Number.isInteger(v)&&v>=x.qty))return [date,near,far,null,null,null,'unfilled'];
+  return [date,near,far,a-bid,money2((ask-bid+a-b)*x.qty*x.mult/2),money2(2*x.fee*x.qty),'matched'];
+ });
+}
