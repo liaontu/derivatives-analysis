@@ -3,7 +3,7 @@ import {el,row,box,field,select,button,table,num,pct,stat,graph,read,save,csv,do
 import {readJSON as load} from './release.mjs';
 import {expiryOf,hv,interval} from './studio-model.mjs';
 import {european} from './risk-lab.mjs';
-import {models,quote,smile,dated,percentile,lagPairs,attribution,risk,exposures,tail,walk,margin,runBook,dateOK} from './quant.mjs';
+import {models,quote,smile,dated,percentile,lagPairs,attributionDays,attribution,risk,exposures,tail,walk,margin,runBook,dateOK} from './quant.mjs';
 
 const options=a=>a.map(v=>[String(v),String(v)]);
 const f=(p,s,v,min=-1e10,max=1e10,step='any')=>field(p,s,v,{type:'number',min,max,step});
@@ -60,7 +60,12 @@ function pricing(p){
   ].map(([k,v,q,d])=>[k,num(v,6),q,num(d,6)]),'pricing');
   out.append(el('p',t('Black-76 採獨立期貨價。其餘模型採現貨。Heston 使用截斷歐拉離散，未自動校準，誤差帶只反映抽樣不確定性。','Black-76 uses the futures price. Heston uses full truncation Euler with uncalibrated inputs. Bands reflect sampling only.')+' MC steps '+m.steps));
   out.append(el('p',t('年率欄填 5 代表 5%，填 0.05 代表 0.05%。折現後現貨 ','Rates in percentage points. Prepaid spot ')+num(m.prepaid,6)+' · r='+x.rate/100+' · q='+(x.carry+x.borrow)/100+' · MC − BS '+num(m.mc-m.bs,6)));
-  table(out,['CRR N','American'],m.levels.map(([n,v])=>[n,num(v,6)]));
+  table(out,['CRR N','American','N exercise','Δ vs yield'],m.levels.map(([n,v],i)=>[n,num(v,6),m.boundaries[i].points.length,num(v-m.boundaries[i].yieldApprox,6)]));
+  const diag=el('details');out.append(diag);diag.append(el('summary',t('提前履約邊界與抽樣收斂','Exercise frontier and convergence')));
+  diag.append(el('p',t('股息以現值扣除，另以相同預付現價的連續收益率比較。各時間步只列嚴格優於續持的邊界節點，買權取最低、賣權取最高股價。零波動與到期時不列邊界。','Escrowed dividend vs equivalent continuous yield. Lowest call or highest put exercise node, excluding ties. No frontier at expiry or zero volatility.')));
+  plot(diag,['N','Day','Boundary'],m.boundaries.flatMap(r=>r.points.map(([d,v])=>[r.n,num(d,3),num(v,6)])),'boundary');
+  graph(diag,m.convergence.map(r=>r[1]-m.bs),t('累積路徑估值減解析值','Cumulative MC minus analytic'));
+  plot(diag,['Paths','GBM','SE','Heston','SE'],m.convergence.map(([n,...a])=>[n,...a.map(v=>num(v,6))]),'convergence');
   if(!m.converged)out.append(el('strong',t('步數比較尚未收斂，請調高步數並重新檢查。','Tree not converged. Increase steps.')));
   const labels=['delta','gamma','vega','theta','rho'];table(out,labels,[labels.map(k=>num(m.greeks[k],7))]);
   button(out,t('保存參數與結果','Export run'),()=>download('pricing.json','application/json',JSON.stringify({version:1,x,m})));
@@ -198,8 +203,12 @@ async function replay(p){
     const variants=[0,.5,1,2].map(m=>runBook(history,{...x,slip:x.slip*m}));
     table(b,t(['滑價倍數','平倉','部分成交','未平倉','缺報日','已實現','最大回撤'],['Slip ×','Trades','Partial','Open','Gaps','Realized','Drawdown']),variants.map((s,i)=>[[0,.5,1,2][i],s.exits,s.partial,s.position,s.missing,s.exits?money(s.profit):'—',s.exits?money(s.maxLoss):'—']));
     b.append(el('p',t('每輪依訓練期已平倉淨利選 0、半倍、一倍或兩倍門檻。測試期獨立起算，未平倉或無交易不填寫績效。','Train on closed P/L across 0, 0.5, 1 and 2× thresholds. Independent test folds. Suppress open or empty results.')));
-    plot(b,['Train','End','Test','End','%','Fit','N','Open','Test P/L'],walk(history,x,x.train,x.test),'walk');
+    const folds=walk(history,x,x.train,x.test);
+    if(!folds.length)b.append(el('p',t('期間不足，沒有完整的驗證窗。','No complete folds.')));
+    else plot(b,['Train','End','Test','End','%','Fit','N','Open','Test P/L','Status'],folds.map(r=>[...r,r[4]==null?t('訓練無可用策略','No fit'):r[7]?t('未平','Open'):r[6]?t('已結清','Closed'):t('無成交','No trades')]),'walk');
     const details=el('div');b.append(details);
+    const compare=[0,.5,1,2].flatMap(f=>walk(history,{...x,slip:f*x.slip},x.train,x.test).map(r=>[f,...r.slice(2,5),...r.slice(6)]));
+    if(compare.length)plot(b,['Slip ×','Test','End','Threshold','N','Open','P/L'],compare,'walk-cost');
     const show=s=>{details.replaceChildren();plot(details,['Date','Side','Qty','Fill','Cash'],s.ledger.map(r=>[...r.slice(0,4),money(r[4])]),'fills');plot(details,['Date','Quality','Held'],s.checks,'rejections')};
     [0,.5,1,2].forEach((m,i)=>button(b,t('查看滑價 ','Inspect slip ')+m+'×',()=>show(variants[i])));show(variants[2]);
     button(b,t('匯出 Python 重現檔','Export Python input'),()=>download('replay.json','application/json',JSON.stringify({version:2,month:month.value,k,cp,x,history,ledger:variants[2].ledger})));
@@ -224,6 +233,10 @@ function versions(p){
    const [v,w]=selected.map(q=>attribution(q,x.move,x.iv,x.elapsed));
    const rows=Object.keys(v).map(k=>[k,money(v[k]),money(w[k]),money(w[k]-v[k])]);
    plot(o,['P/L','A','B','B − A'],rows,'attribution');
+   const detail=el('details');o.append(detail);detail.append(el('summary',t('每日各腿歸因與費用','Daily attribution per leg')));
+   detail.append(el('p',t('情境依日線性移動價格及 IV，首日計入開倉價差和進場成本，末日計出場成本。逐日重估後，各因子分配可能有別於一次估計。','Illustrative linear spot and IV path. Entry costs on day zero and exit costs once. Daily revaluation redistributes factors.')));
+   const fields=['opening','delta','gamma','theta','vega','residual','cost','net'];
+   plot(detail,['Plan','Day','Leg',...fields],selected.flatMap((q,i)=>attributionDays(q,x.move,x.iv,x.elapsed).map(v=>[['A','B'][i],v.day,v.leg,...fields.map(k=>money(v[k]))])),'daily-attribution');
    table(o,['Version','Source','Spot','C/P','K','Qty','Days','IV'],selected.flatMap((q,i)=>q.draft.map(l=>[['A','B'][i],q.sourceDay,q.settings.spot,l.kind,l.strike,l.qty,l.days,l.vol])));
   });
  }

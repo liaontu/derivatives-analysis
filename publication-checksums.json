@@ -208,18 +208,18 @@
     },
     {
       "path": "assets/pipeline-health.mjs",
-      "bytes": 10486,
-      "sha256": "1c705b471defb38bb70d467164030c8a16ee08a5b181076d169b37bb685fa0d5"
+      "bytes": 11670,
+      "sha256": "22536865b026c8dab866f1bf7377bfb7fe1f9945f57b153f231286383a1788d0"
     },
     {
       "path": "assets/quant-desk.mjs",
-      "bytes": 32104,
-      "sha256": "492a3b2abdc9bb58ad010fa79908bef229f07d859ca07985c9fc2581f24490f8"
+      "bytes": 34381,
+      "sha256": "a1da1d9bed08b9eb5183bfa43efe10cbfc0fa8fa41266bd196c90e0ec835f12e"
     },
     {
       "path": "assets/quant.mjs",
-      "bytes": 14427,
-      "sha256": "42db9b7a21888220ad74a20913db35f3d89310326db176fc26a158e13cb7792c"
+      "bytes": 16351,
+      "sha256": "9257ec4719f07de0062053d06b86a873a75fec82c98b37e2cd31ad91dc7c45a9"
     },
     {
       "path": "assets/release.mjs",
@@ -303,13 +303,13 @@
     },
     {
       "path": "assets/strategy-engine.mjs",
-      "bytes": 15210,
-      "sha256": "989eacd9f43973a9336e91f442746f409aa98a9c948b075434c4f048a8c8e218"
+      "bytes": 17647,
+      "sha256": "68dacd64d70dc5c9f372dc1b9fc299ce9860d3e6e7592c08803e64c6d6541a22"
     },
     {
       "path": "assets/strategy-suite.mjs",
-      "bytes": 47784,
-      "sha256": "0f9a9f08e17462a516344880ed10197e01fc4ba6f61ff5dd2a654b539d69c874"
+      "bytes": 53595,
+      "sha256": "28c1951d32e41ad6768817ee6683e24d54c5b74f15115f4732c79b6f3fe02fd1"
     },
     {
       "path": "assets/studio-model.mjs",
@@ -383,8 +383,8 @@
     },
     {
       "path": "assets/workspace.mjs",
-      "bytes": 19721,
-      "sha256": "9535a5be978a5105a8b1557d8ab1919f921c033085bd5e28eabc9cfdd79e33df"
+      "bytes": 20500,
+      "sha256": "dc6fe22f849cefa90a0fbaa08d711b84f0dd92d04080f31713d2f2d922318380"
     },
     {
       "path": "automation/derivatives/backfill_volume_reports.py",

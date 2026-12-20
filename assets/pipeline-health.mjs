@@ -30,6 +30,18 @@ export function needsReview(r){
   return r?.outcome!=='success'||r.status!=='ok'||receiptTime(r.checkedAt)===null||
     !!r.alignment||r.incident?.state==='open';
 }
+export function quoteEvidence(receipt,file,en=false){
+ const r=receipt?.modules?.warrant_liquidity,review=receipt?.artifactReview;
+ const rows=Array.isArray(file?.missingCatalogueRows)?file.missingCatalogueRows:[];
+ const counts=file?.status==='ok'&&Number.isInteger(file.catalogue)&&file.catalogue>0&&Number.isInteger(file.matched)&&file.matched>=0&&
+  rows.length+file.matched===file.catalogue&&new Set(rows.map(v=>v.code)).size===rows.length;
+ const accepted=!!(counts&&review?.dataDate&&file.date===review.dataDate&&review.modules?.includes('warrant_liquidity')&&receiptTime(review.checkedAt)&&review.report);
+ const scheduled=(en?'Scheduled check':'原排程')+' · '+(r?.dataDate||'—')+' · '+(r?.status||'—')+' · '+(r?.checkedAt||'—');
+ const checked=(en?'Artifact review':'事後複核')+' · '+(review?.dataDate||'—')+' · '+(review?.checkedAt||'—')+' · '+
+  (accepted?review.report:(en?'Not verified against this file':'尚未與此版本核實'));
+ const coverage=counts?file.date+' · '+file.matched+' / '+file.catalogue+(en?' matched, absent ':' 筆配對，未見報價 ')+rows.length:'';
+ return {accepted,scheduled,checked,coverage,rows:counts?rows:[]};
+}
 export function quotationMessage(r,en=english()){
   if(!r)return en?'Quotation check unavailable':'報價檢查紀錄未齊';
   const a=r.alignment,legacy=String(r.reason||'').match(/Quotation date differs from catalogue: .{0,6}?(\d{4}-\d\d-\d\d).+?(\d{4}-\d\d-\d\d)/);

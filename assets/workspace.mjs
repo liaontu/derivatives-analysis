@@ -1,6 +1,6 @@
 import {safeCSV} from './review-model.mjs';
 import {esc,fmt,finite,daysUntil,warrantCp,priceStatus} from './model.mjs';
-import {latestModules,incompleteReceipts,needsReview,quotationMessage} from './pipeline-health.mjs';
+import {latestModules,incompleteReceipts,needsReview,quotationMessage,quoteEvidence} from './pipeline-health.mjs';
 
 const $ = id => document.getElementById(id);
 const safe = v => /^[\w-]{1,24}$/.test(v || '');
@@ -62,13 +62,19 @@ export function coverageBox(stats) {
 }
 
 export async function healthSummary(load,manifest,historyStatus,scope={}) {
-  const [quality,market,branches,series,liquidity] = await Promise.all(['data-quality','check-market','check-branches','check-series-reports','check-liquidity'].map(k=>load(k).catch(()=>null)));
+  const [quality,market,branches,series,liquidity,quotes] = await Promise.all(['data-quality','check-market','check-branches','check-series-reports','check-liquidity','warrant-liquidity'].map(k=>load(k).catch(()=>null)));
   const receipts = [market,branches,series,liquidity], modules = latestModules(receipts);
   const issues = Object.entries(modules).filter(([,r])=>needsReview(r));
   const missing = incompleteReceipts(receipts);
   const cal = manifest.calendarStatus || {};
   const history = historyStatus || modules.market_history?.status;
   const en=globalThis.insightLanguage?.lang==='en';
+  const evidence=quoteEvidence(liquidity,quotes,en);
+  const summary='<div class="notice"><b>'+esc(evidence.scheduled)+'</b><br>'+esc(evidence.checked)+
+   (evidence.coverage?'<br>'+esc(evidence.coverage):'')+'</div>';
+  const detail=evidence.rows.length?'<details><summary>'+(en?'Missing rows':'未見報價明細')+' ('+evidence.rows.length+')</summary><p>'+
+   (en?'Catalogue IDs absent from the source. Actual cause unknown.':'名錄代碼未見於當日報價原檔。原因待查，不推定為零成交或下市。')+'</p><ul>'+
+   evidence.rows.map(r=>'<li>'+esc([r.market,r.code,r.name,r.underlying,r.reason].join(' · '))+'</li>').join('')+'</ul></details>':'';
   const branch=modules.branches;
   const verified=!missing.includes('branches')&&!needsReview(branch)&&scope.branchStatus!=='partial'&&!scope.pendingCount;
   const span=scope.historyWindow??[scope.start,scope.end];
@@ -84,7 +90,8 @@ export async function healthSummary(load,manifest,historyStatus,scope={}) {
   const targets = {branches:['warrant-branches','分點'],warrant_liquidity:['market-completion','報價'],market_history:['market-history','期權歷史']};
   const paths = issues.map(([key])=>targets[key]&&link('#'+targets[key][0],targets[key][1])).filter(Boolean);
   return '<div class="health-bar" aria-label="'+(en?'Data checks':'資料核對')+'">'+parts.map(([label,value,url,bad])=>'<a href="'+url+'" class="'+(bad?'attention':'')+'">'+label+' <b>'+esc(value)+'</b></a>').join('')+'</div>'+
-    (needsReview(modules.warrant_liquidity)?'<p class="notice warning">'+esc(quotationMessage(modules.warrant_liquidity,en))+'</p>':'')+
+    summary+detail+
+    (needsReview(modules.warrant_liquidity)?'<p class="notice warning">'+(en?'Scheduled check · ':'排程當時 · ')+esc(quotationMessage(modules.warrant_liquidity,en))+'</p>':'')+
     (issues.length?'<p class="muted">'+(en?'Source checks do not establish branch coverage or backtest eligibility.':'來源校驗僅核對資料檔，分點完整度與回測資格另行檢查。')+'</p>':'')+
     (paths.length ? '<div class="health-links">待查明細　'+paths.join('　')+'</div>' : '');
 }

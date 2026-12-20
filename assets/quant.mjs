@@ -39,20 +39,26 @@ export function models(x){
  const black=!v?{price:fixed(future)}:european({...x,spot:future,carry:rate});
  check(exact&&black&&prepaid>0,'spot / yield');
  const payoff=s=>Math.max(side*(s-strike),0);
- function tree(american,n){
+ function tree(american,n,frontier=null,asYield=false){
+  const base=asYield?spot:prepaid;
+  const yieldRate=asYield&&T?b-Math.log(prepaid/spot)/T:b;
   if(!T)return payoff(spot);
   if(!v){
    if(!american)return exact.price;
    const times=[...Array.from({length:n+1},(_,i)=>T*i/n),exDay/365];
-   return Math.max(...times.map(t=>Math.exp(-r*t)*payoff(prepaid*Math.exp((r-b)*t)+(t<=exDay/365?dividend*Math.exp(r*(t-exDay/365)):0))),exact.price);
+   return Math.max(...times.map(t=>Math.exp(-r*t)*payoff(base*Math.exp((r-yieldRate)*t)+(!asYield&&t<=exDay/365?dividend*Math.exp(r*(t-exDay/365)):0))),exact.price);
   }
-  const dt=T/n,u=Math.exp(v*Math.sqrt(dt)),dn=1/u,discount=Math.exp(-r*dt),p=(Math.exp((r-b)*dt)-dn)/(u-dn);
+  const dt=T/n,u=Math.exp(v*Math.sqrt(dt)),dn=1/u,discount=Math.exp(-r*dt),p=(Math.exp((r-yieldRate)*dt)-dn)/(u-dn);
   check(p>=0&&p<=1,'CRR probability');
-  const vals=Array.from({length:n+1},(_,j)=>payoff(prepaid*u**(2*j-n)));
+  const vals=Array.from({length:n+1},(_,j)=>payoff(base*u**(2*j-n)));
   for(let i=n-1;i>=0;i--)for(let j=0;j<=i;j++){
    const cont=discount*(p*vals[j+1]+(1-p)*vals[j]);
    const remaining=exDay/365-i*dt;
-   const stock=prepaid*u**(2*j-i)+(remaining>0?dividend*Math.exp(-r*remaining):0);
+   const stock=base*u**(2*j-i)+(!asYield&&remaining>0?dividend*Math.exp(-r*remaining):0);
+   if(frontier&&payoff(stock)>cont+1e-10){
+    const prev=frontier[i];
+    if(!prev||side*stock<side*prev[1])frontier[i]=[i*days/n,stock];
+   }
    vals[j]=american?Math.max(cont,payoff(stock)):cont;
   }
   return vals[0];
@@ -60,6 +66,8 @@ export function models(x){
  let state=seed>>>0;
  const random=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)+.5)/4294967296;
  const n=Math.min(steps,64),dt=T/n,disc=Math.exp(-r*T);
+ const convergence=[];
+ const milestones=new Set([1,2,3,4,5,6,7,8,9,10].map(v=>Math.round(v*paths/10)));
  let sx=0,sx2=0,sh=0,sh2=0;
  for(let i=0;i<paths;i++){
   let s=prepaid,variance=v*v,W=0;
@@ -72,12 +80,21 @@ export function models(x){
   }
   const a=disc*payoff(prepaid*Math.exp((r-b-v*v/2)*T+v*W)),h=disc*payoff(s);
   sx+=a;sx2+=a*a;sh+=h;sh2+=h*h;
+  const count=i+1;
+  if(milestones.has(count)){
+   const err=(sum,sq)=>Math.sqrt(Math.max(0,sq-sum*sum/count)/(count*(count-1)));
+   convergence.push([count,sx/count,err(sx,sx2),sh/count,err(sh,sh2)]);
+  }
  }
  const error=(s,t)=>Math.sqrt(Math.max(0,t-s*s/paths)/(paths*(paths-1)));
  const result={bs:exact.price,black:black.price,tree:tree(false,steps),american:tree(true,steps),coarse:tree(true,steps>>1),
   mc:sx/paths,se:error(sx,sx2),heston:sh/paths,hse:error(sh,sh2),steps:n};
- check(Object.values(result).every(finite),'overflow');const levels=[steps>>2,steps>>1,steps].map(n=>[n,tree(true,n)]);
- return {...result,levels,greeks:exact,converged:levels.slice(1).every(([,v],i)=>Math.abs(v-levels[i][1])<=Math.max(.01,.005*Math.abs(v))),prepaid};
+ check(Object.values(result).every(finite),'overflow');const boundaries=[],levels=[steps>>2,steps>>1,steps].map(n=>{
+  const frontier=[],value=tree(true,n,frontier);
+  boundaries.push({n,points:frontier.filter(Boolean),yieldApprox:dividend?tree(true,n,null,true):value});
+  return [n,value];
+ });
+ return {...result,boundaries,convergence,levels,greeks:exact,converged:levels.slice(1).every(([,v],i)=>Math.abs(v-levels[i][1])<=Math.max(.01,.005*Math.abs(v))),prepaid};
 }
 export function quote(b,date,age=0){
  const [, ,last,volume,oi,settlement,bid,ask]=b;
@@ -144,6 +161,27 @@ export function attribution(entry,move,volShift,elapsed){
 }
 
 export const riskFields=['type','asset','currency','units','price','fx','rate'];
+// Day zero reconciles premium to model. Charge entry once and exit once.
+export function attributionDays(entry,move,volShift,elapsed){
+ check(Number.isInteger(elapsed)&&elapsed>=0&&elapsed<=3650&&entry.draft.length<=8,'days');
+ const rows=[];
+ for(const [index,l] of entry.draft.entries()){
+  const base={...entry.settings,...l};
+  let prev=base;
+  for(let day=0;day<=elapsed;day++){
+   const f=elapsed?day/elapsed:1;
+   const next={...base,spot:base.spot*(1+move*f/100),vol:base.vol+volShift*f,days:base.days-day};
+   const start=european(prev),end=european(next);
+   check(start&&start.delta!=null&&end&&next.days>=0,'expiry / shock');
+   const step=attribution({draft:[{...prev,premium:day?start.price:base.premium}]},100*(next.spot/prev.spot-1),next.vol-prev.vol,day?1:0);
+   const charge=price=>Math.abs(base.qty)*(base.fee+base.slip*base.mult+price*base.mult*base.tax/100);
+   step.cost=(day?0:charge(base.premium))+(day===elapsed?charge(end.price):0);
+   step.net=step.opening+step.change-step.cost;
+   rows.push({day,leg:index+1,...step});prev=next;
+  }
+ }
+ return rows.sort((a,b)=>a.day-b.day||a.leg-b.leg);
+}
 export function exposures(text){
  const seen=new Map();
  return seriesCSV(text,riskFields,1000).map(({type,asset,currency,units,price,fx,rate},i)=>{

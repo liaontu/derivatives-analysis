@@ -176,18 +176,20 @@ export function lossMethods(values,c,seed=87){
 export function capitalStudy(values,cash,periods,seed=56,block=1){
  check(values);test(values.length>=10&&cash>0&&Number.isInteger(periods)&&periods>=1&&periods<=500,'capital');
  test(Number.isInteger(block)&&block>0&&block<=values.length,'block');
- const sample=rng(seed),ending=[];let hits=0;
+ const sample=rng(seed),ending=[],drawdowns=[];let hits=0;
  for(let b=0;b<3000;b++){
-  let account=cash,start;
+  let account=cash,start,peak=cash,dd=0;
   for(let j=0;j<periods;j++){
    if(j%block===0)start=Math.floor(sample()*values.length);
    account+=values[(start+j%block)%values.length];
+   peak=Math.max(peak,account);dd=Math.max(dd,100*(peak-account)/peak);
    if(account<=0){hits++;break}
   }
-  ending.push(account-cash);
+  ending.push(account-cash);drawdowns.push(dd);
  }
  ending.sort((a,b)=>a-b);
- return {block,paths:3000,se:100*Math.sqrt(hits/3000*(1-hits/3000)/3000),prob:hits/30,distribution:[.01,.05,.25,.5,.75,.95,.99].map(p=>[p*100,ending[Math.ceil(p*ending.length)-1]])};
+ drawdowns.sort((a,b)=>a-b);
+ return {block,paths:3000,p99DD:drawdowns[2969],worstDD:drawdowns.at(-1),se:100*Math.sqrt(hits/3000*(1-hits/3000)/3000),prob:hits/30,distribution:[.01,.05,.25,.5,.75,.95,.99].map(p=>[p*100,ending[Math.ceil(p*ending.length)-1]])};
 }
 export function density(rows,rate,T){
  const ds=rows.filter(r=>r.price>0&&r.k>0).sort((a,b)=>a.k-b.k);
@@ -221,24 +223,59 @@ export function termQuality(curves){
   return [prev.month,curr.month,valid.length,valid.filter(r=>r.gap<0).length];
  });
 }
+export function surfaceChecks(curves){
+ return curves.map((c,i)=>{
+  const prior=new Map((curves[i-1]?.line||[]).map(r=>[r.k,r.iv]));
+  const solved=c.line.filter(r=>finite(r.iv)&&r.iv>0),flagged=[];
+  for(const r of solved){
+   if(prior.get(r.k)>0&&prior.get(r.k)**2*curves[i-1].days>r.iv**2*c.days)flagged.push(r.k);
+  }
+  return {month:c.month,total:c.line.length,solved:solved.length,quoted:c.line.filter(r=>r.price>0).length,liquid:solved.filter(r=>r.price>0&&r.volume>0).length,flagged};
+ });
+}
+export function replayGaps(value){
+ const {version,month,tape,legs,x,result}=value??{},missing=[];
+ if(version!==2)missing.push('version 2');
+ if(!/^\d{6}$/.test(month))missing.push('month');
+ if(!Array.isArray(legs)||!legs.length||legs.length>8||legs.some(l=>!l?.cp||!(l.k>0)||!Number.isInteger(l.n)))missing.push('legs');
+ if(!Array.isArray(tape)||!tape.length||tape.length>5000||tape.some(d=>!dateOK(d?.date)||!Array.isArray(d.bars)||d.bars.length!==legs?.length))missing.push('tape / bars');
+ for(const k of 'from to expiry stop qty cash initial maint fee tax slip participation mult days hedge cost rate carry'.split(' '))if(x?.[k]==null)missing.push(k);
+ if(!Array.isArray(result?.ledger)||!Array.isArray(result?.path))missing.push('ledger / path');
+ return missing;
+}
 export function calibrate(chain,settings){
- const all=chain.filter(r=>finite(r.iv)&&r.iv>0&&finite(r.price)&&r.price>0&&r.k>0&&(!("days" in r)||r.days>0)).sort((a,b)=>Math.abs(a.k-settings.spot)-Math.abs(b.k-settings.spot)).slice(0,9);
- const sample=all.slice(0,Math.min(5,all.length-1)),hold=all.slice(sample.length);
- test(sample.length>=3,'IV coverage');
- const log=[];
- for(const rho of [-.8,-.3,.2])for(const xi of [.15,.45])for(const longVol of [.85,1.15].map(k=>k*settings.vol)){
-  const estimates=sample.map(r=>models({...settings,days:r.days??settings.days,strike:r.k,rho,xi,longVol,steps:24,paths:800,seed:93}).heston);
-  const rmse=Math.sqrt(avg(estimates.map((v,i)=>(v-sample[i].price)**2)));
-  const validation=Math.sqrt(avg(hold.map(r=>(models({...settings,days:r.days??settings.days,strike:r.k,rho,xi,longVol,steps:24,paths:800,seed:193}).heston-r.price)**2)));
-  test(finite(rmse)&&finite(validation),"calibration failed");
-  log.push({rho,xi,longVol,rmse,validation,validationN:hold.length,observations:sample.length});
+ const byStrike=chain.every(r=>r.days==null)&&Number.isInteger(settings.days)&&settings.days>0;
+ const all=chain.map(r=>byStrike?{...r,days:settings.days}:r).filter(r=>finite(r.iv)&&r.iv>0&&finite(r.price)&&r.price>0&&r.k>0&&Number.isInteger(r.days)&&r.days>0);
+ const tenors=[...new Set(all.map(r=>r.days))].sort((a,b)=>a-b),holdout=tenors.at(-1);
+ test(byStrike||tenors.length>=2,'至少兩個有效期限 / 2 tenors');
+ const near=d=>all.filter(r=>r.days===d).sort((a,b)=>Math.abs(a.k-settings.spot)-Math.abs(b.k-settings.spot)||a.k-b.k).slice(0,3);
+ const sorted=byStrike?all.sort((a,b)=>Math.abs(a.k-settings.spot)-Math.abs(b.k-settings.spot)||a.k-b.k).slice(0,9):[];
+ const train=byStrike?tenors:tenors.slice(0,-1).slice(-6);
+ const sample=byStrike?sorted.slice(0,Math.min(5,sorted.length-1)):train.flatMap(near);
+ const hold=byStrike?sorted.slice(sample.length):near(holdout);
+ test(hold.length,'缺驗證組 / holdout');
+ test(sample.length>=3,'訓練期可解點不足 / IV coverage');
+ const vol=sample[0].iv,log=[],errors=new Set();
+ for(const rho of [-.8,-.3,.2])for(const xi of [.15,.45])for(const longVol of [.85,1.15].map(k=>k*vol)){
+  const score=(rows,seed)=>Math.sqrt(avg(rows.map(r=>(models({...settings,vol,days:r.days,strike:r.k,rho,xi,longVol,steps:24,paths:800,seed}).heston-r.price)**2)));
+  try{
+   const rmse=score(sample,93);test(finite(rmse),'training RMSE');
+   let validation=null;
+   try{const error=score(hold,193);test(finite(error),'holdout RMSE');validation=error}catch(e){errors.add(e.message)}
+   log.push({rho,xi,longVol,rmse,validation,validationN:hold.length,observations:sample.length,train,holdout});
+  }catch(e){errors.add(e.message)}
  }
+ test(log.length,'無可用格點 / '+[...errors].join(', '));
+ for(const row of log)row.errors=[...errors];
  return log.sort((a,b)=>a.rmse-b.rmse);
 }
 
 // A fixed envelope may be reserved again only after the previous position closes.
 export function pooledCapital(runs,limit){
  test(finite(limit)&&limit>0&&runs.length>0,'capital');
+ for(const {result:r} of runs){
+  test(r.closed&&finite(r.net)&&r.path.length>0&&r.path.every((p,i)=>p.date&&(!i||p.date>r.path[i-1].date)),'open book / invalid marks');
+ }
  const days=[...new Set(runs.flatMap(v=>v.result.path.map(p=>p.date)))].sort();
  const rows=days.map(date=>{
   let reserved=0,margin=0,change=0,realized=0;
