@@ -98,9 +98,18 @@ export async function healthSummary(load,manifest,historyStatus,scope={}) {
     ['交易日曆',cal.status==='verified'?'已核實':cal.status==='retained'?'沿用核實版':'待核實','#sources',cal.status!=='verified']
   ];
   const targets = {branches:['warrant-branches','分點'],warrant_liquidity:['market-completion','報價'],market_history:['market-history','期權歷史']};
-  const paths = issues.map(([key])=>targets[key]&&link('#'+targets[key][0],targets[key][1])).filter(Boolean);
+  Object.assign(targets,{stock_institutional:['stock-institutional',en?'Institutional sources':'現股法人來源'],institutional_research:['stock-institutional',en?'Event study':'法人事件研究']});
+  const paths = issues.map(([key,r])=>link('#'+(targets[key]?.[0]||'sources'),(targets[key]?.[1]||key)+' · '+r.status));
+  const [inst,research,archive]=await Promise.all(['stock-institutional','stock-institutional-research','daily-reports/warrant-volume/index'].map(k=>load(k).catch(()=>null)));
+  const rows=[...(inst?.attemptSources||inst?.sources||[])].map(r=>{
+    const prior=inst.sources?.find(v=>v.market===r.market);
+    return [r.market,r.date,r.status,r.rows??r.error,r.retrievedAt||inst.checkedAt,prior?.date===r.date&&prior?.sha256&&r.sha256&&prior.sha256!==r.sha256?(en?'same day revision':'同日內容有變'):''].filter(Boolean).join(' · ');
+  });
+  const gap=(research?.missingVolumeDates||[]).map(day=>day+(archive?.dates?.includes(day)?(en?' (archived, pending recomputation)':'（已補檔，待研究重算）'):(en?' (missing volume)':'（成交量缺檔）')));
+  const trace=inst||research?'<details class="notice"><summary>'+esc([en?'Institutional data':'現股法人',inst?.status,inst?.date,inst?.coverage?.matchedStocks,research?.status].join(' · '))+'</summary><p>'+
+    esc(en?'Data date and count refer to the last complete snapshot. Latest source attempts below.':'資料日與家數採用最後完整快照。以下為最近來源檢查，個別成功仍須等兩市核對。')+'</p><ul>'+[...rows,...gap].map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul></details>':'';
   return '<div class="health-bar" aria-label="'+(en?'Data checks':'資料核對')+'">'+parts.map(([label,value,url,bad])=>'<a href="'+url+'" class="'+(bad?'attention':'')+'">'+label+' <b>'+esc(value)+'</b></a>').join('')+'</div>'+
-    summary+detail+steps+
+    summary+detail+steps+trace+
     (needsReview(modules.warrant_liquidity)?'<p class="notice warning">'+(en?'Scheduled check · ':'排程當時 · ')+esc(quotationMessage(modules.warrant_liquidity,en))+'</p>':'')+
     (issues.length?'<p class="muted">'+(en?'Source checks do not establish branch coverage or backtest eligibility.':'來源校驗僅核對資料檔，分點完整度與回測資格另行檢查。')+'</p>':'')+
     (paths.length ? '<div class="health-links">待查明細　'+paths.join('　')+'</div>' : '');

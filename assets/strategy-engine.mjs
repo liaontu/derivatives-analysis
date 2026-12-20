@@ -281,19 +281,21 @@ export function pooledCapital(runs,limit){
  const days=[...new Set(runs.flatMap(v=>v.result.path.map(p=>p.date)))].sort();
  const rows=days.map(date=>{
   let reserved=0,margin=0,change=0,realized=0,added=0,released=0;
-  const active=[];
+  const active=[],allocations=[];
   for(const v of runs){
    const path=v.result.path,first=path.find(r=>r.filled>0),last=path.at(-1);
    test(v.result.closed&&first&&finite(v.x.cash)&&v.x.cash>0,'open book');
    if(date<first.date)continue;
-   if(date>last.date){if(days[days.indexOf(date)-1]===last.date)released+=v.x.cash;realized+=v.result.net;change+=v.result.net;continue}
+   const label=(runs.indexOf(v)+1)+' · '+(v.name||v.allocation||'');
+   if(date>last.date){if(days[days.indexOf(date)-1]===last.date){released+=v.x.cash;allocations.push([label,0,0,v.x.cash,0,v.result.net])}realized+=v.result.net;change+=v.result.net;continue}
    const p=path.find(r=>r.date===date);
    test(p&&finite(p.eq)&&finite(p.margin),'missing pooled mark');
    if(date===first.date)added+=v.x.cash;
+   allocations.push([label,date===first.date?v.x.cash:0,v.x.cash,0,p.margin,p.eq-v.x.cash]);
    active.push(v.name||v.allocation||String(runs.indexOf(v)+1));reserved+=v.x.cash; margin+=p.margin; change+=p.eq-v.x.cash;
   }
   const equity=money2(limit+change),free=money2(Math.min(limit+realized-reserved,equity-margin));
-  return {date,equity,reserved,margin,free,added,released,active,shortfall:Math.max(0,-free)};
+  return {date,equity,reserved,margin,free,added,released,active,allocations,shortfall:Math.max(0,-free)};
  });
  return {rows,ok:rows.every(r=>r.free>=0)};
 }
@@ -436,4 +438,92 @@ export function grossBridge(lines){
   return [r.id,r.ccy,r.unit,change,point,point==null?null:change-point,r.fxChange+r.materialChange];
  });
  return {groups,gross,finance,offsets};
+}
+// Frozen cross-day benchmark. Average per-day RMSE, equal weighting per comparable date.
+export function modelDates(rows=[["2026-09-01","2026-09-02",10,0,null,null,"no midpoint"],["2026-09-08","2026-09-09",12,2,806.7713914811169,904.7276607156971,""],["2026-09-15","2026-09-16",11,0,null,null,"no midpoint"],["2026-09-22","2026-09-23",12,1,361.18059541267667,566.2074812202882,""],["2026-10-01","2026-10-02",12,3,641.7682184491845,825.931844469935,""],["2026-10-08","2026-10-12",12,3,1195.8735446895669,1352.2452421599062,""],["2026-10-16","2026-10-19",12,1,879.8827662214694,1034.4361905871228,""],["2026-10-27","2026-10-28",12,0,null,null,"no midpoint"],["2026-11-03","2026-11-04",0,0,null,null,"至少兩個有效期限 / 2 tenors"],["2026-11-10","2026-11-11",12,0,null,null,"no midpoint"],["2026-11-17","2026-11-18",12,0,null,null,"no midpoint"],["2026-11-24","2026-11-25",0,0,null,null,"訓練期可解點不足 / IV coverage"],["2026-12-01","2026-12-02",12,1,521.8203478263576,807.3095184404701,""],["2026-12-08","2026-12-09",12,0,null,null,"no midpoint"],["2026-12-15","2026-12-16",12,0,null,null,"no midpoint"]]){
+ const ok=rows.filter(r=>r[3]>0&&finite(r[4])&&finite(r[5])),mean=a=>a.length?avg(a.map(v=>v[4]-v[5])):null;
+ const delta=mean(ok);
+ return {delta,n:ok.length,rows:rows.map(r=>{
+  if(!ok.includes(r))return [...r,null,null,null];
+  const omit=mean(ok.filter(v=>v!==r));
+  return [...r,r[4]-r[5],omit,omit==null?null:Math.sign(omit)!==Math.sign(delta)?'flip':'stable'];
+ })};
+}
+export function isolateRuns(a,b){
+ const calc=(data,strategy,costs)=>{
+  const x={...strategy.x};
+  for(const k of ['tax','fee','slip','cost','feeMode','settleFee'])x[k]=costs.x[k];
+  const v=replay(data.tape,strategy.legs,x);
+  test(v.closed&&finite(v.net),'unclosed');
+  return v;
+ };
+ for(const r of [a,b]){
+  test(!replayGaps(r).length&&r.tape.every(day=>day.bars.every((bar,i)=>bar&&bar[0]===r.legs[i].k&&bar[1]===r.legs[i].cp)),'missing / mismatched bars');
+  test(JSON.stringify(calc(r,r,r))===JSON.stringify(r.result),'version mismatch');
+ }
+ test(a.month===b.month&&a.source===b.source&&a.tape.length===b.tape.length&&a.tape.every((r,i)=>r.date===b.tape[i].date)&&
+  a.legs.length===b.legs.length&&a.legs.every((l,i)=>l.k===b.legs[i].k&&l.cp===b.legs[i].cp),'incompatible contracts or dates');
+ const base=a.result.net,full=b.result.net,delta=money2(full-base);
+ const effects=[calc(a,b,a),calc(b,a,a),calc(a,a,b)].map(v=>money2(v.net-base));
+ return [base,full,...effects,money2(delta-sum(effects)),delta];
+}
+export function neighbours(rows){
+ const keys=['days','participation','fee','slip'],out=[];
+ for(const k of keys){
+  const groups=new Map();
+  for(const r of rows){const id=keys.filter(v=>v!==k).map(v=>r[v]).join('/');
+   if(!groups.has(id))groups.set(id,[]);groups.get(id).push(r)}
+  for(const g of groups.values()){
+   g.sort((a,b)=>a[k]-b[k]);
+   for(let i=1;i<g.length;i++){
+    const a=g[i-1],b=g[i],ok=a.status==='closed'&&b.status==='closed'&&finite(a.net)&&finite(b.net);
+    out.push([...keys.map(v=>a[v]),k,b[k],a.status,b.status,ok?a.net:null,ok?b.net:null,ok?money2(b.net-a.net):null,ok?(a.net*b.net<0?'flip':'same'):'excluded']);
+   }
+  }
+ }
+ return out.sort((a,b)=>Number(b.at(-1)==='flip')-Number(a.at(-1)==='flip')||Math.abs(b[10])-Math.abs(a[10]));
+}
+export function hedgeCosts(data,train,span,fixed,cost){
+ test([train,span].every(n=>Number.isInteger(n)&&n>=3)&&finite(fixed)&&finite(cost)&&cost>=0,'windows');
+ const n=train+Math.floor((data.length-train)/span)*span;
+ if(n<=train)return [];
+ const out=[];
+ for(const frequency of new Set([0,-1,1,5,span])){
+  let ratio=0,gross=0,turn=0,days=0;
+  const results=[];
+  for(let i=train;i<n;i++){
+   let next=ratio;
+   if(frequency===-1)next=fixed/100;
+   if(frequency>0&&(i-train)%frequency===0){
+    const fit=data.slice(i-train,i);next=hedgeRatio(fit.map(r=>r.cash),fit.map(r=>r.hedge));
+   }
+   if(!finite(next))break;
+   const volume=Math.abs(next-ratio)+(i===n-1?Math.abs(next):0);
+   turn+=volume;ratio=next;days++;
+   const pnl=data[i].cash+ratio*data[i].hedge;gross+=pnl;results.push([pnl,volume]);
+  }
+  for(const fee of new Set([0,cost,2*cost])){
+   const valid=days===n-train;
+   out.push([frequency===0?'none':frequency===-1?'fixed':frequency,data[train].date,data[n-1].date,days,fee,...(valid?[turn,gross,turn*fee,gross-turn*fee,Math.sqrt(avg(results.map(([p,v])=>(p-v*fee)**2)))]:[null,null,null,null,null])]);
+  }
+ }
+ return out;
+}
+export function exceptionDates(data,val,look=100){
+ const map=new Map(val.map(r=>[r[0],r]));let cluster='';
+ return data.map((r,i)=>{
+  const v=map.get(i);
+  if(!v?.[3])cluster='';else cluster||=r.date;
+  return [r.date,v?data[i-look]?.date:'',v?data[i-1]?.date:'',v?-v[1]:null,v?.[2]??null,!v?'warm-up':v[3]?'breach':'within',cluster];
+ });
+}
+export function grossFactors(lines,price=0,quantity=0,purchase=0){
+ test([price,quantity,purchase].every(x=>finite(x)&&x>=-100&&x<=1000),'price / quantity');
+ return lines.filter(l=>!['floating','fixed'].includes(l.type)).map(l=>{
+  const income=l.type==='income',v=l.initial,f=l.fxChange,raw=l.materialChange*v/(v+f||1);
+  const p=income?v*price/100:0,q=income?v*quantity/100:0,b=income?0:v*purchase/100;
+  const end=(v+f+l.materialChange)*(income?(1+price/100)*(1+quantity/100):1+purchase/100);
+  const cross=end-v-f-p-q-b-raw;
+  return [l.id,v,f,p,q,b,raw,cross,l.offset,-l.cost,end+l.offset-l.cost];
+ });
 }

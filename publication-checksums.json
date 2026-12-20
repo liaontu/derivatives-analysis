@@ -213,13 +213,13 @@
     },
     {
       "path": "assets/quant-desk.mjs",
-      "bytes": 36864,
-      "sha256": "4d2f25bcc2c00e8114649736bde887393f2a4e26d0ebd4e0637fb9bbb0339f24"
+      "bytes": 38279,
+      "sha256": "b2522acdb7aabfd42610998e0013f0c482b828a9e7f0fb721056e9b83e72936f"
     },
     {
       "path": "assets/quant.mjs",
-      "bytes": 16351,
-      "sha256": "9257ec4719f07de0062053d06b86a873a75fec82c98b37e2cd31ad91dc7c45a9"
+      "bytes": 16514,
+      "sha256": "a63f2e46616a33728153ca4414162d9cf92ae26c2ba7279a1581e95237bc96cb"
     },
     {
       "path": "assets/release.mjs",
@@ -303,13 +303,13 @@
     },
     {
       "path": "assets/strategy-engine.mjs",
-      "bytes": 24661,
-      "sha256": "bc88c3a9eccf7ca5f16fab1a162a2a5820af5f769edb518b2fc05f0143adf62a"
+      "bytes": 30292,
+      "sha256": "781d850599c1743fd6ef26a9ad9371922d0c07dbe0dd12c7a6e5d42ed726a64b"
     },
     {
       "path": "assets/strategy-suite.mjs",
-      "bytes": 62579,
-      "sha256": "98a324ea0bb7b983307f5de9e0dd5d1d44f51d02de5e9461b02eca8839539bde"
+      "bytes": 68850,
+      "sha256": "2a028ea5396621c7786d135e38171e2166ffcc713a8661eb9942e2bf7ba8f172"
     },
     {
       "path": "assets/studio-model.mjs",
@@ -383,8 +383,8 @@
     },
     {
       "path": "assets/workspace.mjs",
-      "bytes": 21681,
-      "sha256": "8178142882909f221db861413fa02d78c0931335ab0b0ea823936c7c186f60a1"
+      "bytes": 23186,
+      "sha256": "6a31525c7b5a0baa69b842bb800d65219b6483ff0cacbe35325b2ac1cc1a9382"
     },
     {
       "path": "automation/derivatives/backfill_volume_reports.py",
@@ -548,8 +548,8 @@
     },
     {
       "path": "automation/derivatives/stock_institutional.py",
-      "bytes": 14348,
-      "sha256": "d39be3b7786513f1b6dd05818404ebab4679d75a3439bd79fd58de7b8fdfc160"
+      "bytes": 16423,
+      "sha256": "d1eb0a7f91af6752a1c56d71255a9d6128dc1a3272105be00e249916e584a248"
     },
     {
       "path": "automation/derivatives/stock_options.py",

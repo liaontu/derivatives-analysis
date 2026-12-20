@@ -4,7 +4,7 @@ import {row,el,box,link,field,button,table,select,stat,num,pct,graph,csv,downloa
 import {controls,runner,sheet,plot} from './quant-desk.mjs';
 import {interval,expiryOf,hv,txSession} from './studio-model.mjs';
 import {dateOK,seriesCSV,dated,risk,exposures,tail} from './quant.mjs';
-import {dailySurface,compareRuns,sensitivity,stability,rollingHedge,exceptionMonths,discipline,grossBridge,replayGaps,surfaceChecks} from './strategy-engine.mjs';
+import {modelDates,isolateRuns,neighbours,hedgeCosts,exceptionDates,grossFactors,dailySurface,compareRuns,sensitivity,stability,rollingHedge,exceptionMonths,discipline,grossBridge,replayGaps,surfaceChecks} from './strategy-engine.mjs';
 import {pooledCapital,quotedRoll,marginPlan,legsFor,setupTape,replay,density,lossMethods,capitalStudy,hedgeRatio,optionLine,termQuality,calibrate,finite,sum} from './strategy-engine.mjs';
 const fmt=displayMoney,items=a=>a.map(k=>[k,k]),say=(p,s)=>p.append(el('p',s,{class:'rs-note'}));
 const plansKey='insight-runs-88';
@@ -88,6 +88,9 @@ async function complexes(p){
     say(broader,t('已結清／未成交／未平倉 ','Closed / empty / open ')+[closed,cases.filter(q=>q.status==='empty').length,cases.filter(q=>q.status==='open').length].join(' / '));
     say(broader,t('費用為每口單邊手續費，滑價為點數。成交率依累計進場組數除以目標，損益範圍僅計結清樣本。','One-way fee per contract. Slippage in points. Entry sets divided by target. P/L range uses closed runs only.'));
     plot(broader,['Field','Level','N','Closed','Empty','Open','Partial','Fill %','Low','Median','High','Range'],stability(cases).map(r=>[...r.slice(0,7),...r.slice(7).map(fmt)]),'stability');
+    const pairs=neighbours(cases);
+    say(broader,t('每次僅調一項至下一格。轉向／可比組數 ','One adjacent change. Sign flips / comparable ')+pairs.filter(v=>v.at(-1)==='flip').length+' / '+pairs.filter(v=>v.at(-1)!=='excluded').length);
+    plot(broader,['Days','Vol %','Fee','Slip','Change','To','A','B','Net A','Net B','Δ','Sign'],pairs,'neighbours');
     plot(broader,['Days','Vol %','Fee','Slip','Entry','Filled','Fill %','Fill','State','Net'],cases.map(v=>[v.days,v.participation,v.fee,v.slip,v.entry||'—',v.filled,fmt(v.rate),v.fill,v.status,v.net??'—']),'grid324');
    });
    const grid=box(o,t('參數敏感度','Sensitivity grid'),t('橫向為滑價倍數，縱向為持有天數。無完整平倉結果保留空白。','Slippage multiples across and holding periods down. Only closed results.'));
@@ -162,6 +165,7 @@ function performance(p){
     const v=pooledCapital(selected,pool.valueAsNumber);
     plot(out,['Date','Equity','Reserved','Margin','Free','Added','Released','Shortfall','Strategies'],v.rows.map(r=>[r.date,...[r.equity,r.reserved,r.margin,r.free,r.added,r.released,r.shortfall].map(fmt),r.active.join(' · ')]),'pool');
     say(out,t('釋放日為平倉後第一個可見日期，最後一日後的釋放不提前列入。','Released at the first observed date after close. No early reuse.'));
+    plot(out,['Date','Strategy','Added','Reserved','Released','Margin','P/L','Pool deficit'],v.rows.flatMap(r=>r.allocations.map(a=>[r.date,...a,r.shortfall])),'funding');
     if(!v.ok)return say(out,t('額度不足，停止合併。','Capital exceeded.'));
     stat(row(out),t('共用本金報酬','Shared return'),pct((v.rows.at(-1).equity/pool.valueAsNumber-1)*100));
    }catch{say(out,t('缺估值或額度無效，停止合併。','Invalid limit or missing mark.'))}
@@ -210,6 +214,11 @@ function performance(p){
 }
 
 async function volatility(p){
+ const bench=el('details');p.append(bench);
+ bench.append(el('summary',t('Heston 次日誤差與逐日剔除檢驗','Heston next-day errors and leave-one-out')));
+ const test=modelDates();
+ say(bench,t('固定歷史樣本，依可比日等權。缺中價及訓練不足不計。正數代表 Heston 誤差較大。有效日 ','Frozen benchmark, equal-day mean. Positive = higher Heston RMSE. Comparable dates ')+test.n+' / '+test.rows.length+' · Δ '+fmt(test.delta));
+ plot(bench,['Fit','Next','Train N','Matched','Heston','Fixed','Excluded','Δ','Mean Δ excl. day','Sign'],test.rows.map(v=>v.map(q=>finite(q)?fmt(q):q??'—')),'heston-dates');
  const [idx,ctx,options]=await Promise.all([load('option-history'),load('research-context'),load('options')]);
  const s=ctx.spot?.rows||{},a=box(p,t('歷史波動率微笑','Historical volatility smiles'),t('一般盤買權。取雙邊中價，排除價差超過中價一半的履約價。近價平由有效 IV 中選取。到期日可自行校正。','Regular-session calls. Two-sided mid, relative spread ≤ 50%. Nearest valid strike. Verify expiry.'));
  const m=select(row(a),t('月契約','Month'),items(samples(idx)),titleDate(idx.dates.at(-1))),panel=el('div');a.append(panel);let seq=0;
@@ -338,6 +347,8 @@ function budgets(p){
   const horizon=controls(roll,[['train',t('訓練日','Training days'),60,3,4000,1],['span',t('驗證日','Test days'),20,3,4000,1]]);
   runner(roll,slot=>{
    const {train,span}=horizon(),all=[];
+   say(slot,t('另按換手計費。相同測試期，每隔指定日數用前窗再估，含建倉與末日平倉。缺估值整組留白。','Turnover costs over common test dates including entry and close. Prior data only. Missing fit invalidates the row.'));
+   plot(slot,['Rebalance d','From','To','N','Unit cost','Turnover','Gross','Cost','Net','RMS'],hedgeCosts(data,train,span,x.ratio,x.cost).map(a=>a.map(q=>finite(q)?fmt(q):q??'—')),'hedge-turnover');
    for(const pair of new Set([train+'/'+span,'40/10','60/20','120/30'])){
     const [n,m]=pair.split('/').map(Number),folds=rollingHedge(data,n,m,x.ratio,x.cost);
     if(!folds.length)say(slot,pair+t(' · 無完整驗證窗',' · No complete fold'));
@@ -361,6 +372,8 @@ function budgets(p){
   let v=0;graph(o,arr.map(q=>v+=q),t('累計損益','Cumulative net'));
   const val=r.validation,sim=capitalStudy(arr,x.cash,x.periods,x.seed,x.block);
   const ex=riskExceptions(val);
+  const trail=el('details');o.append(trail);trail.append(el('summary',t('超限日與前 100 筆觀測','Breaches and preceding 100 rows')));
+  plot(trail,['Date','From','Through','Loss','VaR','Status','Cluster start'],exceptionDates(data,val).map(v=>v.map(q=>finite(q)?fmt(q):q??'—')),'breaches');
   plot(o,['Month','N','Warm-up','Breaches','%','New clusters','Longest','From prior','Sample'],exceptionMonths(data,val,c).map(r=>[...r.slice(0,4),fmt(r[4]),...r.slice(5)]),'monthly-var');
   say(o,t('連續超限跨月以 ↳ 表示，最長天數限當月。warm-up 為前 100 筆，thin 為預期尾端不足五筆。','↳ continues from prior month. Streaks count this month only. Thin if fewer than five expected tail observations.'));
   const more=el('details');o.append(more);more.append(el('summary',t('重抽樣敏感度','Resampling sensitivity')));
@@ -484,6 +497,31 @@ function joint(p){
   table(o,['CCY','Revenue','Costs','New revenue','New costs'],result.by.map(([k,...r])=>[k,...r.map(fmt)]));
   plot(o,['ID','Type','CCY','Unit','FX','Initial','Δ FX','Δ raw','Δ rate','Offset','Cost','Net','Days','Basis'],lines.map(r=>[r.id,r.type,r.ccy,r.unit,...[r.exchange,r.initial,r.fxChange,r.materialChange,r.interest,r.offset,r.cost,r.net].map(fmt),r.reprice,r.basis]),'stress');
   const bridge=grossBridge(lines);
+  const costs=el('details');o.append(costs);costs.append(el('summary',t('拆解售價、銷量與採購變化','Price, volume and purchasing bridge')));
+  say(costs,t('追加假設僅適用本表，維持原避險金額，融資另列。採購變動套用所有非融資成本。','Additional shocks in this table only. Fixed hedge amount. Purchasing applies to all operating costs.'));
+  const changes=controls(costs,[['price',t('售價 %','Price %'),0,-100,1000],['volume',t('銷量 %','Units %'),0,-100,1000],['buy',t('採購 %','Purchases %'),0,-100,1000]]);
+  runner(costs,slot=>{
+   const {price,volume,buy}=changes(),f=grossFactors(lines,price,volume,buy),totals=f[0]?.slice(1).map((_,i)=>sum(f.map(q=>q[i+1])));
+   if(!totals)return;
+   plot(slot,['ID','Base','FX','Price','Units','Purchases','Raw','Interaction','Offset','Fees','New'],[...f,['Σ',...totals]].map(([id,...r])=>[id,...r.map(fmt)]),'margin-bridge');
+   say(slot,'Σ Δ '+fmt(totals.at(-1)-totals[0])+' · '+t('融資淨變動 ','Financing ')+fmt(bridge.finance));
+  });
+  const sweep=el('details');o.append(sweep);sweep.append(el('summary',t('810 組聯合衝擊比較','810 joint shocks')));
+  say(sweep,t('基於本次輸入，保留個別原料覆寫、時間與波動假設。依絕對損益排序，非機率預測。','Absolute P/L ranking on current inputs. Raw overrides, time and IV held fixed. No probabilities.'));
+  button(sweep,t('計算情境與原因','Run scenarios'),()=>{
+   const matrix=[];let missing=0;
+   for(const fx of [-5,0,5])for(const raw of [-10,0,10])for(const bp of [-100,0,100])for(const hedge of [0,25,50,75,100])for(const fee of [0,5])for(const stock of [-10,0,10]){
+    const u={...x,fx,raw,bp,hedge,fee,stock};
+    try{
+     const z=flowStress(src,u),r=z.summary,asset=sum(stressAssets(assets.value,u,z.lines).map(v=>v.net));
+     matrix.push([fx,raw,bp,hedge,fee,stock,r.fxChange,r.materialChange,r.interest,r.offset,-r.cost,asset,r.net+asset]);
+    }catch{missing++}
+   }
+   sweep.querySelector('[data-grid]')?.remove();
+   const grid=el('div');grid.dataset.grid='1';sweep.append(grid);
+   say(grid,matrix.length+' / 810 · '+t('無效 ','Invalid ')+missing);
+   plot(grid,['FX %','Raw %','bp','Hedge %','Fee bp','Stock %','FX','Raw incl FX','Interest','Hedge','Cost','Assets','Total'],matrix.sort((a,b)=>Math.abs(b.at(-1))-Math.abs(a.at(-1))).map(r=>r.map(fmt)),'stress-810');
+  });
   say(o,t('毛利金額變動 ','Gross profit change ')+fmt(bridge.gross)+t(' · 融資淨影響 ',' · Financing ')+fmt(bridge.finance)+' = '+fmt(summary.net)+' '+x.base);
   table(o,['Type','Initial','FX','Raw','Interest','Offset','Cost','Net'],bridge.groups.map(([k,...r])=>[k,...r.map(fmt)]));
   if(bridge.offsets.length){
@@ -568,6 +606,15 @@ function runPreview(panel){
    if(n!==generation)return;
    docs.forEach((v,i)=>say(out,['A','B'][i]+' · '+(replayGaps(v).join(', ')||t('必要欄位齊備','Required fields present'))));
    const diffs=compareRuns(...docs);
+   const calc=el('div');out.append(calc);
+   button(out,t('逐項替換並重播','Replay isolated changes'),()=>{
+    calc.replaceChildren();
+    try{
+     const impact=isolateRuns(...docs);
+     say(calc,t('以 A 為基準，每次僅換一類。費用含滑價，交互影響為剩餘差額。','Relative to A, one change at a time. Costs include slippage. Interaction is the remainder.'));
+     table(calc,['A','B','Strategy','Quotes','Costs','Interaction','B − A'],[impact.map(fmt)]);
+    }catch(e){say(calc,t('停止重播。請核對原始結果、雙邊報價、結清狀態、契約與日期。','Replay stopped. Check results, quotes, closure, contracts and dates.')+' '+e.message)}
+   });
    if(!diffs.length)say(out,t('參數與報價沒有差異。','No differences in inputs or quotes.'));
    else plot(out,['Field','A','B'],diffs,'run-differences');
   }catch{if(n===generation)say(out,t('請選用 4 MB 內的有效 JSON。','Valid JSON ≤ 4 MB required.'))}
@@ -587,6 +634,22 @@ function showSurface(out,doc,history,month,end,s,rate,carry){
   }
   say(d,t('前後日變動為可解率百分點差。凸性依相鄰有效中價的斜率檢查。','Daily change in solved share (pp). Convexity uses adjacent valid midpoint slopes.'));
   plot(d,['Date','Month','C/P','N','Spread %','Solved','IV % valid','Δ pp','IV + Vol','Cross','Convex'],points,'surface-days');
+  const choose=select(row(d),t('異常日曆','Quality calendar'),[...new Set(points.map(v=>v[0]))].reverse().map(day=>{
+   const group=points.filter(v=>v[0]===day);
+   return [day,day+' · '+(group.some(r=>!r[5])?t('資料不足','Insufficient'):issues.filter(v=>v[1]===day).length+' flags')];
+  }));
+  const trace=el('div');d.append(trace);
+  const draw=()=>{
+   trace.replaceChildren();
+   const dates=Object.keys(doc.days).sort(),index=dates.indexOf(choose.value);
+   const view=issues.filter(r=>r[1]===choose.value).map(([m,day,cp,k,why,bid,ask,volume])=>{
+    const near=j=>{const bar=doc.days[dates[j]]?.find(v=>v[0]===k&&v[1]===cp);return bar?dates[j]+' · '+bar.slice(6,8).map(q=>q??'—').join('/'):'—'};
+    return [cp,k,why,bid??'—',ask??'—',volume??'—',['crossed','wide','missing'].includes(why)?'excluded':'mid',near(index-1),near(index+1)];
+   });
+   if(view.length)plot(trace,['C/P','K','Flag','Bid','Ask','Vol','Basis','Prior','Next (review)'],view,'surface-trace-'+choose.value);
+   else say(trace,t('沒有可列異常，請核對有效筆數。','No flags. Check sample size.'));
+  };
+  choose.onchange=draw;draw();
   plot(d,['Month','Date','C/P','K','Flag','Bid','Ask','Vol','Left K','Right K'],issues,'surface-issues');
  };
 }

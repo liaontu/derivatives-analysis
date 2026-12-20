@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import argparse
+import time
 import gzip
 import hashlib
 import json
@@ -129,6 +130,43 @@ def enrich(output, rows, day):
     return rows
 
 
+def fetch_market(fetcher, url, sleep=None):
+    """Only retry a transient upstream failure. Never retry a bad payload or access denial."""
+    for attempt in range(3):
+        try:
+            return fetcher(url)
+        except OSError as exc:
+            if attempt == 2 or (getattr(exc, 'code', None) is not None and
+                                 exc.code not in (408, 500, 502, 503, 504, 525)):
+                raise
+            (sleep or time.sleep)(2 ** attempt)
+
+
+def recover_market(output, prior, market, day, url):
+    """Only reuse the successful leg of a failed daily attempt, after verifying its dated archive."""
+    if prior.get('status') not in ('retained', 'unavailable'):
+        return None
+    attempts = prior.get('attemptSources') or []
+    if not any(s.get('date') == day and s.get('status') == 'unavailable' for s in attempts):
+        return None
+    for s in attempts:
+        if (s.get('market'), s.get('status'), s.get('date'), s.get('url')) != (market, 'ok', day, url):
+            continue
+        digest = s.get('sha256', '')
+        if not re.fullmatch('[0-9a-f]{64}', digest) or not s.get('retrievedAt'):
+            continue
+        relative = f'stock-institutional-sources/{day[:7]}/{market}-{day}-{digest}.json.gz'
+        if s.get('path') != relative:
+            continue
+        try:
+            raw = gzip.decompress((output / relative).read_bytes())
+            if hashlib.sha256(raw).hexdigest() == digest:
+                return json.loads(raw), s
+        except (OSError, EOFError, ValueError):
+            continue
+    return None
+
+
 def snapshot(output, day, directory, cache=None, fetcher=fetch_public, now=None, mode='daily'):
     now=now or datetime.now(timezone.utc).isoformat(timespec='seconds')
     if directory.get('status')!='ok':directory=verified_membership(output,now)
@@ -137,6 +175,8 @@ def snapshot(output, day, directory, cache=None, fetcher=fetch_public, now=None,
     old_path=output/'stock-institutional'/(day+'.json')
     old=read(old_path) if old_path.exists() else {}
     old_sources={s['market']:s for s in old.get('sources',[])}
+    pointer=output/'stock-institutional.json'
+    prior=read(pointer) if mode=='daily' and not cache and pointer.exists() else {}
     for market in ('TWSE','TPEX'):
         url=URLS[market].format(day=day.replace('-',''),slash=day.replace('-','%2F'))
         try:
@@ -144,7 +184,11 @@ def snapshot(output, day, directory, cache=None, fetcher=fetch_public, now=None,
             if cached and not cached.exists():
                 legacy=cache/('t86-' + day + '.json' if market=='TWSE' else 'tpex-inst-'+day+'.json')
                 if legacy.exists():cached=legacy
-            raw=read(cached) if cached and cached.exists() else fetcher(url)
+            recovered=recover_market(output,prior,market,day,url)
+            if recovered:
+                raw,old_sources[market]=recovered
+            else:
+                raw=read(cached) if cached and cached.exists() else (fetch_market(fetcher,url) if mode=='daily' else fetcher(url))
             rows=normalize(raw,market,day,members)
             encoded=json.dumps(raw,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()
             digest=hashlib.sha256(encoded).hexdigest()
@@ -161,6 +205,8 @@ def snapshot(output, day, directory, cache=None, fetcher=fetch_public, now=None,
             errors.append(market+': '+str(exc)[:180]);sources.append({'id':market,'market':market,'date':day,'url':url,'status':'unavailable','error':str(exc)[:180]})
             blocked=getattr(exc,'code',None) in (401,403,429)
             if blocked:break
+    if not errors and len({r['code'] for r in all_rows})!=len(all_rows):
+        errors.append('Same code returned from different markets')
     if errors:return {'date':day,'status':'unavailable','sources':sources,'error':'; '.join(errors),'blocked':blocked}
     report={'schemaVersion':2,'date':day,'status':'ok','unit':'股','sources':sources,'rows':all_rows,
             'firstRecordedAt':old.get('firstRecordedAt') or now,'acquisitionMode':old.get('acquisitionMode') or mode,

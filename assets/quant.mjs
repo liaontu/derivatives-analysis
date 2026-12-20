@@ -278,12 +278,14 @@ export function runBook(rows,o){
  return {...stats(pnl),checks,ledger,position,partial,missing,exits,balance,last};
 }
 export function walk(rows,params,train,test){
- check(Number.isInteger(train)&&Number.isInteger(test)&&train>=10&&test>=4,'window');
+ const gap=params.embargo??0;
+ check(Number.isInteger(gap)&&gap>=0&&gap<=365&&Number.isInteger(train)&&Number.isInteger(test)&&train>=10&&test>=4,'window');
  const eligible=rows.filter(r=>!params.cutoff||r.date<=params.cutoff);
  const thresholds=[...new Set([0,params.threshold/2,params.threshold,params.threshold*2])];
  const folds=[];
- for(let i=train;i+test<=eligible.length;i+=test){
-  const fit=eligible.slice(i-train,i);
+ check(eligible.every((r,i)=>!i||r.date>eligible[i-1].date),'overlap / dates');
+ for(let i=train+gap;i+test<=eligible.length;i+=test){
+  const fit=eligible.slice(i-train-gap,i-gap);
   const candidates=thresholds.map(threshold=>({threshold,...runBook(fit,{...params,threshold})})).filter(a=>a.exits&&!a.position).sort((a,b)=>b.profit-a.profit);
   const winner=candidates[0];
   const trial=winner?runBook(eligible.slice(i,i+test),{...params,threshold:winner.threshold}):null;

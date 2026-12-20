@@ -178,7 +178,7 @@ async function replay(p){
   cut.onchange=()=>{keys();expiry.value=official()?.date||expiryOf('',month.value).expiry};
   const clock=field(line,t('公告時間（台北）','Time Asia/Taipei'),'13:30',{type:'time'});
   const ev=field(line,t('財報或法說日期','Event date'),'',{type:'date'});
-  const params=controls(form,[['look',t('回看','Lookback'),2,1,60,1],['threshold',t('漲幅門檻 %','Trigger %'),5,0],['hold',t('持有日','Hold'),2,1,60,1],['qty',t('口數','Size'),2,1,10000,1],['participation',t('參與率 %','Participation %'),2,.001,100],['slip',t('滑價點','Slip'),1,0],['fee',t('單邊總費稅／口','Cost per side'),25,0],['mult',t('乘數','Unit'),50,.01],['cash',t('本金','Cash'),1000000,1],['train',t('訓練日','Train'),30,10,240,1],['test',t('測試日','Test'),10,4,90,1]]);
+  const params=controls(form,[['look',t('回看','Lookback'),2,1,60,1],['threshold',t('漲幅門檻 %','Trigger %'),5,0],['hold',t('持有日','Hold'),2,1,60,1],['qty',t('口數','Size'),2,1,10000,1],['participation',t('參與率 %','Participation %'),2,.001,100],['slip',t('滑價點','Slip'),1,0],['fee',t('單邊總費稅／口','Cost per side'),25,0],['mult',t('乘數','Unit'),50,.01],['cash',t('本金','Cash'),1000000,1],['train',t('訓練日','Train'),30,10,240,1],['test',t('測試日','Test'),10,4,90,1],['embargo',t('隔離日數','Gap sessions'),0,0,365,1]]);
   runner(form,o=>{
    const x={...params(),allowLast:mode.value==='last',cutoff:cut.value},k=+strike.value,cp=side.value;
    if(!dateOK(expiry.value)||!k)throw Error('expiry / strike');
@@ -219,6 +219,8 @@ async function replay(p){
     table(b,t(['滑價倍數','平倉','部分成交','未平倉','缺報日','已實現','最大回撤'],['Slip ×','Trades','Partial','Open','Gaps','Realized','Drawdown']),variants.map((s,i)=>[[0,.5,1,2][i],s.exits,s.partial,s.position,s.missing,s.exits?money(s.profit):'—',s.exits?money(s.maxLoss):'—']));
     b.append(el('p',t('每輪依訓練期已平倉淨利選 0、半倍、一倍或兩倍門檻。測試期獨立起算，未平倉或無交易不填寫績效。','Train on closed P/L across 0, 0.5, 1 and 2× thresholds. Independent test folds. Suppress open or empty results.')));
     const folds=walk(history,x,x.train,x.test);
+    b.append(el('p',t('各窗獨立起算，重疊或重複日期拒算，期末未平不延續。隔離日數 ','Independent folds. Duplicate dates rejected. Open positions excluded. Gap ')+x.embargo));
+    if(folds.length)plot(b,['Train end','Gap','Test start','Prior test overlaps','Closed','Unresolved'],folds.map((v,i)=>[v[1],x.embargo,v[2],i&&folds[i-1][3]>=v[2]?'yes':'no',v[6]??'—',v[7]??'—']),'walk-boundaries');
     if(!folds.length)b.append(el('p',t('期間不足，沒有完整的驗證窗。','No complete folds.')));
     else plot(b,['Train','End','Test','End','%','Fit','N','Open','Test P/L','Status'],folds.map(r=>[...r,r[4]==null?t('訓練無可用策略','No fit'):r[7]?t('未平','Open'):r[6]?t('已結清','Closed'):t('無成交','No trades')]),'walk');
     const details=el('div');b.append(details);
@@ -268,6 +270,19 @@ function versions(p){
     }
     return [...totals].map(([d,v])=>[['A','B'][i],d,v.net,v.explain,v.residual,v.net-v.explain-v.residual]);
    }).sort((a,b)=>Math.abs(b[4])-Math.abs(a[4]));
+   const ranked=checks.slice().sort((a,b)=>Math.abs(b[4])-Math.abs(a[4]));
+   const choose=select(row(detail),t('依組合殘差絕對值排序','Largest group residuals'),ranked.map(([k,d,,,v])=>[k+'/'+d,k+' · '+d+' · '+money(v)]));
+   const trace=el('div');detail.append(trace);
+   const show=()=>{
+    const [k,d]=choose.value.split('/'),i=k==='A'?0:1,q=selected[i];trace.replaceChildren();
+    const parts=legDays[i].filter(r=>r.day===+d);
+    table(trace,['Leg','Entry','Spot','IV','DTE','Fees','Residual','Net'],parts.map(r=>{
+     const z={...q.settings,...q.draft[r.leg-1]},f=x.elapsed?r.day/x.elapsed:1;
+     return [r.leg,z.premium,z.spot*(1+x.move*f/100),z.vol+x.iv*f,z.days-r.day,r.cost,r.residual,r.net].map(money);
+    }));
+    trace.append(el('p',q.name+' · '+q.at+' · '+t('為情境日序，價格及費用採儲存假設。','Scenario days, saved price and cost inputs.')));
+   };
+   choose.onchange=show;show();
    plot(detail,['Plan','Day','Repriced','Explained','Residual','Balance error'],checks.map(([s,d,...r])=>[s,d,...r.map(v=>num(v,7))]),'residual-ranking');
    plot(detail,['Plan','Day','Leg',...fields],legDays.flatMap((legs,i)=>legs.map(v=>[['A','B'][i],v.day,v.leg,...fields.map(k=>money(v[k]))])),'daily-attribution');
    table(o,['Version','Source','Spot','C/P','K','Qty','Days','IV'],selected.flatMap((q,i)=>q.draft.map(l=>[['A','B'][i],q.sourceDay,q.settings.spot,l.kind,l.strike,l.qty,l.days,l.vol])));
