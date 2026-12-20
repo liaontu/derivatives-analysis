@@ -133,8 +133,8 @@
     },
     {
       "path": "assets/execution.mjs",
-      "bytes": 12705,
-      "sha256": "1867c7946063cc0115008b3c35623b8a1429c9e59caae487068c98b5c73e3dda"
+      "bytes": 13012,
+      "sha256": "027c08dd56541a4185e83da852d9046fe4bcc921e10ddb92a62c569902698741"
     },
     {
       "path": "assets/focus.mjs",
@@ -303,18 +303,18 @@
     },
     {
       "path": "assets/strategy-engine.mjs",
-      "bytes": 14844,
-      "sha256": "492650ea5ced4e58b9d0f459ea3d26911e80a6cdb46e6d7c91829b57bfe26e4b"
+      "bytes": 15210,
+      "sha256": "989eacd9f43973a9336e91f442746f409aa98a9c948b075434c4f048a8c8e218"
     },
     {
       "path": "assets/strategy-suite.mjs",
-      "bytes": 47352,
-      "sha256": "43d743ed52550b7159fcb6dd8e55fd9ad07041da9f82af59e9a6fd924f32873d"
+      "bytes": 47784,
+      "sha256": "0f9a9f08e17462a516344880ed10197e01fc4ba6f61ff5dd2a654b539d69c874"
     },
     {
       "path": "assets/studio-model.mjs",
-      "bytes": 7026,
-      "sha256": "ec9f2bbf72475185b060d23207ad88fe312890452f36fee96f71f9f7af70b0b9"
+      "bytes": 7399,
+      "sha256": "e579d63c86d384a29f7773e79e6dbc1f2e2120e5f2b8e587894d019303f4d33a"
     },
     {
       "path": "assets/studio-ui.mjs",

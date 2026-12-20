@@ -126,9 +126,10 @@ export function reactionDay(days,day,clock=''){
  const local=clock?new Date(Date.parse(day+'T'+clock+':00+08:00')+28800000).toISOString().slice(11,16):null;
  return days.find(d=>d>day||d===day&&(!local||local<'13:30'))??null;
 }
+const csvDecimal=v=>/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(v)&&Number.isFinite(+v)&&Math.abs(+v)<1e13;
 export function flowStress(text,o){
  const goodDate=d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
- const number=v=>v!==''&&v!=null&&Number.isFinite(+v)&&Math.abs(+v)<1e13;
+ const number=csvDecimal;
  if(!goodDate(o.day)||!/^[A-Z]{3}$/.test(o.base)||![o.fx,o.raw,o.bp,o.fee,o.hedge].every(Number.isFinite)||o.fee<0||o.hedge<0||o.hedge>100||o.fx<=-100||o.raw<=-100)throw Error('scenario');
  const rows=text.trim().replace(/^\uFEFF/,'').split(/\r?\n/);
  if(rows.shift()!=='date,id,type,currency,amount,unit,fx,quote,shock,rate,reset,end,basis')throw Error('CSV header');
@@ -143,7 +144,7 @@ export function flowStress(text,o){
   const raw=type==='raw',debt=['fixed','floating'].includes(type),income=type==='income';
   check(raw||debt||income||type==='expense');
   const material=raw?(shock===''?o.raw:+shock):0;
-  check(!raw||Number.isFinite(material)&&material>-100);
+  check(!raw||(shock===''||number(shock))&&Number.isFinite(material)&&material>-100);
   const base=+amount*exchange*(income?1:-1),period=debt?(Date.parse(end)-Date.parse(d))/86400000:0;
   check(!debt||goodDate(end)&&period>=0&&number(rate)&&['360','365'].includes(basis)&&(type!=='floating'||goodDate(reset)));
   const reprice=type==='floating'?Math.max(0,Math.min(period,(Date.parse(end)-Date.parse(reset))/86400000)):0;
@@ -166,12 +167,13 @@ export function flowStress(text,o){
  return {lines,summary,by:by.map(([ccy,a])=>[ccy,...a]),margin:margin(...agg),stressedMargin:margin(...agg.slice(2))};
 }
 export function stressAssets(csv,x,flows){
+ if(![x.fx,x.stock,x.bp,x.vol].every(Number.isFinite)||x.fx<=-100||x.stock<=-100||!Number.isInteger(x.elapsed)||x.elapsed<0)throw Error('asset scenario');
  const rows=csv.trim().split(/\r?\n/),rates=new Map(flows.map(v=>[v.ccy,v.exchange])),ids=new Set(flows.map(v=>v.id));
  if(rows.shift()!=='date,id,ccy,fx,quote,kind,qty,spot,strike,days,vol,rate,carry'||rows.length>500)throw Error('asset header / 500');
  return rows.map((line,i)=>{
   const p=line.split(',').map(s=>s.trim()),[day,id,ccy,amount,q,kind]=p,[qty,spot,strike,days,vol,rate,carry]=p.slice(6).map(Number);
   const fx=q==='direct'?+amount:1/+amount;
-  if(p.length!==13||day!==x.day||!id||ids.has(id)||!/^[A-Z]{3}$/.test(ccy)||!['direct','inverse'].includes(q)||!(fx>0&&Number.isFinite(fx)&&Number.isFinite(+amount))||ccy===x.base&&fx!==1||rates.has(ccy)&&Math.abs(rates.get(ccy)-fx)>1e-7||!['stock','C','P'].includes(kind)||p.slice(6).some(n=>!n||!Number.isFinite(+n))||!qty||spot<=0||!Number.isInteger(days)||days<0||kind!=='stock'&&!(strike>0&&vol>0&&vol+x.vol>0))throw Error('部位 / Asset #'+(i+2)+' '+id);
+  if(p.length!==13||!csvDecimal(amount)||!p.slice(6).every(csvDecimal)||day!==x.day||!id||ids.has(id)||!/^[A-Z]{3}$/.test(ccy)||!['direct','inverse'].includes(q)||!(fx>0&&Number.isFinite(fx)&&Number.isFinite(+amount))||ccy===x.base&&fx!==1||rates.has(ccy)&&Math.abs(rates.get(ccy)-fx)>1e-7||!['stock','C','P'].includes(kind)||p.slice(6).some(n=>!n||!Number.isFinite(+n))||!qty||spot<=0||!Number.isInteger(days)||days<0||kind!=='stock'&&!(strike>0&&vol>0&&vol+x.vol>0))throw Error('部位 / Asset #'+(i+2)+' '+id);
   rates.set(ccy,fx);ids.add(id);
   const price=v=>{
    const s=spot*(1+v*x.stock/100);

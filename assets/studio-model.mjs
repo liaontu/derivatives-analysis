@@ -20,6 +20,13 @@ export function hv(values,period=20){
  const mean=changes.reduce((s,v)=>s+v,0)/period;
  return 100*Math.sqrt(252*changes.reduce((s,v)=>s+(v-mean)**2,0)/(period-1));
 }
+const scheduledClosures={2026:'0101 0212 0213 0216 0217 0218 0219 0220 0227 0403 0406 0501 0619 0925 0928 1009 1026 1225',2027:'0101 0202 0203 0204 0205 0208 0209 0210 0301 0405 0406 0430 0609 0915 0928 1011 1025 1224 1231'};
+export function txSession(date){
+ if(!/^\d{4}-\d\d-\d\d$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return false;
+ const holidays=scheduledClosures[date.slice(0,4)];
+ if(!holidays)return null;
+ return ![0,6].includes(new Date(date).getUTCDay())&&!holidays.split(' ').includes(date.slice(5,10).replace('-',''))&&!['2026-07-10','2026-10-23'].includes(date);
+}
 export function expiryOf(date,month,sessions){
  const match=sessions?.at(-1)?.rows.find(r=>r.month===month&&r.contract==='TXO'&&r.settlementDate>date);
  if(match)return {expiry:match.settlementDate,source:'paper'};
@@ -28,9 +35,8 @@ export function expiryOf(date,month,sessions){
  const d=new Date(Date.UTC(+month.slice(0,4),+month.slice(-2)-1,1));
  d.setUTCDate(15+(3-d.getUTCDay()+7)%7);
  // TWSE scheduled closures only. Reported settlements take precedence over this estimate.
- const holidays={2026:'0101 0212 0213 0216 0217 0218 0219 0220 0227 0403 0406 0501 0619 0925 0928 1009 1026 1225',2027:'0101 0202 0203 0204 0205 0208 0209 0210 0301 0405 0406 0430 0609 0915 0928 1011 1025 1224 1231'}[month.slice(0,4)]?.split(' ');
  const original=d.getUTCDate();
- while([0,6].includes(d.getUTCDay())||holidays?.includes(d.toISOString().slice(5,10).replace('-','')))d.setUTCDate(d.getUTCDate()+1);
+ while([0,6].includes(d.getUTCDay())||txSession(d.toISOString().slice(0,10))===false)d.setUTCDate(d.getUTCDate()+1);
  return {expiry:d.toISOString().slice(0,10),source:d.getUTCDate()===original?'estimate':'calendar'};
 }
 export function portfolioAt(legs,spot,move,shock,elapsed,hedge=0){

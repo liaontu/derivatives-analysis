@@ -2,7 +2,7 @@ import {stressAssets,rollStudy,reconcilePaper,reactionDay,displayMoney,positionD
 import {readJSON as load} from './release.mjs';
 import {row,el,box,link,field,button,table,select,stat,num,pct,graph,csv,download,read,save,tr as t} from './studio-ui.mjs';
 import {controls,runner,sheet,plot} from './quant-desk.mjs';
-import {interval,expiryOf,hv} from './studio-model.mjs';
+import {interval,expiryOf,hv,txSession} from './studio-model.mjs';
 import {dateOK,seriesCSV,dated,risk,exposures,tail} from './quant.mjs';
 import {pooledCapital,quotedRoll,marginPlan,legsFor,setupTape,replay,density,lossMethods,capitalStudy,hedgeRatio,optionLine,termQuality,calibrate,finite,sum} from './strategy-engine.mjs';
 const fmt=displayMoney,items=a=>a.map(k=>[k,k]),say=(p,s)=>p.append(el('p',s,{class:'rs-note'}));
@@ -332,12 +332,13 @@ async function liquidity(p){
   table(o,t(['發行商','日數','檔次','覆蓋 %','日中位價差均值','標準差'],['Issuer','Days','N','Coverage %','Mean median','SD']),result.map(([k,...v])=>[k,...v.map(fmt)]));
  });
  const f=box(p,t('臺指期換月情境','TX roll scenario'),t('以近月賣出、遠月買入的結算價差試算。價差代表換月價格差異，實際損益另受基差收斂影響。','Sell near, buy next at settlement. Roll differential only. Basis convergence may change P/L.'));
- const bidSheet=sheet(f,t('選填同時點換月報價，近月賣量採買方、遠月買量採賣方。價差不列獲利。','Optional synchronized quotes, sell near and buy far. Gap is not profit.'),'date,near,far,nearBid,nearAsk,nearQty,farBid,farAsk,farQty');
+ const bidSheet=sheet(f,t('選填同時點換月報價，近月賣量採買方、遠月買量採賣方。採 2026–27 日盤日曆及推估最後交易日，休市、已到期或日曆未知均不成交。價差不列獲利。','Optional synchronized quotes, sell near and buy far. Use 2026–27 day sessions and estimated last trading dates. Skip closed, expired and unknown dates. Gap is not profit.'),'date,near,far,nearBid,nearAsk,nearQty,farBid,farAsk,farQty');
  const settings=controls(f,[['qty',t('口數','Size'),1,1,1000,1],['mult',t('乘數','Multiplier'),200,1],['fee',t('每邊總成本','Cost per side'),60,0]]);
  runner(f,o=>{
   if(bidSheet.value.trim().includes('\n'))plot(o,['Date','Near','Far','Gap','Half spreads','Fees','Status'],quotedRoll(bidSheet.value,settings()),'quoted-roll');
   const x=settings(),rows=Object.entries(book.futures).sort(([a],[b])=>a.localeCompare(b)).map(([d,r])=>{
-   const [near,far]=r.filter(v=>v[1]>0&&/^\d{6}$/.test(v[0])).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+   if(txSession(d)===false)return [d,'—','—',null,'—','—','closed'];
+   const [near,far]=r.filter(v=>v[1]>0&&/^\d{6}$/.test(v[0])&&expiryOf('',String(v[0])).expiry>=d).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
    if(!far)return [d,near?.[0]??'—','—',null,'—','—','missing'];
    const spread=far[1]-near[1],oi=near[2]+far[2];
    return [d,near[0],far[0],spread,fmt(2*x.fee*x.qty),oi?pct(far[2]*100/oi):'—',fmt(spread*x.qty*x.mult)];
@@ -382,7 +383,8 @@ function joint(p){
   const x={...args(),...markets(),base:base.value,day:day.value};
   let src=area.value;if(flat.checked){Object.assign(x,{fx:0,raw:0,bp:0,fee:0,vol:0,stock:0,elapsed:0});src=src.split('\n').map((s,i)=>{let r=s.split(',');if(i&&r.length===13)r[8]='';return r.join(',')}).join('\n')}
   const result=flowStress(src,x),{lines,margin,stressedMargin,summary}=result;
-  const basis=area.value===demo?'示例演練 / Demo':'自訂情境 / Scenario';
+  const example=area.value===demo&&!assets.value.trim().includes('\n')&&!past.value.trim().includes('\n');
+  const basis=example?'示例演練 / Demo':'自訂情境 / Scenario';
   say(o,basis+' · '+x.day+' · '+x.base+t('。先換匯，再套用原料及利率變動。假設等比例抵銷衝擊，成本按避險名目收取。',' · FX first, then raw material and rates. Proportional offset less notional costs.'));
   const stats=row(o);stat(stats,t('原毛利率','Margin'),pct(margin));stat(stats,t('壓力毛利率','Stressed'),pct(stressedMargin));stat(stats,t('淨變動','Net change'),fmt(summary.net),x.base);
   const portfolio=stressAssets(assets.value,x,lines),delta=sum(portfolio.map(r=>r.net)),combined=summary.net+delta;
@@ -405,9 +407,9 @@ function joint(p){
   plot(o,['ID','Type','CCY','Unit','FX','Initial','Δ FX','Δ raw','Δ rate','Offset','Cost','Net','Days','Basis'],lines.map(r=>[r.id,r.type,r.ccy,r.unit,...[r.exchange,r.initial,r.fxChange,r.materialChange,r.interest,r.offset,r.cost,r.net].map(fmt),r.reprice,r.basis]),'stress');
   const small=lines.length<5||(portfolio.length>0&&portfolio.length<5)||result.by.some(([k])=>lines.filter(r=>r.ccy===k).length<5);
   const mask=field(row(o),t('匯出只保留情境設定，隱藏金額與筆數','Export assumptions only, suppress amounts and counts'),'',{type:'checkbox'});
-  mask.checked=small&&!area.value.startsWith(demo);
+  mask.checked=small&&!example;
   if(small)say(o,t('部分群組少於五筆，合計可能反推出個別部位。分享前請遮蔽。','Groups below five may reveal individual positions. Mask before sharing.'));
-  button(o,t('下載遮蔽報告','Anonymized report'),()=>download('report.json','application/json',JSON.stringify(mask.checked?{version:2,masked:true,assumptions:x}:{version:1,basis,assumptions:x,combined,assetChange:delta,historicalInput:scenarios,sourceCount:lines.length,overrides:src.split('\n').slice(1).filter(s=>s.split(',')[8]).length,summary,margin,stressedMargin,columns:['hedge','gross','offset','cost','net','margin'],grid},null,2)));
+  button(o,t('依上方設定匯出報告','Export with selected privacy settings'),()=>download('report.json','application/json',JSON.stringify(mask.checked?{version:2,masked:true,assumptions:x}:{version:1,basis,assumptions:x,combined,assetChange:delta,historicalInput:scenarios,sourceCount:lines.length,overrides:src.split('\n').slice(1).filter(s=>s.split(',')[8]).length,summary,margin,stressedMargin,columns:['hedge','gross','offset','cost','net','margin'],grid},null,2)));
  });
  const audit=box(p,t('每日模擬帳本核對','Paper reconciliation'),t('匯入每日模擬帳戶的指令 JSON，填寫固定帳本代號。在本機按可用行情重播，比對現金和持倉，保留最新快照，不改原帳戶。','Local reconstruction from journal commands. Use a stable ID. Original untouched.'));
  const accountKey=field(row(audit),t('帳本代號','Book ID'),'',{maxlength:36}),file=field(row(audit),'Journal JSON','',{type:'file',accept:'.json'});

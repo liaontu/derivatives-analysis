@@ -1,6 +1,6 @@
 import {execution,money2} from './execution.mjs';
 import {european} from './risk-lab.mjs';
-import {interval,implied,hv} from './studio-model.mjs';
+import {interval,implied,hv,expiryOf,txSession} from './studio-model.mjs';
 import {dateOK,tail,models} from './quant.mjs';
 export const sum=a=>a.reduce((b,v)=>b+v,0),finite=Number.isFinite;
 const avg=a=>a.length?sum(a)/a.length:null;
@@ -259,12 +259,16 @@ export function pooledCapital(runs,limit){
 export function quotedRoll(data,x){
  const header='date,near,far,nearBid,nearAsk,nearQty,farBid,farAsk,farQty';
  const [keys,...values]=data.trim().split(/\r?\n/);
- test(keys===header&&values.length>0&&values.length<=2000&&Number.isInteger(x.qty)&&x.qty>0&&x.mult>0&&x.fee>=0,'roll input');
+ test(keys===header&&values.length>0&&values.length<=2000&&Number.isInteger(x.qty)&&x.qty>0&&finite(x.mult)&&x.mult>0&&finite(x.fee)&&x.fee>=0,'roll input');
  let previous='';
  return values.map((line,i)=>{
   const [date,near,far,...raw]=line.split(',');
   test(dateOK(date)&&date>previous&&[near,far].every(m=>/^\d{4}(0[1-9]|1[0-2])$/.test(m))&&near<far&&date.slice(0,7).replace('-','')<=near&&raw.length===6,'row '+(i+2));
   previous=date;
+  const session=txSession(date);
+  if(!session)return [date,near,far,null,null,null,session===null?'calendar unknown':'closed'];
+  if(date>expiryOf('',near).expiry)return [date,near,far,null,null,null,'expired'];
+  if(!raw.every(v=>/^\d+(?:\.\d+)?$/.test(v.trim())))return [date,near,far,null,null,null,'unfilled'];
   const [bid,ask,n,b,a,f]=raw.map(Number);
   if(![bid,ask,b,a].every(v=>finite(v)&&v>0)||bid>ask||b>a||![n,f].every(v=>Number.isInteger(v)&&v>=x.qty))return [date,near,far,null,null,null,'unfilled'];
   return [date,near,far,a-bid,money2((ask-bid+a-b)*x.qty*x.mult/2),money2(2*x.fee*x.qty),'matched'];
