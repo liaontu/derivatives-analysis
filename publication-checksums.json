@@ -663,8 +663,8 @@
     },
     {
       "path": "automation/derivatives/warrant_liquidity.py",
-      "bytes": 15893,
-      "sha256": "374bd5d19e731231b76d5efae50e75bc62905d026fc4d6ad0deec89df0f1d7e8"
+      "bytes": 15914,
+      "sha256": "3b84af6cba90317aa83e7d164e25e5a7493a18ca4a3d48ec75e7bb8d49b1a764"
     },
     {
       "path": "automation/derivatives/warrant_relationship.py",

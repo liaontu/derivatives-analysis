@@ -56,7 +56,7 @@ def parse_csv(raw,day,issuer):
     for r in reader:
         code=r['權證代號'].strip()
         if not re.fullmatch(r'[0-9A-Z]{6}',code) or code in seen or None in r:raise ValueError('Bad quotation CSV identity/width')
-        seen.add(code);row={'date':day,'code':code,'name':r['權證名稱'].strip(),'issuer':r['發行人'].strip(),'issuerCode':issuer,
+        seen.add(code);row={'date':day,'code':code,'name':r['權證名稱'].strip().replace('&amp;','&'),'issuer':r['發行人'].strip(),'issuerCode':issuer,
             'moneyness':r.get('價內外程度'),'periodDays':30}
         for source,target in FIELDS.items():
             value=r[source].strip();row[target]=c.number(value)
