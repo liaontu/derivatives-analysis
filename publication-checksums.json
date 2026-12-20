@@ -78,8 +78,8 @@
     },
     {
       "path": "assets/comparison.mjs",
-      "bytes": 37610,
-      "sha256": "217116c21476fd2f8308a008d73979669c90a65ee5026df362c6db52d2be39c3"
+      "bytes": 39483,
+      "sha256": "79d8aa2217aee7fcd7a5ff63f04d36b2b104ab15eca918573905a0aa7be85375"
     },
     {
       "path": "assets/cross.en.vtt",
@@ -803,8 +803,8 @@
     },
     {
       "path": "scripts/build_insight_release.py",
-      "bytes": 30985,
-      "sha256": "7b993052f096009f20696461345b91d6807afbc6d61da2db65f76eac32023359"
+      "bytes": 32694,
+      "sha256": "fca459ec61c0a4093c3d20a6f87d253a8fd4147805b985770f238bbe23145675"
     },
     {
       "path": "scripts/check_insight.py",

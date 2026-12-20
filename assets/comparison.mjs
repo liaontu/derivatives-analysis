@@ -225,6 +225,35 @@ function draw({area,record,notify,count,active,markDirty}){
  area.append(lab);
  for(const [path,label] of [['warrants',t('查標的','Find warrants')],['options',t('期權部位','Options')],['sources',t('查驗資料','Verify data')]])nav.append(el('a',label,{href:'#'+path}));
  nav.append(el('a',t('來源封存索引','Source archive'),{href:'data/derivatives/source-archive.json',target:'_blank',rel:'noopener'}));
+ const archive=el('details'),archiveTitle=el('summary',t('歷史報價原檔與驗證碼','Historical quote files & checksums'));
+ archive.append(archiveTitle);area.append(archive);
+ archive.ontoggle=async()=>{
+  if(!archive.open||archive.dataset.loaded)return;
+  archive.dataset.loaded='yes';
+  try{
+   const {readJSON}=await import('./release.mjs');
+   const doc=await readJSON('source-archive');
+   if(!/^[a-f0-9]{40}$/.test(doc.commit)||doc.base!=='https://raw.githubusercontent.com/liaontu/derivatives-analysis/'+doc.commit+'/')throw Error('source');
+   const groups={};
+   for(const [path,r] of Object.entries(doc.files)){
+    if(!/^data\/derivatives\/warrant-liquidity\/raw\/[a-f0-9]{64}\.csv\.gz$/.test(path)||!dateOK(r.date)||!/^[A-Z0-9]{4}$/.test(r.issuer))continue;
+    (groups[r.date]??=[]).push({path,...r});
+   }
+   const dates=Object.keys(groups).sort().reverse();
+   archive.append(el('p',t('封存來源保留在原始版本，近三個資料夾仍由站內提供。點代碼取得壓縮 CSV，核對解壓後 SHA-256。','Historical CSVs remain in the source revision. Latest three folders stay on the site. Check SHA-256 after decompression.')));
+   if(!dates.length)return;
+   const list=el('div'),choice=el('select',null,{'aria-label':t('原檔日期','Archive date')});
+   for(const d of dates)choice.append(new Option(d,d));
+   archive.append(choice,list);
+   choice.onchange=()=>{
+    list.replaceChildren();
+    for(const r of groups[choice.value]){
+     const p=el('p'),a=el('a',r.issuer+' · '+String(r.rows??'—')+' CSV.gz',{href:doc.base+r.path,target:'_blank',rel:'noopener noreferrer'});
+     p.append(a,el('code',' '+r.csvSha256,{style:'overflow-wrap:anywhere'}));list.append(p);
+    }
+   };choice.onchange();
+  }catch{delete archive.dataset.loaded;archive.append(el('p',t('封存來源待核對。','Archive verification pending.')))}
+ };
  nav.append(el('a',t('網站容量紀錄','Site capacity'),{href:'capacity.json',target:'_blank',rel:'noopener'}));
  const form=line(area);
  const route=new URLSearchParams(location.hash.split('?')[1]).get('underlying');

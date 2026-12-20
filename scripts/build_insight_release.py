@@ -339,6 +339,34 @@ def evidence_only(path):
             or path.startswith(('research-inputs/', 'stock-institutional-sources/')) and path.endswith('.json.gz'))
 
 
+def quote_evidence(data):
+    """Move only verified ingestion CSV copies to the commit archive. Keep the latest three sessions on both hosts."""
+    root=data/'warrant-liquidity'
+    if not (root/'days').is_dir() or not (root.parent.parent.parent/'.git').exists():
+        return {}
+    folders=sorted(p for p in (root/'days').iterdir() if p.is_dir() and re.fullmatch(r'20\d\d-\d\d-\d\d',p.name))
+    if len(folders)<=3 or not (data/'warrant-liquidity.json').exists():
+        return {}
+    active=json.loads((data/'warrant-liquidity.json').read_bytes()).get('date')
+    if not active:return {}
+    files={}
+    for folder in folders[:-3]:
+        if folder.name>=active:continue
+        for pointer in sorted(folder.glob('????.json')):
+            if not re.fullmatch('[A-Z0-9]{4}',pointer.stem):continue
+            receipt=json.loads(pointer.read_bytes())
+            src=receipt.get('source',{})
+            sha=src.get('sha256','')
+            name=src.get('path','')
+            if (not re.fullmatch('[0-9a-f]{64}',sha) or name!='warrant-liquidity/raw/'+sha+'.csv.gz'
+                or src.get('issuer')!=pointer.stem or src.get('date')!=folder.name or receipt.get('date')!=folder.name):
+                continue
+            raw=(data/name).read_bytes()
+            if digest(gzip.decompress(raw))!=sha:raise ValueError('Invalid quotation evidence '+name)
+            files[name]=dict(date=folder.name,issuer=pointer.stem,csvSha256=sha,rows=receipt.get('rowCount'))
+    return files
+
+
 def evidence_index(source, entries):
     revision = None
     if (source/'.git').exists() and entries:
@@ -361,6 +389,7 @@ def build(source, target):
     count = validate_catalog(data)
     hashes = defaultdict(dict)
     evidence = {}
+    quotes = quote_evidence(data)
     report = dict(inputBytes=0, dataBytes=0, warrants=count, packedFiles=0, limitBytes=LIMIT)
     target.parent.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
@@ -379,11 +408,11 @@ def build(source, target):
                     continue
                 if not path.is_file() or any(part.startswith('.') for part in path.relative_to(source).parts):
                     continue
-                if path.is_relative_to(data) and evidence_only(path.relative_to(data).as_posix()):
+                if path.is_relative_to(data) and (path.relative_to(data).as_posix() in quotes or evidence_only(path.relative_to(data).as_posix())):
                     raw = path.read_bytes()
                     report['inputBytes'] += len(raw)
                     blob = hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
-                    evidence[path.relative_to(source).as_posix()] = dict(sha256=digest(raw), size=len(raw), blob=blob)
+                    evidence[path.relative_to(source).as_posix()] = dict(sha256=digest(raw), size=len(raw), blob=blob, **quotes.get(path.relative_to(data).as_posix(),{}))
                     continue
                 dest = out/path.relative_to(source)
                 dest.parent.mkdir(exist_ok=True, parents=True)
@@ -443,7 +472,7 @@ console.log(JSON.stringify(cases.map(v=>{const x={...base,...v};return {x,m:mode
         if len(cases)!=9 or not all(crosscheck(case) for case in cases):
             raise ValueError('pricing gate')
         critical = ['assets/execution.mjs','assets/hub.mjs','assets/strategy-engine.mjs','assets/strategy-suite.mjs','assets/model-audit.py.txt','assets/quant-desk.mjs','assets/quant.mjs','assets/replay.py.txt','assets/studio.css','assets/studio.mjs','assets/studio-ui.mjs','assets/studio-model.mjs','assets/desk.css','assets/signal-cost.mjs','assets/audit-desk.mjs','assets/us.mjs','assets/review.mjs','assets/review-model.mjs','assets/review.css','assets/i18n.mjs','assets/en-text.mjs','assets/en-copy.mjs','assets/en-catalog.mjs','assets/language.css',
-                    'assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs','assets/research-book.mjs',
+                    'assets/market-history.mjs','assets/daily-table.mjs','assets/pipeline-health.mjs','assets/app.mjs','assets/workspace.mjs','assets/workspace.css','assets/release.mjs','assets/research-book.mjs',
                     'assets/comparison.mjs','assets/study-kit.mjs',
                     'paper/index.html','paper/daily.mjs','paper/app.mjs','paper/reflection.mjs','paper/paper.css','paper/sw.js',
                     'paper/engine/accounting.js','paper/engine/combinations.js','paper/engine/ticket.js']
