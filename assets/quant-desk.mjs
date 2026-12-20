@@ -60,12 +60,27 @@ function pricing(p){
   ].map(([k,v,q,d])=>[k,num(v,6),q,num(d,6)]),'pricing');
   out.append(el('p',t('Black-76 採獨立期貨價。其餘模型採現貨。Heston 使用截斷歐拉離散，未自動校準，誤差帶只反映抽樣不確定性。','Black-76 uses the futures price. Heston uses full truncation Euler with uncalibrated inputs. Bands reflect sampling only.')+' MC steps '+m.steps));
   out.append(el('p',t('年率欄填 5 代表 5%，填 0.05 代表 0.05%。折現後現貨 ','Rates in percentage points. Prepaid spot ')+num(m.prepaid,6)+' · r='+x.rate/100+' · q='+(x.carry+x.borrow)/100+' · MC − BS '+num(m.mc-m.bs,6)));
-  table(out,['CRR N','American','N exercise','Δ vs yield'],m.levels.map(([n,v],i)=>[n,num(v,6),m.boundaries[i].points.length,num(v-m.boundaries[i].yieldApprox,6)]));
+  table(out,['CRR N','American','Δ vs finest','Δ vs previous','N exercise','Δ vs yield'],m.levels.map(([n,v],i)=>[n,num(v,6),num(v-m.american,6),i?num(v-m.levels[i-1][1],6):'—',m.boundaries[i].points.length,num(v-m.boundaries[i].yieldApprox,6)]));
+  out.append(el('small',t('與最細步數的價差只反映離散化敏感度。以下按期間四分位比較各步數最近的可履約節點，無邊界留白。','Grid differences are not analytic errors. Nearest exercise boundaries at quarter times, no interpolation.')));
+  table(out,['Step','25%','50%','75%'],m.boundaries.map(b=>[b.n,...[.25,.5,.75].map(f=>{
+   const p=b.points.find(([d])=>Math.abs(d-x.days*f)<=x.days/(2*b.n)+1e-10);
+   return p?num(p[1],4)+' @ '+num(p[0],2)+'d':'—';
+  })]));
   const diag=el('details');out.append(diag);diag.append(el('summary',t('提前履約邊界與抽樣收斂','Exercise frontier and convergence')));
   diag.append(el('p',t('股息以現值扣除，另以相同預付現價的連續收益率比較。各時間步只列嚴格優於續持的邊界節點，買權取最低、賣權取最高股價。零波動與到期時不列邊界。','Escrowed dividend vs equivalent continuous yield. Lowest call or highest put exercise node, excluding ties. No frontier at expiry or zero volatility.')));
   plot(diag,['N','Day','Boundary'],m.boundaries.flatMap(r=>r.points.map(([d,v])=>[r.n,num(d,3),num(v,6)])),'boundary');
   graph(diag,m.convergence.map(r=>r[1]-m.bs),t('累積路徑估值減解析值','Cumulative MC minus analytic'));
   plot(diag,['Paths','GBM','SE','Heston','SE'],m.convergence.map(([n,...a])=>[n,...a.map(v=>num(v,6))]),'convergence');
+  const multi=el('div');diag.append(multi);
+  runner(multi,panel=>{
+   const reports=[];
+   for(const seed of [x.seed,x.seed%4294967295+1,(x.seed+1)%4294967295+1]){
+    const start=performance.now(),q=models({...x,seed}),ms=performance.now()-start;
+    for(const [count,mc,se,h,hse] of q.convergence.filter((v,i)=>i===4||i===9))
+     reports.push([seed,count,num(mc,6),num(se,6),num(mc-q.bs,6),num(h,6),num(hse,6),count===x.paths?num(ms,2):'—']);
+   }
+   plot(panel,['Seed','Paths','GBM','SE','GBM − BS','Heston','SE','Full run ms'],reports,'seed-comparison');
+  },t('比較三組種子與路徑數','Compare three seeds'),false);
   if(!m.converged)out.append(el('strong',t('步數比較尚未收斂，請調高步數並重新檢查。','Tree not converged. Increase steps.')));
   const labels=['delta','gamma','vega','theta','rho'];table(out,labels,[labels.map(k=>num(m.greeks[k],7))]);
   button(out,t('保存參數與結果','Export run'),()=>download('pricing.json','application/json',JSON.stringify({version:1,x,m})));
@@ -207,8 +222,15 @@ async function replay(p){
     if(!folds.length)b.append(el('p',t('期間不足，沒有完整的驗證窗。','No complete folds.')));
     else plot(b,['Train','End','Test','End','%','Fit','N','Open','Test P/L','Status'],folds.map(r=>[...r,r[4]==null?t('訓練無可用策略','No fit'):r[7]?t('未平','Open'):r[6]?t('已結清','Closed'):t('無成交','No trades')]),'walk');
     const details=el('div');b.append(details);
-    const compare=[0,.5,1,2].flatMap(f=>walk(history,{...x,slip:f*x.slip},x.train,x.test).map(r=>[f,...r.slice(2,5),...r.slice(6)]));
-    if(compare.length)plot(b,['Slip ×','Test','End','Threshold','N','Open','P/L'],compare,'walk-cost');
+    const compare=[],windows=[];
+    for(const pair of new Set([x.train+'/'+x.test,'10/4','15/5','20/10','40/10']))for(const f of [0,.5,1,2]){
+     const [train,test]=pair.split('/').map(Number),folds=walk(history,{...x,slip:f*x.slip},train,test);
+     const profits=folds.filter(r=>Number.isFinite(r[8])).map(r=>r[8]);
+     windows.push([pair,f,folds.length,profits.length,profits.length?money(profits.reduce((a,b)=>a+b,0)/profits.length):'—',folds.length?'':'short window']);
+     for(const r of folds)compare.push([pair,f,...r,r[4]==null?'no fit':r[7]?'open':r[6]?'closed':'no fill']);
+    }
+    table(b,['Train/test','Slip ×','Folds','Closed','Mean P/L','Check'],windows);
+    if(compare.length)plot(b,['Window','Slip ×','Train','End','Test','End','Threshold','Fit','N','Open','P/L','Status'],compare,'walk-cost');
     const show=s=>{details.replaceChildren();plot(details,['Date','Side','Qty','Fill','Cash'],s.ledger.map(r=>[...r.slice(0,4),money(r[4])]),'fills');plot(details,['Date','Quality','Held'],s.checks,'rejections')};
     [0,.5,1,2].forEach((m,i)=>button(b,t('查看滑價 ','Inspect slip ')+m+'×',()=>show(variants[i])));show(variants[2]);
     button(b,t('匯出 Python 重現檔','Export Python input'),()=>download('replay.json','application/json',JSON.stringify({version:2,month:month.value,k,cp,x,history,ledger:variants[2].ledger})));
@@ -236,7 +258,18 @@ function versions(p){
    const detail=el('details');o.append(detail);detail.append(el('summary',t('每日各腿歸因與費用','Daily attribution per leg')));
    detail.append(el('p',t('情境依日線性移動價格及 IV，首日計入開倉價差和進場成本，末日計出場成本。逐日重估後，各因子分配可能有別於一次估計。','Illustrative linear spot and IV path. Entry costs on day zero and exit costs once. Daily revaluation redistributes factors.')));
    const fields=['opening','delta','gamma','theta','vega','residual','cost','net'];
-   plot(detail,['Plan','Day','Leg',...fields],selected.flatMap((q,i)=>attributionDays(q,x.move,x.iv,x.elapsed).map(v=>[['A','B'][i],v.day,v.leg,...fields.map(k=>money(v[k]))])),'daily-attribution');
+   const legDays=selected.map(q=>attributionDays(q,x.move,x.iv,x.elapsed));
+   const checks=legDays.flatMap((legs,i)=>{
+    const totals=new Map();
+    for(const leg of legs){
+     const v=totals.get(leg.day)||{net:0,residual:0,explain:0};
+     v.net+=leg.net;v.residual+=leg.residual;v.explain+=leg.opening+leg.delta+leg.gamma+leg.theta+leg.vega-leg.cost;
+     totals.set(leg.day,v);
+    }
+    return [...totals].map(([d,v])=>[['A','B'][i],d,v.net,v.explain,v.residual,v.net-v.explain-v.residual]);
+   }).sort((a,b)=>Math.abs(b[4])-Math.abs(a[4]));
+   plot(detail,['Plan','Day','Repriced','Explained','Residual','Balance error'],checks.map(([s,d,...r])=>[s,d,...r.map(v=>num(v,7))]),'residual-ranking');
+   plot(detail,['Plan','Day','Leg',...fields],legDays.flatMap((legs,i)=>legs.map(v=>[['A','B'][i],v.day,v.leg,...fields.map(k=>money(v[k]))])),'daily-attribution');
    table(o,['Version','Source','Spot','C/P','K','Qty','Days','IV'],selected.flatMap((q,i)=>q.draft.map(l=>[['A','B'][i],q.sourceDay,q.settings.spot,l.kind,l.strike,l.qty,l.days,l.vol])));
   });
  }

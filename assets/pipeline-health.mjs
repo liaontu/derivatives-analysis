@@ -10,6 +10,17 @@ export function storageTrend(storage){
  const diff=last.dataBytes-past.dataBytes,files=last.files-past.files;
  return ` ${esc(past.date)} → ${esc(last.date)} 七日淨變化 ${diff>0?'+':''}${(diff/1048576).toFixed(1)} MiB、${files>0?'+':''}${files} 檔。含封裝變更，不外推容量。超過 700 MiB 時保留歷史，優先核對每月壓縮封存與還原。`;
 }
+export function sourceGrowth(storage){
+ const daily=storage?.daily??[],change=storage?.growth;
+ if(!daily.length)return '';
+ const rows=daily.slice(-14).map((v,i,a)=>{
+  const previous=a[i-1];
+  return '<li>'+esc(v.date)+' · '+(v.dataBytes/1e6).toFixed(2)+' MB'+(previous?' · Δ '+((v.dataBytes-previous.dataBytes)/1e6).toFixed(2)+' MB / '+(v.files-previous.files)+' files':'')+'</li>';
+ }).join('');
+ const top=(change?.top??[]).slice(0,10).map(v=>'<li>'+esc(v.path)+' · +'+(v.delta/1e6).toFixed(3)+' MB</li>').join('');
+ return '<details><summary>來源容量與增長前十檔 / Source growth</summary><ul>'+rows+'</ul><p>Δ 為相鄰紀錄差額，非正式發布包。前十檔比較更新前 Git 版本。</p>'+
+ (top?'<p>'+esc(change.commit.slice(0,10))+'</p><ol>'+top+'</ol>':'<p>待取得更新前檔案基準或正增量。</p>')+'</details>';
+}
 export function receiptTime(value){
  if(typeof value!=='string'||!/^20\d\d-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/.test(value))return null;
  const day=value.slice(0,10),ms=Date.parse(value);
@@ -99,5 +110,5 @@ export async function freshnessPanel({load,table,tr}) {
   if(!Array.isArray(data?.groups)||!data.groups.length)return '<p class="notice warning">'+(english()?'Freshness data unavailable':'各來源資料日期未能核對')+'</p>';
   const labels={current:'日期已核對',awaiting:'等待來源／補查',failed:'來源檢查異常',unknown:'尚未確認'};
   const issue=data.groups.filter(r=>r.status!=='current');
-  return `<section class="panel"><h2>更新時間與資料新鮮度</h2><p>${esc(data.schedule)}</p><p class="${issue.length?'notice warning':'muted'}">台灣預期資料日 ${esc(data.expectedTaiwanDate||'日曆待核對')}；${issue.length?issue.length+' 類仍待核對／更新':'各類資料已按原頻率核對'}。檢查時間 ${esc(taipeiTime(data.checkedAt))}。</p><details><summary>各市場日期、原因與更新觀察</summary>${table(['資料','實際資料日範圍','狀態','說明'],data.groups.map(r=>tr([esc(r.label),esc(r.dataFrom===r.dataThrough?r.dataThrough||'尚無':r.dataFrom+'～'+r.dataThrough),esc(labels[r.status]||r.status),esc(r.reason)])))}<p>行情內容最後變更 ${esc(taipeiTime(data.contentUpdatedAt))}；檢查完成不等於新行情已發布。<a href="data/derivatives/update-health.json">下載近 60 日檢查觀察</a></p></details>${storage?`<p>來源資料目錄 ${(storage.dataBytes/1048576).toFixed(1)} MiB（未計發布壓縮及媒體）／${storage.dataFiles} 檔；研究輸入已保存 ${storage.researchSnapshots} 份。${storageTrend(storage)}<a href="data/derivatives/storage-health.json">容量與保留政策</a></p>`:''}<p><a href="#stock-institutional">現股法人與權證同日觀察 →</a></p></section>`;
+  return `<section class="panel"><h2>更新時間與資料新鮮度</h2><p>${esc(data.schedule)}</p><p class="${issue.length?'notice warning':'muted'}">台灣預期資料日 ${esc(data.expectedTaiwanDate||'日曆待核對')}；${issue.length?issue.length+' 類仍待核對／更新':'各類資料已按原頻率核對'}。檢查時間 ${esc(taipeiTime(data.checkedAt))}。</p><details><summary>各市場日期、原因與更新觀察</summary>${table(['資料','實際資料日範圍','狀態','說明'],data.groups.map(r=>tr([esc(r.label),esc(r.dataFrom===r.dataThrough?r.dataThrough||'尚無':r.dataFrom+'～'+r.dataThrough),esc(labels[r.status]||r.status),esc(r.reason)])))}<p>行情內容最後變更 ${esc(taipeiTime(data.contentUpdatedAt))}；檢查完成不等於新行情已發布。<a href="data/derivatives/update-health.json">下載近 60 日檢查觀察</a></p></details>${storage?`<p>來源資料目錄 ${(storage.dataBytes/1048576).toFixed(1)} MiB（未計發布壓縮及媒體）／${storage.dataFiles} 檔；研究輸入已保存 ${storage.researchSnapshots} 份。${storageTrend(storage)}<a href="data/derivatives/storage-health.json">容量與保留政策</a></p>${sourceGrowth(storage)}`:''}<p><a href="#stock-institutional">現股法人與權證同日觀察 →</a></p></section>`;
 }

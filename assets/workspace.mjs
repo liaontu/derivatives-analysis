@@ -76,6 +76,16 @@ export async function healthSummary(load,manifest,historyStatus,scope={}) {
    (en?'Catalogue IDs absent from the source. Actual cause unknown.':'名錄代碼未見於當日報價原檔。原因待查，不推定為零成交或下市。')+'</p><ul>'+
    evidence.rows.map(r=>'<li>'+esc([r.market,r.code,r.name,r.underlying,r.reason].join(' · '))+'</li>').join('')+'</ul></details>':'';
   const branch=modules.branches;
+  const rank=await load('warrant-branches').catch(()=>null);
+  const valid=(Array.isArray(rank?.items)?rank.items:[]).filter(r=>r.status==='ok'&&r.date&&r.date===r.quoteDate);
+  const ranked=valid.filter(r=>r.count>0).length,noTrade=valid.filter(r=>!r.count&&r.rankingState==='no_trade').length;
+  const receiptsPanel=[branches,liquidity].map((q,i)=>{
+   const stat=q?.coverage,notes=Object.entries(q?.modules||{}).map(([key,m])=>'<li>'+esc([key,m.status,m.dataDate||'—',m.reason||''].join(' · '))+'</li>').join('');
+   return '<p>'+(i?(en?'Quotes':'報價排程'):(en?'Branches':'分點排程'))+' · '+esc(stat?stat.verified+' / '+stat.total:'—')+'</p><ul>'+notes+'</ul>';
+  }).join('');
+  const steps='<details><summary>'+(en?'Schedule evidence vs observed ranks':'排程步驟與分點原檔對照')+'</summary>'+
+   (rank?'<p>'+esc((en?'Ranked / no trades / total tracked ':'有排行／無成交／追蹤名錄 ')+[ranked,noTrade,rank.items?.length??0].join(' / '))+
+    (en?'. Untracked securities excluded. Artifact checks do not change run status.':'。不涵蓋名錄外商品，事後核對不更改原排程結果。')+'</p>':'')+receiptsPanel+'</details>';
   const verified=!missing.includes('branches')&&!needsReview(branch)&&scope.branchStatus!=='partial'&&!scope.pendingCount;
   const span=scope.historyWindow??[scope.start,scope.end];
   const period=span.every(Boolean)?' · '+span.join(' – '):'';
@@ -90,7 +100,7 @@ export async function healthSummary(load,manifest,historyStatus,scope={}) {
   const targets = {branches:['warrant-branches','分點'],warrant_liquidity:['market-completion','報價'],market_history:['market-history','期權歷史']};
   const paths = issues.map(([key])=>targets[key]&&link('#'+targets[key][0],targets[key][1])).filter(Boolean);
   return '<div class="health-bar" aria-label="'+(en?'Data checks':'資料核對')+'">'+parts.map(([label,value,url,bad])=>'<a href="'+url+'" class="'+(bad?'attention':'')+'">'+label+' <b>'+esc(value)+'</b></a>').join('')+'</div>'+
-    summary+detail+
+    summary+detail+steps+
     (needsReview(modules.warrant_liquidity)?'<p class="notice warning">'+(en?'Scheduled check · ':'排程當時 · ')+esc(quotationMessage(modules.warrant_liquidity,en))+'</p>':'')+
     (issues.length?'<p class="muted">'+(en?'Source checks do not establish branch coverage or backtest eligibility.':'來源校驗僅核對資料檔，分點完整度與回測資格另行檢查。')+'</p>':'')+
     (paths.length ? '<div class="health-links">待查明細　'+paths.join('　')+'</div>' : '');

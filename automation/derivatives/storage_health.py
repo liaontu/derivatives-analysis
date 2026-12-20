@@ -4,6 +4,27 @@ from pathlib import Path
 import argparse,json,subprocess
 
 
+def growth(output, sizes):
+    """Inspect the pre-update tracked tree, without fetching or changing the work tree."""
+    def read(*args):
+        return subprocess.check_output(['git','-C',str(output),*args],stderr=subprocess.DEVNULL,timeout=30).decode('utf8')
+    try:
+        base=read('rev-parse','HEAD').strip()
+        listing=read('ls-tree','-rzl',base,'--','.')
+        previous={}
+        for line in listing.split(chr(0)):
+            if not line:continue
+            meta,name=line.split(chr(9),1)
+            if name!='storage-health.json' and meta.split()[1]=='blob':
+                previous[name]=int(meta.split()[3])
+        if not previous:return None
+        changes=sorted(((n-previous.get(path,0),path,n) for n,path in sizes if n>previous.get(path,0)),reverse=True)
+        return {'commit':base,'deltaBytes':sum(s for s,_ in sizes)-sum(previous.values()),
+                'top':[{'path':p,'delta':v,'bytes':n} for v,p,n in changes[:10]]}
+    except (OSError,ValueError,IndexError,subprocess.SubprocessError):
+        return None
+
+
 def measure(output):
     files=[p for p in output.rglob('*') if p.is_file() and p.name!='storage-health.json']
     sizes=sorted(((p.stat().st_size,p.relative_to(output).as_posix()) for p in files),reverse=True)
@@ -24,6 +45,8 @@ def measure(output):
                       '研究輸入依月份分組，以內容 SHA-256 命名、gzip 壓縮且不可覆寫；重放優先使用封存，不依賴 Git 留存。',
                       '既有研究樣本、帳戶及報告版本保留。此流程不進行 orphan、強制推送或刪除 Git 歷史。',
                       '網站資料與 Git 物件容量分開量測，700 MiB 提醒檢查；未啟用付費資料、付費儲存或大型 runner。']}
+    comparison=growth(output,sizes)
+    if comparison is not None:result['growth']=comparison
     path.write_text(json.dumps(result,ensure_ascii=False,separators=(',',':')),encoding='utf8')
     return result
 

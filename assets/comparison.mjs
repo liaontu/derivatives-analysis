@@ -156,6 +156,10 @@ export function capacityStatus(x,version){
  return {used:x.siteBytes/x.limitBytes,free:x.remainingBytes,buffer,peak,warning:buffer<=0,
   largest:entries.sort((a,b)=>b[1]-a[1]).slice(0,4)};
 }
+export function capacityScenario(stat,added){
+ if(!stat||!Number.isSafeInteger(added)||added<0)throw Error('size');
+ return {left:stat.free-added,buffer:stat.buffer-added,state:added>=stat.free?'limit':added>=stat.buffer?'warning':'ok'};
+}
 async function showCapacity(out,version){
  try{
   const res=await fetch('capacity.json',{cache:'no-cache'});
@@ -165,6 +169,15 @@ async function showCapacity(out,version){
   out.append(el('p',t('網站已用','Site usage')+' '+fmt(stat.used*100,2)+'% · '+t('剩餘','Free')+' '+mb(stat.free)+' · '+
    (stat.warning?t('已到容量警戒線','Capacity warning'):t('距預警','Before warning')+' '+mb(stat.buffer)),{class:stat.warning?'warn':'box','data-capacity':'ok'}));
   table(out,t('占用空間最多的四類檔案','Four largest categories'),[t('類別','Group'),t('容量','Size')],stat.largest.map(([key,value])=>[key,mb(value)]));
+  const line=el('label',t('模擬增加 MB ','Simulate MB added ')),add=el('input',null,{type:'number',min:0,step:'any',value:Math.ceil(stat.peak/1e6)}),note=el('p',null,{'aria-live':'polite'});
+  line.append(add);out.append(line,note);
+  add.oninput=()=>{
+   try{
+    if(!add.validity.valid)throw Error();
+    const v=capacityScenario(stat,Math.round(add.valueAsNumber*1e6));
+    note.textContent=({limit:t('達容量上限','Limit reached'),warning:t('達預警','Warning'),ok:t('低於警戒','Below warning')})[v.state]+' · '+t('距預警 ','Buffer ')+mb(v.buffer)+' · '+t('剩餘 ','Free ')+mb(v.left);
+   }catch{note.textContent=t('請輸入非負容量','Enter a non-negative amount')}
+  };add.oninput();
   if(stat.peak)out.append(el('small',t('近期按檔名日期分組的最大單日量','Largest recent group of files by date')+' '+mb(stat.peak)+' · '+t('無法用此數字推算用完日期。','This does not measure net growth.')));
  }catch{out.append(el('p',t('容量版本未能核對','Capacity version unconfirmed'),{'data-capacity':'unknown'}))}
 }
