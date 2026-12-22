@@ -108,6 +108,17 @@ export function quote(b,date,age=0){
  else if(mid!=null&&(last<bid||last>ask))issue.push('last outside');
  return {date,mid,issue,last:positive(volume)&&positive(last)?last:null,settlement:positive(settlement)?settlement:null,volume,oi};
 }
+export function explainIV(inputs,price,basis,issues=[]){
+ if(!positive(price)){
+  const reason=basis==='last'?'no-trade':basis==='settlement'?'no-settlement':
+   issues.includes('crossed')?'crossed':issues.includes('wide')?'wide':'missing-side';
+  return {reason};
+ }
+ const lower=european({...inputs,vol:.01})?.price;
+ const upper=european({...inputs,vol:500})?.price;
+ if(!finite(lower)||!finite(upper)||lower>upper)return {reason:'invalid-input'};
+ return {reason:price<=lower?'at-or-below-range':price>=upper?'at-or-above-range':'unresolved',lower,upper};
+}
 export function smile(series,date,expiry,spot,rate,carry,basis='mid'){
  const days=interval(date,expiry),points=[];
  if(!positive(spot)||!(days>0))return points;
@@ -115,8 +126,11 @@ export function smile(series,date,expiry,spot,rate,carry,basis='mid'){
   const [strike,kind]=b;
   if(!(strike>0)||!['P','C'].includes(kind))continue;
   const q=quote(b,date),price=q[basis];
-  const iv=implied({kind,strike,spot,days,rate,carry},price);
-  if(!iv)q.issue.push('IV');
+  const inputs={kind,strike,spot,days,rate,carry},iv=implied(inputs,price);
+  if(!iv){
+   q.issue.push('IV');
+   q.rejection=explainIV(inputs,price,basis,q.issue);
+  }
   points.push({date,strike,kind,price,iv,days,expiry,q});
  }
  for(const kind of ['C','P']){

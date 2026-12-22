@@ -143,10 +143,32 @@ async function volatility(p){
    return [month,calendar[i].value,valid.length+'/'+data.length,near?.strike,pct(near?.iv),pts.filter(q=>q.q.issue.length).length];
   });
   surface(o,curves);
+  const labels={
+   'missing-side':t('缺有效買價或賣價','Missing bid or ask'),crossed:t('買賣倒掛','Crossed quotes'),
+   wide:t('價差超過中價 50%','Spread over 50%'),'no-trade':t('缺有效成交量或成交價','No valid trade'),
+   'no-settlement':t('缺結算價','Missing settlement'),'invalid-input':t('輸入待查','Invalid inputs'),
+   'at-or-below-range':t('價格低於或等於模型下界','At or below model range'),
+   'at-or-above-range':t('價格高於或等於模型上界','At or above model range'),unresolved:t('其他未解','Unresolved')
+  };
+  const counts=new Map();
+  for(const {q} of all)if(q.rejection)counts.set(q.rejection.reason,(counts.get(q.rejection.reason)||0)+1);
+  if(counts.size){
+   o.append(el('p',t('未解原因','Unresolved')+' · '+[...counts].map(([k,n])=>labels[k]+' '+n).join(' / ')));
+   o.append(el('small',t('上下界是以現有參數及波動率 0.01% 與 500% 算出的價格。邊界值不反推 IV，未解資料維持空白。',
+    'Bounds use the selected inputs and volatilities of 0.01% and 500%. Endpoints are excluded. Missing IVs stay blank.')));
+  }
   const point=select(row(o),t('查詢曲面報價','Inspect a quote'),all.map((v,i)=>[String(i),v.month+' · '+v.kind+' '+v.strike+' · '+pct(v.iv)]));
-  const inspect=el('p');o.append(inspect);point.onchange=()=>{const v=all[+point.value];inspect.textContent=v?['TXO',book.date,v.month,v.expiry,basis.value,v.price??'—',v.q.issue.join(', ')].join(' · '):'—'};point.onchange();
+  const inspect=el('p',null,{'aria-live':'polite','data-iv-quote':''});o.append(inspect);
+  point.onchange=()=>{
+   const v=all[+point.value],issue=v?.q.rejection;
+   inspect.textContent=v?['TXO',book.date,v.month,v.kind,v.strike,v.expiry,basis.value,v.price??'—',
+    issue?labels[issue.reason]:pct(v.iv),v.q.issue.join(', ')].filter(x=>x!=='').join(' · '):'—';
+  };point.onchange();
   table(o,t(['期別','到期','可用','最近價平','IV','待核對'],['Month','Expiry','Valid','Near ATM','IV','Flagged']),summary);
-  plot(o,['Date','TXO','Side','Basis','Expiry','K','Bid / ask mid','Last','IV','Flags'],all.sort((a,b)=>Math.abs(a.strike-x.spot)-Math.abs(b.strike-x.spot)).map(q=>[book.date,q.month,q.kind,basis.value,q.expiry,q.strike,num(q.q.mid),num(q.q.last),pct(q.iv),q.q.issue.join(', ')]),'IV-surface');
+  // The quote picker uses positions in all. Sort a separate view for the export.
+  plot(o,['Date','TXO','Side','Basis','Expiry','K','Bid / ask mid','Last','IV','Flags','Input','IV exclusion','Price at 0.01%','Price at 500%'],
+   [...all].sort((a,b)=>Math.abs(a.strike-x.spot)-Math.abs(b.strike-x.spot)).map(q=>[book.date,q.month,q.kind,basis.value,q.expiry,q.strike,
+    num(q.q.mid),num(q.q.last),pct(q.iv),q.q.issue.join(', '),q.price??'',q.q.rejection?.reason??'',q.q.rejection?.lower??'',q.q.rejection?.upper??'']),'IV-surface');
  });
 }
 
