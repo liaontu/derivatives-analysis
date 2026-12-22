@@ -183,8 +183,19 @@ def check_path(report,x,tape,legs):
 
 def verify_complex(path):
     data=json.loads(Path(path).read_text(encoding='utf-8-sig'), parse_float=D, parse_int=D)
-    check(data['version']==2 and data.get('source') and data.get('tape'),'version or source')
+    check(data.get('version')==2,'Unsupported multi-leg version. 請在多腿回放重新匯出第 2 版資料，勿直接修改版本號。')
+    check(isinstance(data.get('source'),str) and data['source'].strip(),'Missing source. 缺少行情來源，請重新匯出原始回放。')
+    check(isinstance(data.get('tape'),list) and data['tape'],'Missing quote history. 缺少歷史報價，請重新匯出完整期間。')
     x,legs,report=data['x'],data['legs'],data['result']
+    check(isinstance(legs,list) and legs,'No legs. 回放需包含至少一個契約。')
+    for row in data['tape']:
+        check(isinstance(row,dict) and isinstance(row.get('date'),str),'Missing date. 報價缺少日期。')
+        bars=row.get('bars')
+        check(isinstance(bars,list) and len(bars)==len(legs),
+              row['date']+' missing quote slots. 當日報價欄數與契約腿數不同，請重新匯出完整回放。')
+        for i,bar in enumerate(bars,1):
+            check(bar is None or isinstance(bar,list) and len(bar)>=8,
+                  f"{row['date']} incomplete quote for leg {i}. 第 {i} 腿的報價欄位不完整。")
     tape={d['date']:d for d in data['tape']}
     check(len(tape)==len(data['tape']) and list(tape)==sorted(tape),'duplicate / unordered tape')
     check(x['hedge']>=0 and x['hedge']==int(x['hedge']),'hedge period')
