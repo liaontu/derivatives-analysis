@@ -1,6 +1,6 @@
 """Prospective, fixed-candidate paper experiments. Never sends broker orders."""
 from copy import deepcopy
-from datetime import date
+from datetime import date, datetime
 from hashlib import sha256
 import json
 import math
@@ -8,10 +8,12 @@ import math
 try:
     from .warrant_spreads import exclusion, positive
     from .trading_calendar import default_calendar, load_calendar
+    from .update_health import TAIPEI, expected_day
     from . import warrant_lab_legacy
 except ImportError:
     from warrant_spreads import exclusion, positive
     from trading_calendar import default_calendar, load_calendar
+    from update_health import TAIPEI, expected_day
     import warrant_lab_legacy
 
 STRATEGIES = [
@@ -353,21 +355,39 @@ def build_lab(old, warrants, feeds, focus, now, today, calendar=None):
               else deepcopy(old) if old else new_report(now, day_today))
     validate(report)
     report.pop('checkedAt', None)
+    report['waitReason'] = None
     report.update(status='waiting', error=None)
     sources = [{k: feeds.get(source, {}).get(k) for k in ('date', 'status')} | {'id': source} for source in SOURCES]
     report['sources'] = sources
     market_days = {s['date'] for s in sources}
     detail = '、'.join(f"{s['id']} {s['date'] or '缺日期'} ({s['status'] or '未確認'})" for s in sources)
     if any(s['status'] != 'ok' for s in sources) or len(market_days) != 1 or None in market_days:
+        report['waitReason'] = 'source-failure' if any(s['status'] != 'ok' for s in sources) else 'date-mismatch'
         report['message'] = '等待三個上市權證來源同日且成功，暫停模擬。' + detail
         return report
-    if day_today not in market_days:
-        last = sources[0]['date']
-        if last == report['lastMarketDate'] and last < day_today and not calendar.is_open(day_today):
-            report.update(status='ok', message='休市，前次行情已入帳，不重複成交。' + detail)
-        else:
-            report['message'] = '三來源同日，但尚無 ' + day_today + ' 當日行情，不追補模擬成交。' + detail
+    last = sources[0]['date']
+    stamp = datetime.fromisoformat(now)
+    local = stamp.astimezone(TAIPEI) if stamp.tzinfo else None
+    opened = calendar.is_open(today)
+    due = expected_day(calendar, stamp) if local and local.date() == today else None
+    if last > day_today:
+        report.update(waitReason='future', message='來源日期在未來，暫停模擬。' + detail)
         return report
+    if not opened:
+        report.update(waitReason='closed', message='休市，不新增模擬成交。' + detail)
+        if last == report['lastMarketDate'] and last == due:
+            report.update(status='ok', message='休市，前次行情已入帳，不重複成交。' + detail)
+        return report
+    if due and due < day_today and last >= due:
+        report.update(waitReason='preopen' if local.hour < 9 else 'prepublication',
+                      message=('盤前等待' if local.hour < 9 else '尚未到核對時間') +
+                              '，台北 16:30 再核對，暫停模擬。' + detail)
+        return report
+    if day_today not in market_days:
+        report['waitReason'] = 'overdue' if due and last < due else 'unconfirmed'
+        report['message'] = ('已過核對時間，應有 ' + due if due else '時點待核對') + '，不追補模擬成交。' + detail
+        return report
+    report.pop('waitReason', None)
     day = day_today
     if not calendar.is_open(day) or day < report['activationDate']:
         report['message'] = '休市或早於新版啟用日，不新增模擬成交。'

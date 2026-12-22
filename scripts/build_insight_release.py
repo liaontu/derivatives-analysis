@@ -14,12 +14,30 @@ import tempfile
 
 # Only analysis shards read by the site loader. Keep direct APIs, HTML, media,
 # external paper clients and existing .gz archives at their original paths.
-PACK = {'observed-terms', 'warrant-history', 'option-history', 'warrant-liquidity',
+PACK = {'derivative-reports', 'observed-terms', 'warrant-history', 'option-history', 'warrant-liquidity',
         'stock-institutional', 'stock-warrant-directory', 'market-completion',
         'market-supplement', 'warrants-by-underlying', 'warrant-branches',
         'stock-institutional-trends', 'option-settlement-study', 'warrant-spreads',
         'warrant-relationship', 'stock-option-watch'}
 LIMIT = 1_000_000_000
+
+
+def packed_report_links(data):
+    # Standalone HTML also links to the machine-readable edition. The main
+    # app restores the original JSON on download. Standalone pages have no JS.
+    folder = data / 'derivative-reports'
+    for path in folder.glob('*.html'):
+        filename = path.name.removesuffix('.html').removesuffix('.en') + '.json'
+        html = path.read_text(encoding='utf-8')
+        link = f'href="{filename}"'
+        if link not in html:
+            continue
+        if not (folder / (filename + '.gz')).is_file():
+            raise ValueError('Missing downloadable report ' + filename)
+        html = html.replace(link, f'download href="{filename}.gz"')
+        html = html.replace('>下載 JSON</a>', '>下載 JSON (.gz)</a>').replace(
+            '>Download JSON</a>', '>Download JSON (.gz)</a>')
+        path.write_bytes(html.encode('utf-8'))
 
 
 def share_views(out):
@@ -437,6 +455,8 @@ def build(source, target):
                         continue
                 shutil.copyfile(path, dest)
         subprocess.run(['node', str(source/'scripts/english_reports.mjs'), str(out/'data/derivatives')], check=True)
+        if 'derivative-reports' in PACK:
+            packed_report_links(out/'data/derivatives')
         for key, value in extra_views(data):
             raw = encode(value)
             (out/'data/derivatives'/(key+'.json')).write_bytes(raw)

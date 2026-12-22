@@ -131,11 +131,14 @@ def verify_site(out):
                 raise ValueError(f'Changed shard {key} · affected dataset {group}')
     for base in ('derivative-reports','warrant-series-reports'):
         for r in load(out/'data/derivatives'/(base+'.json'))['items']:
-            for suffix in ('.html','.en.html','.json'):
+            for suffix in ('.html','.en.html','.json.gz' if base in release['packed'] else '.json'):
                 if not (out/'data/derivatives'/base/(r['id']+suffix)).is_file():
                     raise ValueError('Invalid report link '+r['id']+suffix)
             for ext in ('.html','.en.html'):
                 filename=r['id']+ext
+                content = (out/'data/derivatives'/base/filename).read_text('utf-8')
+                if base in release['packed'] and f'href="{r["id"]}.json"' in content:
+                    raise ValueError('Broken JSON download in '+filename)
                 preview=(out/'share'/base/filename).read_text('utf-8')
                 if (f'data/derivatives/{base}/{filename}' not in preview or 'property="og:title"' not in preview
                         or 'property="og:image"' not in preview or 'report='+r['id'] not in preview):

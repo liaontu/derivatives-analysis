@@ -6,6 +6,10 @@ export function filterHistory(rows,contract,session){
 }
 const labels={date:'資料日',contract:'商品',name:'名稱',month:'到期別',sourceMonth:'來源到期別',session:'時段',cp:'權別',strike:'履約價',last:'成交收盤',price:'結算價',volume:'成交量',oi:'未平倉',bid:'買價',ask:'賣價',open:'開盤',high:'最高',low:'最低',changePct:'漲跌 %',investor:'法人',buy:'買進',sell:'賣出',net:'淨交易量',longOi:'多方未平倉',shortOi:'空方未平倉',netOi:'淨未平倉',traderType:'交易人類別',top5Buy:'前五大多方',top5Sell:'前五大空方',top10Buy:'前十大多方',top10Sell:'前十大空方',code:'期貨商代碼',expiry:'到期日',symbol:'契約代碼',putVolume:'賣權量',callVolume:'買權量',volumeRatio:'成交 P/C',putOi:'賣權未平倉',callOi:'買權未平倉',oiRatio:'未平倉 P/C'};
 export function coverageTable(index,{table,tr}){
+  index = {...index, coverage:index.coverage.map(row => !row.notYetDue?.length ? row : {
+    ...row, note:[row.note, '未到核對時間，暫不列缺件 '+row.notYetDue.join('、'),
+      row.expectedThrough && '應有至 '+row.expectedThrough].filter(Boolean).join(' · ')
+  })};
   return table(['資料','收錄／應有日期','缺日與範圍'],index.coverage.map(r=>tr([esc(r.label),`${r.expected==null?'未核':r.matchedDates?.length??Math.max(0,r.expected-r.missingDates.length)}／${r.expected??'日曆未驗證'}`,(r.gaps?.length?r.gaps.map(g=>esc(g.date+' · '+g.reason)).join('<br>'):esc(r.missingDates.join('、')||(r.expected==null?'應有日期尚未核實':'本期無缺日')))+`<small>${esc(r.note)}</small>${r.expectedDates?`<details><summary>日期核對 · 額外 ${r.extraDates?.length??0} 筆</summary>應有 ${esc(r.expectedDates.join('、'))}<br>命中 ${esc(r.matchedDates.join('、')||'無')}<br>額外 ${esc(r.extraDates.join('、')||'無')}</details>`:''}`])));
 }
 export function fcmAudit(audit,{table,tr}){

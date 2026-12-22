@@ -190,7 +190,15 @@ export function capitalStudy(values,cash,periods,seed=56,block=1,paths=3000){
  }
  ending.sort((a,b)=>a-b);
  drawdowns.sort((a,b)=>a-b);
- return {block,paths,p99DD:drawdowns[Math.ceil(.99*paths)-1],worstDD:drawdowns.at(-1),se:100*Math.sqrt(hits/paths*(1-hits/paths)/paths),prob:hits*100/paths,distribution:[.01,.05,.25,.5,.75,.95,.99].map(p=>[p*100,ending[Math.ceil(p*ending.length)-1]])};
+ return {block,paths,hits,zeroUpper95:hits===0?-100*Math.expm1(Math.log(.05)/paths):null,
+  p99DD:drawdowns[Math.ceil(.99*paths)-1],worstDD:drawdowns.at(-1),se:100*Math.sqrt(hits/paths*(1-hits/paths)/paths),prob:hits*100/paths,distribution:[.01,.05,.25,.5,.75,.95,.99].map(p=>[p*100,ending[Math.ceil(p*ending.length)-1]])};
+}
+export function resamplingGrid(values,{cash,periods,seed,block}){
+ const samples=[];
+ for(const paths of [1000,3000])for(const s of [seed,seed+1])for(const length of new Set([1,block,10])){
+  samples.push({seed:s,...capitalStudy(values,cash,periods,s,length,paths)});
+ }
+ return samples;
 }
 export function density(rows,rate,T){
  const ds=rows.filter(r=>r.price>0&&r.k>0).sort((a,b)=>a.k-b.k);
@@ -412,16 +420,18 @@ export function exceptionMonths(data,validation,c){
 }
 export function discipline(rows,unit){
  const periods=new Map();
+ let losses=0,previous='';
  for(const r of rows){
   const d=new Date(r.date+'T00:00:00Z');
-  test(dateOK(r.date),'date');
+  test(dateOK(r.date)&&r.date>=previous,'date');
+  previous=r.date;
   d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
   const key=unit==='week'?d.toISOString().slice(0,10):r.date.slice(0,7);
-  const v=periods.get(key)||{fees:0,net:0,loss:0,worst:0,turned:0,lines:[],deviations:0};
+  const v=periods.get(key)||{fees:0,net:0,worst:0,turned:0,lines:[],deviations:0};
   v.lines.push(r.line);v.fees+=Number(r.fees);v.net+=r.pnl-r.fees;
   if(r.pnl>=0&&r.pnl-r.fees<0)v.turned++;
   if(r.deviation)v.deviations++;
-  v.loss=r.pnl-r.fees<0?v.loss+1:0;v.worst=Math.max(v.loss,v.worst);periods.set(key,v);
+  losses=r.pnl-r.fees<0?losses+1:0;v.worst=Math.max(losses,v.worst);periods.set(key,v);
  }
  return [...periods].map(([date,r])=>[date,r.lines.length,r.fees,r.net,r.worst,r.turned,r.deviations,r.lines.join(', ')]);
 }

@@ -66,6 +66,8 @@ def check(read, revision):
         raise ValueError('No reports or history')
     for group in ('derivative-reports','warrant-series-reports'):
         row=load(group)['items'][0]
+        if load(group+'/'+row['id']).get('id') != row['id']:
+            raise ValueError('Report identity mismatch '+row['id'])
         for ext in ('.html','.en.html'):
             preview=read('share/'+group+'/'+row['id']+ext).decode('utf-8')
             if 'property="og:image"' not in preview or 'report='+row['id'] not in preview:

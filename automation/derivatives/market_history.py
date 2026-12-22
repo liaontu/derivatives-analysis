@@ -26,11 +26,13 @@ if __package__:
     from .us_sources import US_FEEDS, COT_DATASETS, cot_observation, options_document, normalize_us
     from .publication import save_text
     from .trading_calendar import load_calendar
+    from .update_health import us_due
 else:
     from collect import number, iso_date, cp, FEEDS, read_response
     from us_sources import US_FEEDS, COT_DATASETS, cot_observation, options_document, normalize_us
     from publication import save_text
     from trading_calendar import load_calendar
+    from update_health import us_due
 
 ROOT = 'market-history'
 VERSION = 'derivatives-history-v1'
@@ -228,7 +230,8 @@ def ingest_git(output, index, repo):
 
 class Client:
     def __init__(self, output): self.output=output; self.last=0
-    def get(self, url, fields=None, fresh_after=''):
+    def get(self, url, fields=None, fresh_after='', *, attempts=3):
+        if attempts not in (1,2,3): raise ValueError('Invalid number of attempts')
         key = hashlib.sha256(encode([url,fields])).hexdigest()
         pointer = self.output/ROOT/'requests'/(key+'.json')
         old = read(pointer)
@@ -244,7 +247,7 @@ class Client:
         # request on transient transport failures, never access refusals. A body
         # cut off part-way counts: a reset, a short chunked read, or a gzip
         # stream that ends early or arrives damaged.
-        for attempt in range(3):
+        for attempt in range(attempts):
             try:
                 deadline=time.monotonic()+120
                 with urlopen(req,timeout=40) as response:
@@ -254,7 +257,7 @@ class Client:
                 break
             except (OSError,HTTPException,EOFError,zlib.error) as exc:
                 code=getattr(exc,'code',None)
-                if attempt==2 or (code is not None and not 500<=code<600):raise
+                if attempt==attempts-1 or (code is not None and not 500<=code<600):raise
                 time.sleep(2*(attempt+1))
         metadata['path']=f"{ROOT}/sources/{metadata['sha256']}.raw.gz"
         write_gzip(self.output/metadata['path'],raw)
@@ -401,8 +404,17 @@ def sync_small_histories(output,index):
 
 def coverage(output,index,start,end):
     rows=[]
+    stamp = datetime.fromisoformat(index['checkedAt']) if index.get('checkedAt') else None
     for name,label in NAMES.items():
         expected=expected_days(output,name,start,end)
+        pending, due = [], None
+        if name.startswith('us-') and stamp is not None:
+            due = us_due(stamp, name in COT_DATASETS) if stamp.tzinfo else None
+            if not due:
+                expected = None
+            elif expected is not None:
+                pending = [d for d in expected if d > due]
+                expected = [d for d in expected if d <= due]
         available=sorted(d for d in index['feeds'].get(name,{}) if start<=d<=end)
         missing=[d for d in expected or [] if d not in available]
         through=read(output/(name+'.json'),{}).get('date') if missing else None
@@ -417,6 +429,8 @@ def coverage(output,index,start,end):
         rows.append({'id':name,'label':label,'dates':available,'expected':len(expected) if expected is not None else None,
                      'expectedDates':expected,'matchedDates':sorted(set(available)&set(expected)) if expected is not None else None,
                      'extraDates':sorted(set(available)-set(expected)) if expected is not None else None,
+                     'expectedThrough':due,'notYetDue':pending,
+                     'cadence':'cot' if name in COT_DATASETS else 'daily',
                      'verifiedThrough':through,'gaps':[{'date':d,'reason':gap_reason(d)} for d in missing],
                      'missingDates':missing,'status':'unverified-calendar' if expected is None else 'partial' if missing else 'complete',
                      'note':FCM_NOTE if name.endswith('fcm') else 'CFTC 自 2026-12-14 起按週一、週三部位及公告假期核對，部位日早於發布日' if name in COT_DATASETS else

@@ -5,7 +5,7 @@ import {controls,runner,sheet,plot} from './quant-desk.mjs';
 import {interval,expiryOf,hv,txSession} from './studio-model.mjs';
 import {dateOK,seriesCSV,dated,risk,exposures,tail} from './quant.mjs';
 import {modelDates,isolateRuns,neighbours,hedgeCosts,exceptionDates,grossFactors,dailySurface,compareRuns,sensitivity,stability,rollingHedge,exceptionMonths,discipline,grossBridge,replayGaps,surfaceChecks} from './strategy-engine.mjs';
-import {pooledCapital,quotedRoll,marginPlan,legsFor,setupTape,replay,density,lossMethods,capitalStudy,hedgeRatio,optionLine,termQuality,calibrate,finite,sum} from './strategy-engine.mjs';
+import {pooledCapital,quotedRoll,marginPlan,legsFor,setupTape,replay,density,lossMethods,capitalStudy,resamplingGrid,hedgeRatio,optionLine,termQuality,calibrate,finite,sum} from './strategy-engine.mjs';
 const fmt=displayMoney,items=a=>a.map(k=>[k,k]),say=(p,s)=>p.append(el('p',s,{class:'rs-note'}));
 const plansKey='insight-runs-88';
 const strategies=['vertical','straddle','strangle','condor','call','bear'];
@@ -203,7 +203,7 @@ function performance(p){
    dates.set(r.date,1+(dates.get(r.date)||0));assets.set(r.asset,Math.abs(+r.exposure)+(assets.get(r.asset)||0));
   }
   const grid=row(o);stat(grid,'P/L',fmt(net));stat(grid,t('勝率','Win %'),pct(win*100/list.length));stat(grid,t('最長連虧','Worst streak'),longest,longest>=x.losses?'⚠':'');stat(grid,t('超量日','Over limit'),[...dates.values()].filter(n=>n>x.count).length);
-  say(o,t('可在 id 後附加 deviation 欄，填偏離原因。週以星期一開始，連虧各期重算。','Optional deviation after id. Monday weeks. Loss streaks restart per period.'));
+  say(o,t('可在 id 後附加 deviation 欄，填偏離原因。每週自星期一開始。連虧按扣費後損益跨期累計，各期列出期間內達到的最長連虧。','Optional deviation after id. Weeks begin on Monday. Each period shows the longest after-fee losing streak reached, including prior periods.'));
   for(const unit of ['week','month'])plot(o,[unit,'N','Fees','Net','Losing streak','Negative after fees','Deviation','Lines'],discipline(list,unit).map(r=>[...r.slice(0,6),fields.includes('deviation')?r[6]:'—',r[7]]),'discipline-'+unit);
   const bucket=new Map();
   for(const r of list){const v=bucket.get(r.date)||[0,0];v[0]+=+r.fees;v[1]+=r.pnl-r.fees;bucket.set(r.date,v)}
@@ -378,11 +378,9 @@ function budgets(p){
   say(o,t('連續超限跨月以 ↳ 表示，最長天數限當月。warm-up 為前 100 筆，thin 為預期尾端不足五筆。','↳ continues from prior month. Streaks count this month only. Thin if fewer than five expected tail observations.'));
   const more=el('details');o.append(more);more.append(el('summary',t('重抽樣敏感度','Resampling sensitivity')));
   runner(more,slot=>{
-   const samples=[];
-   for(const n of [1000,3000])for(const seed of [x.seed,x.seed+1])for(const block of new Set([1,x.block,10])){
-    const q=capitalStudy(arr,x.cash,x.periods,seed,block);samples.push([block,n,seed,...[q.prob,q.se,q.p99DD,q.worstDD].map(fmt)]);
-   }
-   plot(slot,['Block','N','Seed','Ruin %','SE pp','P99 DD %','Worst DD %'],samples,'resample');
+   const samples=resamplingGrid(arr,x).map(q=>[q.block,q.paths,q.seed,q.hits,...[q.prob,q.se,q.p99DD,q.worstDD].map(fmt),q.zeroUpper95==null?'—':num(q.zeroUpper95,3)]);
+   plot(slot,['Block','N','Seed','Hits','Ruin %','SE pp','P99 DD %','Worst DD %',t('零次時 95% 上限 %','Zero-hit 95% upper %')],samples,'resample');
+   say(slot,t('若未觀察到耗盡，以模擬路徑相互獨立為前提，另列單側 95% 二項上限。未納入模型誤差。','With no hits, a one-sided 95% binomial upper bound assumes independent paths. Model error is excluded.'));
   },t('比較區塊、路徑及種子','Compare simulation settings'),false);
   const iid=x.block===1?sim:capitalStudy(arr,x.cash,x.periods,x.seed,1);
   table(o,['Block','Paths','Ruin %','SE pp','P99 DD %','Worst DD %'],[...new Set([iid,sim])].map(q=>[q.block,q.paths,...[q.prob,q.se,q.p99DD,q.worstDD].map(fmt)]));

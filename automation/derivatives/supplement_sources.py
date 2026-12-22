@@ -245,12 +245,16 @@ def run(output,start='2026-10-01',end=None,client=None,now=None):
     history=h.read(output/'market-history.json',{});end=end or history['end']
     client=client or h.Client(output)
     old=h.read(output/(ROOT+'.json'),{});documents=dict(old.get('documents',{}));sources=[];errors=[];blocked=False
-    def collect(key,url,parse,params=None,refresh=True):
+    deferred=[]
+    def collect(key,url,parse,params=None,refresh=True,recovery=False):
         nonlocal blocked
         evidence={};previous=documents.get(key,{})
+        downloading=False
         try:
             if blocked:raise ValueError('來源限制後停止本輪網路請求')
-            raw,evidence=client.get(url,params,now[:10] if refresh else '')
+            downloading=True
+            raw,evidence=client.get(url,params,now[:10] if refresh else '',**({'attempts':1} if recovery else {}))
+            downloading=False
             rows=parse(raw)
             client.accept(evidence)
             payload={'schemaVersion':1,'id':key,'rows':rows,'evidence':evidence}
@@ -264,8 +268,15 @@ def run(output,start='2026-10-01',end=None,client=None,now=None):
         except Exception as exc:
             blocked=getattr(exc,'code',None) in (401,403,429) or blocked
             failure={'id':key,'url':url,'parameters':params,'checkedAt':now,'error':str(exc)[:300],'evidence':evidence}
-            failure_path=ROOT+'/failures/'+key+'-'+now.replace(':','').replace('+','-')+'.json'
+            suffix='-retry' if recovery else ''
+            failure_path=ROOT+'/failures/'+key+'-'+now.replace(':','').replace('+','-')+suffix+'.json'
             h.save(output/failure_path,failure);errors.append(failure)
+            # After the ordinary transport attempts, allow just one later read
+            # of each independent, non-transactional TPEx reference table.
+            code=getattr(exc,'code',None)
+            transient=isinstance(exc,(TimeoutError,ConnectionError)) or code in (500,502,503,504,520,522,524,525)
+            if downloading and transient and not recovery and key in ('companies-TPEX','suspension-TPEX'):
+                deferred.append((key,url,parse,params,refresh,failure,failure_path))
             if previous:documents[key]={**previous,'status':'retained','error':failure['error']}
             sources.append({'id':key,'status':'retained' if previous else 'unavailable','url':url,'error':failure['error'],'evidence':failure_path})
             print(json.dumps({'source':key,'error':str(exc)}),flush=True)
@@ -306,7 +317,17 @@ def run(output,start='2026-10-01',end=None,client=None,now=None):
     for day in h.expected_days(output,'futures',base.isoformat(),end):
         url='https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?'+urlencode({'date':day.replace('-','/'),'response':'json'})
         collect('cash-TPEX-'+day,url,lambda raw,d=day:otc_prices(raw,d),refresh=False)
+    retries=[]
+    for key,url,parse,params,refresh,failure,path in deferred:
+        if blocked:break
+        # Keep the first failure as evidence, without counting two copies
+        # of the same source in the coverage denominator.
+        errors.remove(failure)
+        sources[:]=[s for s in sources if s['id']!=key]
+        collect(key,url,parse,params,refresh,recovery=True)
+        retries.append({'id':key,'firstFailure':path,'status':sources[-1]['status']})
     result={'schemaVersion':1,'version':VERSION,'start':start,'end':end,'checkedAt':now,'status':'partial' if errors else 'ok',
+        'retries':retries,
         'documents':documents,'sources':sources,'errors':errors,'error':'; '.join(e['id']+': '+e['error'] for e in errors) or None,
         'limitations':['原始回應與內容雜湊保留；歷史回補不表示當時已取得。','目前名錄不能證明歷史上不存在其他標的；調整契約依有效日期核對，不倒套最新條款。',
             '無成交價格、同步深度、私人帳戶部位及實際借券供給不在免費公開日報範圍。']}

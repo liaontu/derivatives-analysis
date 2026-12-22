@@ -98,6 +98,8 @@ def record(output, kind, outcomes, run_id, now=None):
         if outcome != 'success':
             status, reason = outcome, reason or 'Workflow step '+outcome+'; data is not confirmed refreshed'
         previous = old.get('modules', {}).get(key, {})
+        waiting = (key == 'lab' and outcome == 'success' and status == 'waiting'
+                   and data.get('waitReason') in ('preopen', 'prepublication'))
         good = outcome == 'success' and status == 'ok'
         last = valid_instant(previous.get('lastSuccessAt'))
         if not good and not reason:
@@ -126,7 +128,11 @@ def record(output, kind, outcomes, run_id, now=None):
             modules[key]['pendingIssuerCount']=len(attempt.get('pendingIssuers',[]))
             modules[key]['retainedDate']=data.get('date') if data.get('matched') else None
         prior = previous.get('incident') or {}
-        if not good:
+        if waiting:
+            modules[key]['waitReason'] = data['waitReason']
+            if prior:
+                modules[key]['incident'] = prior
+        elif not good:
             same = prior.get('state') == 'open'
             start = prior['firstAt'] if same else now
             count = prior.get('attempts', 1) + int(old.get('runId') != str(run_id)) if same else 1
@@ -148,14 +154,16 @@ def record(output, kind, outcomes, run_id, now=None):
             if not any(v.get('id')==notice['id'] for v in notices):
                 notices.append(notice)
                 transitions.append(notice)
-    failed = any(r['outcome'] != 'success' or r['status']!='ok' for r in modules.values())
+    pending = [k for k, row in modules.items() if row.get('waitReason')]
+    failed = any(r['outcome'] != 'success' or (r['status']!='ok' and k not in pending)
+                 for k,r in modules.items())
     # Step exit codes and usable output are independent. Optional outputs are visible too.
     review = [k for k, row in modules.items() if row['status'] != 'ok' or row['outcome'] != 'success']
     needed = {'market': 'collect', 'branches': 'branches', 'series-reports': 'series', 'liquidity': 'warrant_liquidity'}[kind]
-    payload = {'schemaVersion': 2, 'checkedAt': now, 'outcome': 'failure' if failed else 'success',
+    payload = {'schemaVersion': 2, 'checkedAt': now, 'outcome': 'failure' if failed else 'waiting' if pending else 'success',
                'execution': 'success' if all(s == 'success' for s in outcomes.values()) else 'failure',
                'coverage': {'required': needed, 'verified': len(modules)-len(review),
-                            'total': len(modules), 'unconfirmed': review,
+                            'total': len(modules), 'unconfirmed': review, 'waiting': pending,
                             'complete': needed in modules and not review},
                'runId': str(run_id), 'modules': modules, 'notices':notices[-120:]}
     if kind == 'series-reports' and old.get('publication'):

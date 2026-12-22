@@ -12,7 +12,9 @@ export function setTradingCalendar(data) {
     /^\d{4}$/.test(year) && object(entry?.closed) && object(entry.opened) && (!entry.exceptions || object(entry.exceptions)) &&
     [...Object.keys(entry.closed), ...Object.keys(entry.opened), ...Object.keys(entry.exceptions || {})].every(d => parsed(d) !== null && d.startsWith(year+'-')) &&
     !Object.keys(entry.opened).some(d => d in entry.closed || d in (entry.exceptions || {})));
+  const previous = active;
   active = valid ? data : null;
+  return previous;
 }
 export function taiwanTradingAge(source, today = taipeiDay(), calendar = active) {
   const start = parsed(source), end = parsed(today);
