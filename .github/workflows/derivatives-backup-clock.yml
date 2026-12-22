@@ -4,6 +4,8 @@ on:
     - cron: '47 5,15 * * *'
     # Taipei 16:30 / 18:30 / 20:30: bounded recovery after local close.
     - cron: '30 8,10,12 * * 1-5'
+    # Taipei 03:47 Tue-Sat. Only incomplete quotes for the previous close.
+    - cron: '47 19 * * 1-5'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -29,4 +31,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RECOVERY_DRY_RUN: ${{ inputs.dry_run || false }}
+          QUOTE_ONLY: ${{ github.event.schedule == '47 19 * * 1-5' }}
         run: python automation/derivatives/cloud_recovery.py
