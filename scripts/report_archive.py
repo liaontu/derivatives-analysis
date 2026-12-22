@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 from io import BytesIO
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
@@ -244,8 +245,18 @@ def stage(root):
             paths.append((DATA/name).as_posix())
     if paths:
         subprocess.run(["git", "add", "--", str(VAULT)], cwd=root, check=True)
-        subprocess.run(["git", "update-index", "--force-remove", "--stdin"], cwd=root,
-                       input="".join(p+"\n" for p in paths), text=True, check=True)
+        subprocess.run(["git", "update-index", "--force-remove", "-z", "--stdin"], cwd=root,
+                       input=b"".join(p.encode("utf-8")+b"\0" for p in paths), check=True)
+        # During rebase Git temporarily checks out the upstream revision,
+        # which can still track these names. Keep the already verified files
+        # outside data/ in this disposable checkout until the runner exits.
+        review = Path(tempfile.mkdtemp(prefix=".report-check-", dir=root))
+        for relative in paths:
+            source = root / relative
+            if (source.is_symlink() or source.resolve().parent != root.resolve() / DATA
+                    or digest(source.read_bytes()) != known[source.name]):
+                raise ValueError("Archived file changed before rebase")
+            source.rename(review / source.name)
     print(json.dumps(stats))
 
 

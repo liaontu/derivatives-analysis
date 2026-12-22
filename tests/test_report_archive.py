@@ -1,4 +1,5 @@
 import json
+import subprocess
 import pytest
 from scripts.report_archive import DATA, pack, restore, stage, obsolete
 
@@ -81,3 +82,49 @@ def test_pinned_editions_and_media(tmp_path):
 def test_safe_archive_paths():
     with pytest.raises(ValueError):
         obsolete({"latest":{},"items":[{"id":"../../secret","archiveState":"superseded"}]})
+
+
+def test_archive_rebases_over_concurrent_code_without_orphaning_reports(tmp_path, monkeypatch):
+    def git(*args):
+        return subprocess.check_output(["git", "-c", "user.name=Fixture", "-c",
+            "user.email=fixture@example.invalid", "-c", "core.autocrlf=false",
+            *args], cwd=tmp_path, stderr=subprocess.STDOUT).decode().strip()
+    git("init", "-b", "main")
+    folder = tmp_path / DATA
+    folder.mkdir(parents=True)
+    live = {"latest":{"daily":"old"},"items":[{"id":"old","archiveState":"current"}]}
+    folder.with_suffix(".json").write_text(json.dumps(live))
+    originals = {"old.json":b'{"id":"old"}',"old.html":b"earlier edition"}
+    for n, content in originals.items():
+        (folder/n).write_bytes(content)
+    git("add", "data")
+    git("commit", "-m", "earlier edition")
+    git("checkout", "-b", "collector")
+    live["latest"]["daily"] = "new"
+    live["items"][0]["archiveState"] = "superseded"
+    live["items"].append({"id":"new","archiveState":"current"})
+    folder.with_suffix(".json").write_text(json.dumps(live))
+    (folder/"new.json").write_bytes(b'{"id":"new"}')
+    (folder/"new.html").write_bytes(b"current")
+    git("add", "data")
+    for key, value in {"GITHUB_WORKSPACE":str(tmp_path), "GITHUB_ACTIONS":"true",
+                       "GITHUB_REPOSITORY":"liaontu/derivatives-analysis",
+                       "GITHUB_REF":"refs/heads/main"}.items():
+        monkeypatch.setenv(key,value)
+    stage(tmp_path)
+    git("commit", "-m", "publish new edition")
+    (folder/"unrelated.txt").write_bytes(b"preserve")
+    git("checkout", "main")
+    (tmp_path/"update.py").write_text("# simultaneous code deployment")
+    git("add", "update.py")
+    git("commit", "-m", "code deployment")
+    git("checkout", "collector")
+    git("rebase", "main")
+    assert (tmp_path/"update.py").is_file()
+    assert (folder/"unrelated.txt").read_bytes()==b"preserve"
+    assert (folder/"new.html").read_bytes()==b"current"
+    assert not git("ls-files", ".report-check-*")
+    assert restore(tmp_path,folder,tmp_path/"report-vault")==2
+    for n, content in originals.items():
+        assert (folder/n).read_bytes()==content
+        assert next(tmp_path.glob(".report-check-*/"+n)).read_bytes()==content
