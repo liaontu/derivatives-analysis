@@ -77,7 +77,7 @@ class QuotationDateMismatch(ValueError):
 def check_dates(page,day):
     pairs=re.findall(r"""\bid=["'](LastUpdate1|StarredLastUpdate1)["'][^>]*>\s*(\d{4}-\d{2}-\d{2})\s*<""",page)
     if len(pairs)!=2 or len(dict(pairs))!=2:
-        raise ValueError('Quotation update markers missing or duplicated')
+        raise QuotationServiceError('Quotation update markers missing or duplicated')
     stamps=dict(pairs)
     dates=[stamps[name] for name in ('LastUpdate1','StarredLastUpdate1')]
     if dates!=[day,day]:
@@ -89,9 +89,17 @@ class QuotationServiceError(ValueError):
 
 class Client:
     def __init__(self):
-        self.op=build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()));self.op.addheaders=[('User-Agent','DerivativeInsight public daily research')]
+        # Leave time in the 40 minute job to store verified issuer shards,
+        # publish the receipt and resume the remaining issuers on the next run.
+        self.deadline=time.monotonic()+31*60
         self.last=0
+        self.new_session()
+    def new_session(self):
+        self.op=build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()));self.op.addheaders=[('User-Agent','DerivativeInsight public daily research')]
+        self.needs_entry=True
     def request(self,url,body=None):
+        if time.monotonic()>=self.deadline:
+            raise ValueError('Quotation time budget reached, resume remaining issuers')
         time.sleep(max(0,1.2-(time.monotonic()-self.last)));self.last=time.monotonic()
         with self.op.open(url,urlencode(body).encode() if body is not None else None,timeout=120) as res:
             raw=res.read(12_000_001);final=res.url;ctype=res.headers.get('Content-Type','')
@@ -107,17 +115,26 @@ class Client:
         self.page=raw.decode('utf-8-sig');self.form=Form(self.page)
         values=[v for v in self.form.options['COMPANY'] if v.strip()]
         if not values or len(set(v.strip() for v in values))!=len(values) or any(not re.fullmatch(r'[0-9A-Z]{4}',v.strip()) for v in values):raise ValueError('Invalid issuer selection values')
+        self.needs_entry=False
         return values
     def query(self,value,day):
-        try:
-            return self.export(value,day)
-        except QuotationServiceError:
-            # A failed ASP.NET export may leave the form state unusable.
-            time.sleep(4)
-            self.__init__()
-            if value not in self.enter():
-                raise ValueError('Issuer list changed during export')
-            return self.export(value,day)
+        for attempt in range(2):
+            try:
+                if self.needs_entry:
+                    self.new_session()
+                    if value not in self.enter():
+                        raise ValueError('Issuer list changed during export')
+                return self.export(value,day)
+            except QuotationServiceError:
+                # A 200 error document can leave ASP.NET state unusable even
+                # for the next issuer. Require a fresh form and both dates.
+                self.needs_entry=True
+                if attempt:raise
+                time.sleep(4)
+            except OSError:
+                # The outer bounded transport retry owns the backoff.
+                self.needs_entry=True
+                raise
     def export(self,value,day):
         body=Form(self.page).values|{'BtnQuery':'搜尋','COMPANY':value,'Period':'30','PageSizeSelector':'50'}
         raw,url,_=self.request(URL+'Query.aspx',body);page=raw.decode('utf-8-sig')
