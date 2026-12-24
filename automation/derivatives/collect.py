@@ -13,6 +13,7 @@ import io
 import json
 import math
 import os
+import tempfile
 import re
 import time
 import urllib.request
@@ -357,9 +358,22 @@ def save(path, obj):
     if path.is_file() and path.read_bytes() == data:
         return removed
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
-    temp.write_bytes(data)
-    temp.replace(path)
+    # A reader or Windows file scanner can briefly hold the destination.
+    # Never overwrite a concurrent writer's staging file or truncate live data.
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + '.', suffix='.tmp', delete=False) as out:
+        temp = Path(out.name)
+    try:
+        temp.write_bytes(data)
+        for attempt in range(5):
+            try:
+                temp.replace(path)
+                break
+            except PermissionError as error:
+                if attempt == 4 or getattr(error, 'winerror', None) not in (5, 32, 33):
+                    raise
+                time.sleep(.05 * (2 ** attempt))
+    finally:
+        temp.unlink(missing_ok=True)
     WRITTEN.add(path)
     return True
 

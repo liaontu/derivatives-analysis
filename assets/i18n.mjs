@@ -6,6 +6,9 @@ const normalize = value => value==='en'?'en':/^zh(?:-Hant|-TW)?$/i.test(value||'
 let saved;
 try { saved = localStorage.getItem(key); } catch {}
 let language = normalize(query) || normalize(saved) || (/^zh/i.test(navigator.language)?'zh-Hant':'en');
+// Let independently rendered controls choose the right language before the
+// large English translation catalogue arrives.
+doc.lang=language;
 let translator;
 let working=false;
 const original=new WeakMap();

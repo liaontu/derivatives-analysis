@@ -1,3 +1,4 @@
+import {mountGuide,marketState} from './guide.mjs';
 // Public research tools. Keep private selections and practice ledgers on this device.
 import {attachHub,xmlBook} from './hub.mjs';
 export const tr=(zh,en)=>document.documentElement.lang.startsWith('en')?en:zh;
@@ -147,10 +148,11 @@ export function mount(site,anchor,title,views){
  const extra=views.pop();
  attachHub({site,bar,top,views,open,dialog,el,button,row,box,field,select,table,download,read,save,tr,day,activity,metrics});
  views.push(extra);
- const how=el('details');how.append(el('summary',tr('初次使用 · 依任務開始','Quick start')));
- how.append(el('p',tr('使用盤後資料。先看範例，再調整金額與成本，檢查未成交原因。所有結果皆為模擬。','End-of-day examples only. Change costs and size and inspect rejected orders.')));
- const tasks=row(how);for(const i of [1,11,17])if(views[i])button(tasks,views[i][0],()=>open(i));
- bar.after(how);
+ mountGuide({flow:false,open,t:tr,load:async()=>{
+  const {readJSON}=await import('./release.mjs');
+  const [health,...jobs]=await Promise.all(['update-health','check-market','check-branches','check-liquidity'].map(key=>readJSON(key).catch(()=>null)));
+  return marketState(health,jobs);
+ }});
  for(const [i,[name]] of views.entries()){
   button(nav,name,()=>open(i));
   if(i<4||i===6||i===11)button(bar,name,()=>open(i));
