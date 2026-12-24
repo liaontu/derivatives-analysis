@@ -660,5 +660,6 @@ function readingGuide(host,site,locale,anchor){
   };
   a.prepend(shortcutIcon(id));tools.append(a);
  }
- copy.append(title,status);row.append(copy,tools);box.append(row,option);anchor.after(box);
+ copy.append(title,status);row.append(copy,tools);box.append(row,option);
+ (host.querySelector('[data-reader-guide]')||anchor).after(box);
 }

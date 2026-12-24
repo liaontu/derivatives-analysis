@@ -13,16 +13,18 @@ export function dailyState(m,v){
   revised:Number.isSafeInteger(m.endpoints?.['reports/latest']?.coverage?.revised)?m.endpoints['reports/latest'].coverage.revised:null,
   limited:!sample||sample[0]<sample[1]||markets[0]!==day||markets[1]!==day||v?.report?.status==='partial'};
 }
-export function marketState(health,jobs){
+export function marketState(health,jobs,quotes){
  const groups=(Array.isArray(health?.groups)?health.groups:[]).filter(x=>x?.id);
  const markets=['tw-derivatives','tw-warrants','us-daily'].map(id=>groups.find(g=>g.id===id));
  const checks=[0,1,2].map(i=>{
   const job=jobs[i],c=job?.coverage,ratio=counts(c?.verified,c?.total);
   return {ratio,checked:time(job?.checkedAt),ok:!!ratio&&ratio[0]===ratio[1]&&c.complete===true&&job.outcome==='success'&&job.execution==='success'};
  });
- return {site:'Derivative Insight',day:date(markets[0]?.dataThrough),release:time(health?.checkedAt),
+ const quoteDate=date(quotes?.date);
+ const sample=quoteDate&&quotes?.status==='ok'&&quoteDate===markets[1]?.dataThrough?counts(quotes.matched,quotes.catalogue):null;
+ return {site:'Derivative Insight',day:date(markets[0]?.dataThrough),release:time(health?.checkedAt),quoteDate,sample,
   markets:markets.map(g=>date(g?.dataThrough)),checks,
-  limited:checks.some(c=>!c.ok)||markets.some(g=>!date(g?.dataThrough))||groups.some(g=>g.status!=='current')};
+  limited:!sample||sample[0]<sample[1]||checks.some(c=>!c.ok)||markets.some(g=>!date(g?.dataThrough))||groups.some(g=>g.status!=='current')};
 }
 export function support(state,category){
  const topic=['Data','Access','Privacy','Feedback'].includes(category)?category:'Feedback';
@@ -88,7 +90,10 @@ export function mountGuide({flow,open,load,t}){
     state.slots.forEach((s,i)=>line(i?t('晚班','Evening'):t('早班','Morning'),s==='completed'?t('已發布','Published'):s==='pending'?t('待讀回確認','Awaiting readback'):t('尚無完成紀錄','No receipt yet')));
    }else{
     state.checks.forEach((c,i)=>line([t('行情','Markets'),t('分點','Brokers'),t('報價','Quotes')][i]+' · '+clock(c.checked),fmt(c.ratio)+' · '+(c.ok?t('完成','Passed'):t('待核對','Review'))));
-    el('p',body,t('每項顯示已核對的工作數。即使工作全部完成，個別商品仍可能缺報價。各市場依當地交易日更新。','Counts refer to verified jobs. Individual quotes can still be missing. Each market follows its own calendar.'));
+    line(t('報價檔日期','Quote file'),state.quoteDate);
+    line(t('與名錄配對的權證','Matched warrants'),fmt(state.sample));
+    el('p',body,state.sample?t('名錄有 '+(state.sample[1]-state.sample[0])+' 檔未配對。配對成功仍可能缺少買價或賣價，請查看個別權證。',(state.sample[1]-state.sample[0])+' catalogue entries were unmatched. A matched record may lack a bid or ask.'):t('報價與名錄尚未完成同日核對。','Same-day matching is unconfirmed.'));
+    el('p',body,t('上方工作數顯示檢查結果。各市場依當地交易日更新。','Job counts refer to checks. Each market follows its own calendar.'));
    }
    line(flow?t('資料產生時間（台北）','Data generated (Taipei)'):t('資料檢查時間（台北）','Checked (Taipei)'),clock(state.release));
   }
@@ -122,7 +127,7 @@ export function mountGuide({flow,open,load,t}){
  }
  function render(){
   stamp.textContent=state?.day?(flow?t('日報 ','Report '):t('台灣期權 ','TW market '))+state.day:failed?t('日期待確認','Unverified date'):t('核對資料中','Checking dates');
-  chip.textContent=state?(flow?(state.sample?t('金額涵蓋 ','Sample ')+fmt(state.sample):t('涵蓋待確認','Unknown sample')):state.limited?t('部分資料待核對','Check coverage'):t('三項工作通過','3 jobs verified')):'';
+  chip.textContent=state?(state.checks.some(c=>!c.ok)?t('部分工作待核對','Review job status'):state.sample?t('報價配對 ','Quotes ')+fmt(state.sample):t('配對待確認','Unverified matches')):'';
   chip.className=state?.limited?'warn':'';
   toggle.textContent=container.open?t('收起','Close'):t('使用指南','Guide');
   nav.setAttribute('aria-label',t('使用指南','Guide'));
@@ -138,7 +143,11 @@ export function mountGuide({flow,open,load,t}){
   finally{busy=false;render()}
  }
  container.ontoggle=render;
- new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+ let language=document.documentElement.lang;
+ new MutationObserver(()=>{
+  if(language===document.documentElement.lang)return;
+  language=document.documentElement.lang;render();
+ }).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  window.addEventListener('pageshow',e=>{if(e.persisted)check()});
  render();check();
 }

@@ -150,8 +150,8 @@ export function mount(site,anchor,title,views){
  views.push(extra);
  mountGuide({flow:false,open,t:tr,load:async()=>{
   const {readJSON}=await import('./release.mjs');
-  const [health,...jobs]=await Promise.all(['update-health','check-market','check-branches','check-liquidity'].map(key=>readJSON(key).catch(()=>null)));
-  return marketState(health,jobs);
+  const [health,quotes,...jobs]=await Promise.all(['update-health','warrant-liquidity','check-market','check-branches','check-liquidity'].map(key=>readJSON(key).catch(()=>null)));
+  return marketState(health,jobs,quotes);
  }});
  for(const [i,[name]] of views.entries()){
   button(nav,name,()=>open(i));
